@@ -12,7 +12,8 @@ nkda-speckit/
 │
 ├─ spec/                         the specification: what the process is
 │  ├─ layout.md                  this file
-│  ├─ definition-of-workflow.md  feedback, bug, feature, feature with riders
+│  ├─ definition-of-workflow-engineering.md  feedback, bug, feature, feature with riders
+│  ├─ definition-of-workflow-content.md      new piece, derivatives, syndication, other content routes
 │  ├─ policies/
 │  │  └─ workflow-change.md      core policy: workflow changes are small steps, inspected and adapted
 │  ├─ design-engineering.md      moved from speckit-cleanroom once approved

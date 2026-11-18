@@ -5,3 +5,4 @@
 - 2026-11-18: Martin's instruction: create the repo on GitHub, private. Created as `nkdAgility/nkda-speckit` (private); `origin` set. Nothing pushed.
 - 2026-11-18: Martin: he must approve the layout of this repo. Not yet approved. The `spec/` folder was chosen by the agent, not by Martin, and is part of what needs approval.
 - 2026-11-18: Martin wants a core policy on incremental workflow changes, so the workflow can be inspected and adapted. Wording not yet given or approved.
+- 2026-11-18: Martin's decision: "approve the layout". The layout shown to him, including the `spec/` folder and the named files in `extensions/common`, is approved and recorded in `spec/layout.md`.

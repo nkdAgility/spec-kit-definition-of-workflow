@@ -1,0 +1,91 @@
+id: engineering-speckit
+extends: speckit
+priority: 10
+edits:
+  - insert_before: specify
+    step:
+      id: nkda-intake
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/intake.ps1 -Text '{{ inputs.spec }}'"
+  - insert_before: specify
+    step:
+      id: nkda-ready-gate
+      type: gate
+      message: "Definition of Ready: does the item state the outcome, testable checks, size, out of scope and paths?"
+      options: [approve, reject]
+      on_reject: abort
+  - insert_before: specify
+    step:
+      id: nkda-ready
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/board-set-state.ps1 -State Ready"
+  - insert_after: specify
+    step:
+      id: nkda-challenge
+      command: speckit.engineering-checks.challenge
+      integration: "{{ inputs.integration }}"
+  - insert_after: specify
+    step:
+      id: nkda-challenge-clean
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/open-findings.ps1 -File .specify/reviews/challenge.md"
+  - insert_after: plan
+    step:
+      id: nkda-arch-check
+      command: speckit.engineering-checks.arch-check
+      integration: "{{ inputs.integration }}"
+  - insert_after: plan
+    step:
+      id: nkda-arch-check-clean
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/open-findings.ps1 -File .specify/reviews/arch-check.md"
+  - insert_before: implement
+    step:
+      id: nkda-building
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/board-set-state.ps1 -State 'In progress'"
+  - insert_after: implement
+    step:
+      id: nkda-done-checks
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/done-checks.ps1"
+      timeout: 3600
+  - insert_after: implement
+    step:
+      id: nkda-blind-review
+      command: speckit.common.blind-review
+      integration: "{{ inputs.integration }}"
+  - insert_after: implement
+    step:
+      id: nkda-blind-review-clean
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/open-findings.ps1 -File .specify/reviews/blind-review.md"
+  - insert_after: implement
+    step:
+      id: nkda-open-pr
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/open-pr.ps1"
+  - insert_after: implement
+    step:
+      id: nkda-done-gate
+      type: gate
+      message: "CI is green on the PR. Approve to send it to the merge queue."
+      options: [approve, reject]
+      on_reject: abort
+  - insert_after: implement
+    step:
+      id: nkda-merge
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/merge.ps1"
+  - insert_after: implement
+    step:
+      id: nkda-outcome-gate
+      type: gate
+      message: "Merged. Check the outcome works, then approve to close the item."
+      options: [approve, reject]
+      on_reject: abort
+  - insert_after: implement
+    step:
+      id: nkda-close
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/board-set-state.ps1 -State Done"

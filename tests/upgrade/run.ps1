@@ -1,0 +1,64 @@
+# Upgrade test: installs our pieces on a pinned Spec Kit in a clean probe project and checks the wiring.
+# Usage: pwsh tests/upgrade/run.ps1 [-SpecKit v1.4.1] [-Integration codex]
+param([string]$SpecKit = (Get-Content (Join-Path $PSScriptRoot 'speckit-version.txt')).Trim(), [string]$Integration = 'codex')
+$ErrorActionPreference = 'Stop'
+$env:PYTHONIOENCODING = 'utf-8'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$sk = "git+https://github.com/github/spec-kit.git@$SpecKit"
+$work = Join-Path ([IO.Path]::GetTempPath()) "nkda-upgrade-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+New-Item -ItemType Directory $work | Out-Null
+$failures = [Collections.Generic.List[string]]::new()
+function Spec { $out = uvx --from $sk specify @args 2>&1; $script:code = $LASTEXITCODE; $out }
+function Check([string]$name, [bool]$ok) { if ($ok) { "PASS $name" } else { "FAIL $name"; $failures.Add($name) } }
+
+Push-Location $work
+try {
+    git init -q
+    Spec init --here --integration $Integration --script ps --offline --force | Out-Null; Check 'init' ($code -eq 0)
+    Spec workflow add bugfix | Out-Null; Check 'add stock bugfix' ($code -eq 0)
+    Spec workflow add assess | Out-Null; Check 'add stock assess' ($code -eq 0)
+    foreach ($e in 'common', 'engineering-checks') { Spec extension add (Join-Path $repo "extensions\$e") --dev | Out-Null; Check "extension $e" ($code -eq 0) }
+    Spec preset add --dev (Join-Path $repo 'presets\engineering') | Out-Null; Check 'preset engineering' ($code -eq 0)
+
+    # 1. Each overlay resolves against the stock workflow (a missing anchor fails here).
+    $expect = @{
+        speckit = 'nkda-intake','nkda-ready-gate','nkda-ready','specify','nkda-challenge','nkda-challenge-clean','review-spec','plan','nkda-arch-check','nkda-arch-check-clean','review-plan','tasks','nkda-building','implement','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-open-pr','nkda-done-gate','nkda-merge','nkda-outcome-gate','nkda-close'
+        bugfix  = 'nkda-intake','assess','review-assessment','nkda-building','fix','test','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-open-pr','nkda-done-gate','nkda-merge','nkda-outcome-gate','nkda-close'
+        assess  = 'nkda-intake','intake','research','define','shape','nkda-challenge','nkda-challenge-clean','decide','review-verdict'
+    }
+    foreach ($wf in $expect.Keys) {
+        Spec workflow overlay add (Join-Path $repo "workflows\overlays\engineering-$wf.yml") | Out-Null; Check "overlay $wf added" ($code -eq 0)
+        $steps = Spec workflow resolve $wf | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+        Check "overlay $wf resolves in order" ($code -eq 0 -and (($steps -join ',') -eq ($expect[$wf] -join ',')))
+    }
+
+    # 2. The preset wraps the stock prompts rather than replacing them.
+    $composed = Get-Content .specify\presets\engineering\.composed\speckit.specify.md -Raw
+    Check 'preset wraps specify (stock text kept, DoR added)' ($composed -match 'Definition of Ready' -and $composed.Length -gt 2000)
+
+    # 3. A non-zero shell exit fails its step and stops the run.
+    @"
+schema_version: "1.0"
+workflow: { id: probe-exit, name: probe, version: "0.0.1", author: nkda, description: probe }
+steps:
+  - { id: fail, type: shell, run: "exit 3" }
+  - { id: after, type: shell, run: "echo x > after.txt" }
+"@ | Set-Content probe-exit.yml
+    Spec workflow run probe-exit.yml | Out-Null
+    Check 'failing shell step stops the run' ($code -ne 0 -and -not (Test-Path after.txt))
+
+    # 4. The guard blocks (exit 2) through the real dispatcher, and lets normal work through.
+    $py = (Get-Command python3, python -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    function Guard($json) { $json | & $py .specify/events.py speckit.engineering-checks.guard pre_tool_use 30 2>$null | Out-Null; $LASTEXITCODE }
+    Check 'guard wired into the harness hooks' ([bool](Get-ChildItem -Recurse -Force -File -Include *.toml, *.json | Select-String 'engineering-checks.guard' -List))
+    Check 'guard blocks push to main' ((Guard '{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}') -eq 2)
+    Check 'guard blocks run-state edit' ((Guard '{"tool_name":"Edit","tool_input":{"file_path":".specify/workflows/runs/x/state.json"}}') -eq 2)
+    Check 'guard blocks unreadable input' ((Guard 'not json') -eq 2)
+    Check 'guard allows push to a branch' ((Guard '{"tool_name":"Bash","tool_input":{"command":"git push origin feature-x"}}') -eq 0)
+    Check 'guard allows a normal edit' ((Guard '{"tool_name":"Edit","tool_input":{"file_path":"src/a.cs"}}') -eq 0)
+}
+finally { Pop-Location; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
+
+if ($failures.Count) { "`n$($failures.Count) failed on Spec Kit $SpecKit"; exit 1 }
+"`nAll checks passed on Spec Kit $SpecKit"
+exit 0

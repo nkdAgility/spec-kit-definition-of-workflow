@@ -1,0 +1,27 @@
+name: upgrade-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      speckit:
+        description: "Spec Kit tag to test (default: the pinned version)"
+        required: false
+
+jobs:
+  upgrade-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Run upgrade test
+        shell: pwsh
+        run: |
+          $args = @()
+          if ('${{ inputs.speckit }}') { $args += @('-SpecKit', '${{ inputs.speckit }}') }
+          ./tests/upgrade/run.ps1 @args

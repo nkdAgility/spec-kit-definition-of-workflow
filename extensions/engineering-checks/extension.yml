@@ -1,0 +1,39 @@
+schema_version: "1.0"
+
+extension:
+  id: engineering-checks
+  name: "nkda engineering checks"
+  version: "0.1.0"
+  description: "Adversarial challenge, architecture check, board state and the guards for engineering work"
+  author: nkdAgility
+  repository: https://github.com/nkdAgility/nkda-speckit
+  license: MIT
+
+requires:
+  speckit_version: ">=1.4,<2.0"
+  tools:
+    - name: pwsh
+      required: true
+    - name: gh
+      required: false
+
+provides:
+  commands:
+    - name: speckit.engineering-checks.challenge
+      file: commands/challenge.md
+      description: "Attack the idea itself: wrong assumptions, missing failure modes, unstated risks"
+    - name: speckit.engineering-checks.arch-check
+      file: commands/arch-check.md
+      description: "Check the plan against the repository's architecture rules"
+    - name: speckit.engineering-checks.guard
+      file: commands/guard.md
+      description: "Blocks pushes to main and hand edits to run state"
+
+events:
+  pre_tool_use:
+    command: speckit.engineering-checks.guard
+    timeout: 30
+
+tags:
+  - "engineering"
+  - "board"

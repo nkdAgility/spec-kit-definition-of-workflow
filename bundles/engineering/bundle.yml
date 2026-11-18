@@ -1,0 +1,31 @@
+schema_version: "1.0"
+
+bundle:
+  id: engineering
+  name: "nkda engineering"
+  version: "0.1.0"
+  role: "engineering"
+  description: "One install for code repositories: common, engineering checks and the engineering preset"
+  author: nkdAgility
+  license: MIT
+
+requires:
+  speckit_version: ">=1.4,<2.0"
+  tools:
+    - pwsh
+    - gh
+
+provides:
+  extensions:
+    - id: common
+      version: "0.1.0"
+    - id: engineering-checks
+      version: "0.1.0"
+  presets:
+    - id: engineering
+      version: "0.1.0"
+      priority: 10
+      strategy: wrap
+
+tags:
+  - engineering

@@ -1,0 +1,4 @@
+# Notes from Martin
+
+- 2026-11-18: The catalogue is a new repo, `nkda-speckit` (decided in speckit-cleanroom; see its `notes.md` and `design-engineering.md` §12).
+- 2026-11-18: Martin's instruction: the intended workflows (feedback, bug, feature, feature with riders) are stored here as part of this repo's spec, as its Definition of Workflow (`spec/definition-of-workflow.md`). Still a draft; not approved.

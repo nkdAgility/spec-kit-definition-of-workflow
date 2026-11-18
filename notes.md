@@ -7,3 +7,4 @@
 - 2026-11-18: Martin wants a core policy on incremental workflow changes, so the workflow can be inspected and adapted. Wording not yet given or approved.
 - 2026-11-18: Martin's decision: "approve the layout". The layout shown to him, including the `spec/` folder and the named files in `extensions/common`, is approved and recorded in `spec/layout.md`.
 - 2026-11-18: Martin's decision: two Definitions of Workflow, one for engineering and one for content, as two files (`spec/definition-of-workflow-engineering.md`, `spec/definition-of-workflow-content.md`). Layout updated to match. Both workflow files are still drafts, not approved.
+- 2026-11-18: Martin's decision: approve the whole spec first, then adapt it as each repo is adopted. Both Definitions of Workflow, both designs (now in `spec/`) and the workflow-change policy are approved, with best-effort defaults for every open question, each listed in its file.

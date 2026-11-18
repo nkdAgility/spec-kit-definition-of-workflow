@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Draft. Not approved.** Written from the session of 2026-11-18. |
+| Status | **Approved by Martin, 2026-11-18**, as a starting point: approve first, adapt later through `policies/workflow-change.md`. |
 | Scope | How feedback, bugs and features (with riders) move from Martin saying something to the work being done. |
 | Part of | The nkda-speckit spec. The mechanics (overlays, gates, checks) are in the engineering design, `speckit-cleanroom/design-engineering.md`, until it moves here. |
 
@@ -85,8 +85,11 @@ A new feature, with feedback on other things going along with it.
 | Feature | Create the issue; approve the outcome; approve the spec and plan; confirm it works |
 | Feature with riders | As a feature, with the riders approved alongside the outcome and confirmed alongside the feature |
 
-## Not decided yet
+## Defaults chosen for approval
 
-- Whether Feedback becomes its own issue type (today migration-tools has Bug, Product Backlog Item and Decision).
-- The names of the board states.
-- Whether creating an issue must also work outside a Spec Kit project.
+Martin approved these as best-effort defaults on 2026-11-18. Each can be changed later through the workflow-change policy.
+
+- **Feedback is its own issue type**, next to Bug, Feature and Decision.
+- **Board states:** New, Ready, In progress, In review, Done. A closed Feedback issue goes straight from New to Done.
+- **Creating an issue works outside a Spec Kit project.** It needs only the board's command-line tool (`gh` or `az boards`), not a Spec Kit install.
+- **Merges go through the GitHub merge queue.** The AI doesn't order merges itself.

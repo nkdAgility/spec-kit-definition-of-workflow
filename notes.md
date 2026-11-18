@@ -3,3 +3,4 @@
 - 2026-11-18: The catalogue is a new repo, `nkda-speckit` (decided in speckit-cleanroom; see its `notes.md` and `design-engineering.md` §12).
 - 2026-11-18: Martin's instruction: the intended workflows (feedback, bug, feature, feature with riders) are stored here as part of this repo's spec, as its Definition of Workflow (`spec/definition-of-workflow.md`). Still a draft; not approved.
 - 2026-11-18: Martin's instruction: create the repo on GitHub, private. Created as `nkdAgility/nkda-speckit` (private); `origin` set. Nothing pushed.
+- 2026-11-18: Martin: he must approve the layout of this repo. Not yet approved. The `spec/` folder was chosen by the agent, not by Martin, and is part of what needs approval.

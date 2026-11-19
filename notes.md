@@ -18,3 +18,4 @@
 - 2026-11-19: Martin's decision: each WKR watches its backlog item (and its children) for changes. A manager runs the watchdog: it respects the WIP limits, checks each WKR is moving or waiting for a known reason, and brings problems to Martin's attention.
 - 2026-11-19: Martin's decision: Output Done and Outcome Done each pass when 100% of their deterministic measures pass and their probabilistic measures reach 85% confidence, unless the agent thinks it can do better at a reasonable resource cost. Wording for the Definition of Workflow not yet approved.
 - 2026-11-19: Martin's decision: adopting a repo includes a reconcile. Work already in flight is brought onto the new workflow, and the workflow is set up on the repo's board.
+- 2026-11-19: Martin's rule: a Definition of Workflow defines only the way of working. Nothing else is permitted in it.

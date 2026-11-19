@@ -136,6 +136,38 @@ Describe 'Invoke-WorkflowManager' {
     }
 }
 
+Describe 'Passing Output Done and Outcome Done' {
+    BeforeAll {
+        function Ev($conf, $reasons = "Reasons:`n- blind review clean, one doubt on naming") { "## Output done evidence`n`nConfidence: $conf%`nRaised by: nothing worth the cost`n$reasons`n" }
+        function Check($x, $id) { Test-Move -Config $x.cfg -Item (& $x.ad.GetItem $id) -To 'Validating' -Adapter $x.ad -Root $x.root -SkipScripts }
+    }
+    It 'passes manual validation at 85% with reasons' {
+        $x = Ctx (New-Board @(Item 1 'Building' (Ev 85)))
+        (Check $x 1).failures | Should -BeNullOrEmpty
+    }
+    It 'refuses below 85%' {
+        $x = Ctx (New-Board @(Item 1 'Building' (Ev 84)))
+        (Check $x 1).failures | Should -Contain 'Output Done manual validation is below the minimum confidence'
+    }
+    It 'refuses a figure with no reasons' {
+        $x = Ctx (New-Board @(Item 1 'Building' (Ev 95 '')))
+        (Check $x 1).failures | Should -Contain 'Output Done manual validation is below the minimum confidence'
+    }
+    It 'still needs the automated checks: the done-checks script is required, not skipped' {
+        $x = Ctx (New-Board @(Item 1 'Building' (Ev 99)))
+        $t = Check $x 1
+        $t.ok | Should -BeFalse
+        $t.skipped | Should -Contain 'the done checks (build, tests, proof) did not pass'
+    }
+    It 'refuses Outcome Done unless the automated outcome checks all passed' {
+        $body = "## Outcome done`n`nConfidence: 90%`nReasons:`n- e2e run inspected`n"
+        $x = Ctx (New-Board @(Item 1 'Validating' $body))
+        (Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'In review' -Adapter $x.ad -Root $x.root).failures | Should -Contain 'the automated outcome checks have not all passed'
+        $x2 = Ctx (New-Board @(Item 1 'Validating' ("## Outcome done`n`nAutomated outcome checks (all passed):`n- a: ``x`` exit 0`nConfidence: 90%`nReasons:`n- e2e run inspected`n")))
+        (Test-Move -Config $x2.cfg -Item (& $x2.ad.GetItem 1) -To 'In review' -Adapter $x2.ad -Root $x2.root).ok | Should -BeTrue
+    }
+}
+
 Describe 'guard: board state changes only through the policy' {
     It 'blocks <name>' -ForEach @(
         @{ name = 'adding a state label by hand'; cmd = 'gh issue edit 12 --add-label "state:Building"' },

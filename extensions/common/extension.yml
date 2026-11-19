@@ -26,6 +26,9 @@ provides:
     - name: speckit.common.cold-read
       file: commands/cold-read.md
       description: "A reader who did not write the text says what they understood"
+    - name: speckit.common.confidence
+      file: commands/confidence.md
+      description: "Score the manually run validation of one gate as a confidence figure with reasons"
     - name: speckit.common.completion-report
       file: commands/completion-report.md
       description: "What was done, how it was tested, what was not done"

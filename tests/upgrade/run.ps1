@@ -22,8 +22,8 @@ try {
 
     # 1. Each overlay resolves against the stock workflow (a missing anchor fails here).
     $expect = @{
-        speckit = 'nkda-intake','specify','nkda-challenge','nkda-challenge-clean','review-spec','plan','nkda-arch-check','nkda-arch-check-clean','nkda-specified','review-plan','nkda-spec-agreed','nkda-ready','tasks','implement','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-finish-build','nkda-open-pr','nkda-merge-queue'
-        bugfix  = 'nkda-intake','assess','nkda-specified','review-assessment','nkda-spec-agreed','nkda-ready','fix','test','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-finish-build','nkda-open-pr','nkda-merge-queue'
+        speckit = 'nkda-intake','specify','nkda-challenge','nkda-challenge-clean','review-spec','plan','nkda-arch-check','nkda-arch-check-clean','nkda-specified','review-plan','nkda-spec-agreed','nkda-ready','tasks','implement','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkdaorder','nkda-outcome-before-merge','nkda-outcome-checks','nkda-outcome-confidence','nkda-outcome-done','nkda-open-pr','nkda-merge-queue'
+        bugfix  = 'nkda-intake','assess','nkda-specified','review-assessment','nkda-spec-agreed','nkda-ready','fix','test','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkdaorder','nkda-outcome-before-merge','nkda-outcome-checks','nkda-outcome-confidence','nkda-outcome-done','nkda-open-pr','nkda-merge-queue'
         assess  = 'nkda-intake','intake','research','define','shape','nkda-challenge','nkda-challenge-clean','decide','review-verdict'
     }
     foreach ($wf in $expect.Keys) {

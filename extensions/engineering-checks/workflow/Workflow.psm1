@@ -129,13 +129,20 @@ function Get-LastActivity($Item, [string]$Root = '.') {
 }
 
 function Test-Check {
-    param($Check, $Item, [string]$Evidence, $Adapter, [string]$Root = '.', [switch]$SkipScripts)
+    param($Check, $Item, [string]$Evidence, $Adapter, [string]$Root = '.', [switch]$SkipScripts, $Config)
     if ($Check.ContainsKey('types') -and $Check.types -and ($Item.type -notin $Check.types)) { return $null }
     $ok = switch ($Check.type) {
         'pattern'         { [regex]::IsMatch($Evidence, $Check.pattern) }
         'section'         { $s = Get-Section $Evidence $Check.name; $null -ne $s -and $s -ne '' -and -not [regex]::IsMatch($s, '(?im)^\s*(status:\s*)?(open|tbd|todo)\b') }
         'noOpen'          { $s = Get-Section $Evidence $Check.name; $null -eq $s -or -not [regex]::IsMatch($s, '(?i)\bopen\b') }
         'noOpenQuestions' { $s = Get-Section $Evidence 'Questions'; $null -eq $s -or -not [regex]::IsMatch($s, '(?im)^.*\bQ-\d+\b.*\bopen\b') }
+        'confidence'      {
+            $s = Get-Section $Evidence $Check.name
+            $min = if ($Check.ContainsKey('min')) { $Check.min } elseif ($Config -and $Config.ContainsKey('minConfidence')) { $Config.minConfidence } else { 85 }
+            $f = if ($s) { [regex]::Match($s, '(?im)^Confidence:\s*(\d{1,3})\s*%') } else { $null }
+            $why = if ($s) { [regex]::IsMatch($s, '(?ims)^Reasons:\s*\n\s*-\s*\S') } else { $false }
+            $f -and $f.Success -and [int]$f.Groups[1].Value -ge $min -and $why
+        }
         'prMerged'        { (& $Adapter.GetPrState $Item) -eq 'MERGED' }
         'script'          {
             if ($SkipScripts) { return @{ skipped = $true; message = $Check.message } }
@@ -181,7 +188,7 @@ function Test-Move {
     if ($shift) {
         $evidence = Get-ItemEvidence $Item $Root
         foreach ($c in $shift.checks) {
-            $r = Test-Check -Check $c -Item $Item -Evidence $evidence -Adapter $Adapter -Root $Root -SkipScripts:$SkipScripts
+            $r = Test-Check -Check $c -Item $Item -Evidence $evidence -Adapter $Adapter -Root $Root -SkipScripts:$SkipScripts -Config $Config
             if ($r -and $r.ContainsKey('skipped')) { $skipped.Add($r.message) }
             elseif ($r) { $failures.Add($r.message) }
         }

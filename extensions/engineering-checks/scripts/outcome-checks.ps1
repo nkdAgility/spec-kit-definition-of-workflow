@@ -1,6 +1,6 @@
 # Outcome Done: runs every outcome check the spec defined against the real system.
 # Each check is a line in the item's 'Outcome checks' section:  - <what is checked>: `<command>`
-# Writes the 'Outcome done' section only when every check passes.
+# Writes .specify/reviews/outcome-checks.md only when every check passes.
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $cfg = Get-WorkflowConfig
@@ -19,5 +19,6 @@ $results = foreach ($c in $checks) {
 $failed = @($results | Where-Object exit -ne 0)
 $body = ($results | ForEach-Object { "- $($_.name): ``$($_.command)`` exit $($_.exit)" }) -join "`n"
 if ($failed) { Write-Error "Outcome checks failed: $($failed.name -join ', ')"; exit 1 }
-& (Join-Path $PSScriptRoot 'record.ps1') -Section 'Outcome done' -Body $body
+New-Item -ItemType Directory -Force .specify/reviews | Out-Null
+"Automated outcome checks (all passed):`n$body" | Set-Content .specify/reviews/outcome-checks.md -Encoding utf8
 exit 0

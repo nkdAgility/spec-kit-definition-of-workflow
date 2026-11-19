@@ -4,8 +4,10 @@
   "usesPackage": false,
   "board": {
     "adapter": "github",
-    "stateLabelPrefix": "state:",
-    "statusField": null,
+    "statusNames": {
+      "Closed": "Done",
+      "Removed": "Not planned"
+    },
     "moveComments": true
   },
   "categories": [
@@ -455,16 +457,15 @@
       "ready": "Approved",
       "in-progress": "Building",
       "state:fixing": "Building",
-      "state:in-review": "In review",
-      "state:reported": "Proposed",
-      "state:proposed": "Proposed",
-      "state:approved": "Approved",
-      "state:refining": "Refining",
-      "state:specifying": "Specifying",
-      "state:building": "Building",
-      "state:validating": "Validating"
+      "state:in-review": "In review"
     },
     "oldWorkflow": "platform/development/definition-of-workflow.md",
-    "wkrMarker": "I'm working on this"
+    "wkrMarker": "I'm working on this",
+    "statusMap": {
+      "Backlog": "Proposed",
+      "Todo": "Approved",
+      "In progress": "Building",
+      "Duplicate": "Removed"
+    }
   }
 }

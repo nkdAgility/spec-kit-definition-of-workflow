@@ -253,7 +253,8 @@ Describe 'guard: board state changes only through the policy' {
     It 'blocks <name>' -ForEach @(
         @{ name = 'adding a state label by hand'; cmd = 'gh issue edit 12 --add-label "state:Building"' },
         @{ name = 'removing a state label by hand'; cmd = 'gh issue edit 12 --remove-label state:Proposed' },
-        @{ name = 'editing a project field by hand'; cmd = 'gh project item-edit --id X --field-id Y --single-select-option-id Z' }
+        @{ name = 'editing a project field by hand'; cmd = 'gh project item-edit --id X --field-id Y --single-select-option-id Z' },
+        @{ name = 'setting the built-in Status by hand'; cmd = 'gh api graphql -f query="mutation{setIssueStatus(input:{issueId:1,statusId:2}){clientMutationId}}"' }
     ) {
         @{ tool_name = 'Bash'; tool_input = @{ command = $cmd } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null
         $LASTEXITCODE | Should -Be 2

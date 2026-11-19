@@ -46,49 +46,79 @@ function New-FileBoardAdapter {
 }
 
 function New-GitHubBoardAdapter {
-    param([string]$Repo, [string]$LabelPrefix = 'state:', [hashtable]$StatusField = $null, [string[]]$States = @())
+    # State is the issue's built-in Status (state labels are hard denied). StatusNames maps a workflow state to the
+    # Status option that holds it; a state not listed uses its own name. An issue whose Status names no workflow
+    # state is read as Proposed, with that Status kept as oldStatus for adoption.
+    param([string]$Repo, [hashtable]$StatusNames = @{}, [string[]]$States = @())
+    $nwo = if ($Repo) { $Repo } else { (gh repo view --json nameWithOwner | ConvertFrom-Json).nameWithOwner }
+    $owner, $name = $nwo -split '/'
+    $r = @('-R', $nwo)
+    $toStatus = { param($state) if ($StatusNames.ContainsKey($state)) { $StatusNames[$state] } else { $state } }.GetNewClosure()
+    $fromStatus = { param($status) foreach ($s in $States) { if ((& $toStatus $s) -eq $status) { return $s } }; $null }.GetNewClosure()
+    $statusOf = {
+        param([int[]]$numbers)
+        $map = @{}
+        foreach ($chunk in ($numbers | ForEach-Object -Begin { $b = @() } -Process { $b += $_; if ($b.Count -eq 50) { , $b; $b = @() } } -End { if ($b) { , $b } })) {
+            $fields = ($chunk | ForEach-Object { "i$($_): issue(number:$_){number status{name}}" }) -join ' '
+            $res = gh api graphql -f query="{repository(owner:`"$owner`",name:`"$name`"){$fields}}" | ConvertFrom-Json
+            foreach ($p in $res.data.repository.PSObject.Properties) { if ($p.Value) { $map[[int]$p.Value.number] = $p.Value.status.name } }
+        }
+        $map
+    }.GetNewClosure()
     $toItem = {
-        param($i)
-        $labels = @($i.labels | ForEach-Object { $_.name })
-        $stateLabel = $labels | Where-Object { $_ -like "$LabelPrefix*" -and (-not $States -or $_.Substring($LabelPrefix.Length) -in $States) } | Select-Object -First 1
+        param($i, $status)
+        $state = & $fromStatus $status
         @{
             id        = $i.number
             title     = $i.title
             type      = if ($i.PSObject.Properties['issueType'] -and $i.issueType) { $i.issueType.name } else { $null }
-            state     = if ($stateLabel) { $stateLabel.Substring($LabelPrefix.Length) } elseif ($i.state -eq 'CLOSED') { 'Closed' } else { 'Proposed' }
-            tags      = @($labels | Where-Object { $_ -ne $stateLabel })
+            state     = if ($state) { $state } elseif ($i.state -eq 'CLOSED') { 'Closed' } else { 'Proposed' }
+            oldStatus = if ($state) { $null } else { $status }
+            tags      = @($i.labels | ForEach-Object { $_.name })
             createdAt = $i.createdAt
             body      = $i.body
             comments  = @($i.comments | ForEach-Object { @{ at = $_.createdAt; body = $_.body; author = $_.author.login } })
             pr        = $null
         }
     }.GetNewClosure()
-    $r = if ($Repo) { @('-R', $Repo) } else { @() }
+    $fields = 'number,title,labels,body,createdAt,comments,state,issueType'
     @{
         Name       = 'github'
-        GetItems   = { (gh issue list @r --state open --limit 500 --json number,title,labels,body,createdAt,comments,state,issueType | ConvertFrom-Json) | ForEach-Object { & $toItem $_ } }.GetNewClosure()
-        GetItem    = { param($id) $it = & $toItem (gh issue view $id @r --json number,title,labels,body,createdAt,comments,state,issueType | ConvertFrom-Json); $nwo = if ($Repo) { $Repo } else { (gh repo view --json nameWithOwner | ConvertFrom-Json).nameWithOwner }; $it.children = @(gh api "repos/$nwo/issues/$id/sub_issues" --jq '.[].number' 2>$null | Where-Object { $_ }); $it }.GetNewClosure()
+        GetItems   = {
+            $list = @(gh issue list @r --state open --limit 500 --json $fields | ConvertFrom-Json)
+            $st = if ($list) { & $statusOf @($list | ForEach-Object { [int]$_.number }) } else { @{} }
+            $list | ForEach-Object { & $toItem $_ $st[[int]$_.number] }
+        }.GetNewClosure()
+        GetItem    = {
+            param($id)
+            $i = gh issue view $id @r --json $fields | ConvertFrom-Json
+            $it = & $toItem $i (& $statusOf @([int]$id))[[int]$id]
+            $it.children = @(gh api "repos/$nwo/issues/$id/sub_issues" --jq '.[].number' 2>$null | Where-Object { $_ })
+            $it
+        }.GetNewClosure()
         SetState   = {
             param($item, $state)
-            $want = "$LabelPrefix$state"
-            gh label create $want @r --force | Out-Null
-            $args = @('issue', 'edit', $item.id) + $r + @('--add-label', $want)
-            foreach ($l in (gh issue view $item.id @r --json labels | ConvertFrom-Json).labels.name) { if ($l -like "$LabelPrefix*" -and $l -ne $want) { $args += @('--remove-label', $l) } }
-            gh @args | Out-Null
-            if ($state -in 'Closed') { gh issue close $item.id @r --reason completed | Out-Null }
-            if ($state -in 'Removed') { gh issue close $item.id @r --reason 'not planned' | Out-Null }
+            $want = & $toStatus $state
+            $q = gh api graphql -f query="{repository(owner:`"$owner`",name:`"$name`"){issue(number:$($item.id)){id} planningStatuses(first:50){nodes{id name}}}}" | ConvertFrom-Json
+            $sid = @($q.data.repository.planningStatuses.nodes | Where-Object { $_.name -eq $want } | ForEach-Object { $_.id }) | Select-Object -First 1
+            if (-not $sid) { throw "the repo has no Status named '$want'; add it in the repo's settings" }
+            $res = gh api graphql -f query="mutation{setIssueStatus(input:{issueId:`"$($q.data.repository.issue.id)`",statusId:`"$sid`"}){clientMutationId}}"
+            if ("$res" -match '"errors"') { throw "$res" }
+            if ($state -eq 'Closed') { gh issue close $item.id @r --reason completed | Out-Null }
+            if ($state -eq 'Removed') { gh issue close $item.id @r --reason 'not planned' | Out-Null }
         }.GetNewClosure()
+        GetStatuses = { (gh api graphql -f query="{repository(owner:`"$owner`",name:`"$name`"){planningStatuses(first:50){nodes{name}}}}" | ConvertFrom-Json).data.repository.planningStatuses.nodes.name }.GetNewClosure()
+        ToStatus   = $toStatus
         AddComment = { param($item, $text) gh issue comment $item.id @r --body $text | Out-Null }.GetNewClosure()
         SetTag     = { param($item, $tag, [bool]$on) gh label create $tag @r --force | Out-Null; if ($on) { gh issue edit $item.id @r --add-label $tag | Out-Null } else { gh issue edit $item.id @r --remove-label $tag | Out-Null } }.GetNewClosure()
         GetPrState = { param($item) $pr = gh pr list @r --state all --search "$($item.id) in:body" --json number,state --limit 1 | ConvertFrom-Json; if ($pr) { $pr[0].state } else { $null } }.GetNewClosure()
     }
 }
-
 function Get-BoardAdapter {
     param($Config, [string]$Root = '.')
     switch ($Config.board.adapter) {
         'file'   { New-FileBoardAdapter -Path (Join-Path $Root $Config.board.path) }
-        'github' { New-GitHubBoardAdapter -Repo $Config.board['repo'] -LabelPrefix $Config.board.stateLabelPrefix -States @($Config.states | ForEach-Object { $_.name }) }
+        'github' { $sn = if ($Config.board.ContainsKey('statusNames') -and $Config.board.statusNames) { $Config.board.statusNames } else { @{} }; New-GitHubBoardAdapter -Repo $Config.board['repo'] -StatusNames $sn -States @($Config.states | ForEach-Object { $_.name }) }
         default  { throw "Unknown board adapter '$($Config.board.adapter)'." }
     }
 }
@@ -304,8 +334,9 @@ function Get-AdoptionPlan {
     param($Config, $Adapter, [string]$Root = '.')
     $map = $Config.adopt.map
     $plan = foreach ($item in @(& $Adapter.GetItems)) {
-        $old = @($item.tags | Where-Object { $map.ContainsKey($_) })
-        $mapped = if ($old) { ($old | ForEach-Object { $map[$_] } | Sort-Object { $Config.order.IndexOf($_) } | Select-Object -Last 1) } else { $Config.adopt.default }
+        $old = @($item.tags | Where-Object { $map.ContainsKey($_) }) + @(if ($item.ContainsKey('oldStatus') -and $item.oldStatus -and $Config.adopt.statusMap.ContainsKey($item.oldStatus)) { "status:$($item.oldStatus)" })
+        $map = @{} + $Config.adopt.map; foreach ($k in $Config.adopt.statusMap.Keys) { $map["status:$k"] = $Config.adopt.statusMap[$k] }
+        $mapped = if ($old) { ($old | ForEach-Object { $map[$_] } | Sort-Object { $Config.order.IndexOf($_) } | Select-Object -Last 1) } elseif ($item.state -and $item.state -ne $Config.adopt.default) { $item.state } else { $Config.adopt.default }
         $s = Get-SupportedState -Config $Config -Item $item -Target $mapped -Adapter $Adapter -Root $Root
         [ordered]@{ id = $item.id; title = $item.title; type = $item.type; old = (@($old) -join ', '); mapped = $mapped; new = $s.state; missing = @($s.missing); removeTags = @($old) }
     }
@@ -328,7 +359,7 @@ function Invoke-AdoptionApply {
             & $Adapter.SetState $item $p.new
             & $Adapter.AddComment $item "Adopted onto the workflow in **$($p.new)** ($($rec.reason)).`n`n<!-- $script:MoveMarker $($rec | ConvertTo-Json -Compress) -->"
         }
-        foreach ($t in $p.removeTags) { & $Adapter.SetTag (& $Adapter.GetItem $p.id) $t $false }
+        foreach ($t in @($p.removeTags | Where-Object { $_ -notlike 'status:*' })) { & $Adapter.SetTag (& $Adapter.GetItem $p.id) $t $false }
     }
 }
 

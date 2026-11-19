@@ -1,5 +1,5 @@
 # Adoption step 1: sets the workflow up on the repo's board. Safe to run again.
-# Writes .specify/memory/workflow.json from the default if the repo has none, creates the state labels and tags,
+# Writes .specify/memory/workflow.json from the default if the repo has none, checks the board has a Status option for every state (state labels are never used), creates the tags,
 # and reports any missing work item types (creating types needs an org admin, so it is reported, not done).
 param([string]$Repo)
 $ErrorActionPreference = 'Stop'
@@ -14,15 +14,18 @@ if (-not (Test-Path $cfgPath)) {
 }
 $cfg = Get-WorkflowConfig
 $r = if ($cfg.board['repo']) { @('-R', $cfg.board.repo) } else { @() }
-foreach ($s in $cfg.states) { gh label create "$($cfg.board.stateLabelPrefix)$($s.name)" @r --force --description "$($s.category): $($s.kind)" | Out-Null }
+$ad = Get-BoardAdapter $cfg
+$statuses = @(& $ad.GetStatuses)
+$missingStatus = @($cfg.states | ForEach-Object { & $ad.ToStatus $_.name } | Where-Object { $_ -notin $statuses } | Select-Object -Unique)
 foreach ($t in @($cfg.tags.expedite, $cfg.tags.blocked, 'class-c-approved', 'evidence-waived')) { gh label create $t @r --force | Out-Null }
-"labels set: $($cfg.states.Count) states, 4 tags"
+"tags set; Status options missing: $(if ($missingStatus) { $missingStatus -join ', ' } else { 'none' })"
 $nwo = if ($cfg.board['repo']) { $cfg.board.repo } else { (gh repo view --json nameWithOwner | ConvertFrom-Json).nameWithOwner }
 $owner, $name = $nwo -split '/'
 $have = @(gh api graphql -f query="{repository(owner:`"$owner`",name:`"$name`"){issueTypes(first:50){nodes{name}}}}" --jq '.data.repository.issueTypes.nodes[].name' 2>$null)
 $want = @('Product Backlog Item', 'Bug', 'Feedback') + $(if ($cfg.usesPackage) { 'Package' } else { @() })
 $missing = @($want | Where-Object { $_ -notin $have })
 New-Item -ItemType Directory -Force .specify/adopt | Out-Null
-@{ missingTypes = $missing; otherTypes = @($have | Where-Object { $_ -notin $want }) } | ConvertTo-Json | Set-Content .specify/adopt/board.json -Encoding utf8
+@{ missingTypes = $missing; otherTypes = @($have | Where-Object { $_ -notin $want }); missingStatuses = $missingStatus } | ConvertTo-Json | Set-Content .specify/adopt/board.json -Encoding utf8
 if ($missing) { "missing work item types (an org admin must add them): $($missing -join ', ')" }
+if ($missingStatus -or $missing) { exit 1 }
 exit 0

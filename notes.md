@@ -13,3 +13,4 @@
 - 2026-11-19: Martin's decision: adopt an engineering repo before building the content pieces. The pilot is azure-devops-migration-tools.
 - 2026-11-19: Martin's decision: Feedback can be built as Feedback, going through the states itself, when it is small and on an existing feature. Otherwise it becomes a Bug or Product Backlog Item, a rider, or is removed. The Definition of Workflow's 'no code for feedback' needs rewording to match; wording not yet approved.
 - 2026-11-19: Martin's decision: the engineering state after Refining is named Refined (a wait column). The Definition of Ready is the gate out of Specified (spec agreed in his words, no open decisions).
+- 2026-11-19: Martin's decision: when an item is pulled from Approved into Refining (a free Refining WIP slot), it is given a WKR. The same WKR manages it from Refining through to Closed or Removed.

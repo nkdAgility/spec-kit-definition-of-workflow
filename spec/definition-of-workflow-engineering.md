@@ -105,6 +105,17 @@ Each state has its own WIP limit. A wait column holds items until the next state
 
 Every outcome check defined in Specifying is run against the real system and passes, including each child's or rider's checks. Martin agreed these checks at the Definition of Ready, so no further approval is needed here.
 
+## Passing Output Done and Outcome Done
+
+They are separate gates, and the same policy applies to each one on its own:
+
+- **Automated checks:** every check a script or test runs and judges by its result must pass, 100% of them.
+- **Manually run validation:** every validation the WKR carries out and judges itself has a confidence figure. Together they must reach at least 85%.
+
+A gate passes when all of its automated checks pass and its manual validation reaches 85%, unless the WKR judges it can raise the confidence at a reasonable resource cost. In that case it does that first and records why. The confidence figure and its reasons are recorded with that gate's evidence. If any automated check fails, or the confidence is below 85%, that gate does not pass and the item does not move on.
+
+For Output Done, the automated checks are the build, the tests and the docs check, and the manual validation includes the reviews. For Outcome Done, the automated checks are the scripted outcome checks, and the manual validation includes runs on the real system that the WKR inspects itself.
+
 ## Feedback
 
 1. You tell the AI the feedback and who it came from. The AI writes a Feedback issue, shows it to you, and creates it when you say yes.

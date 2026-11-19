@@ -15,6 +15,10 @@ function Get-WorkflowConfig {
     $cfg
 }
 
+function Test-IsParent($Item) { $Item.type -eq 'Package' -or ($Item.ContainsKey('children') -and @($Item.children).Count -gt 0) }
+
+function Get-ItemOrder($Config, $Item) { if ((Test-IsParent $Item) -and $Config.ContainsKey('parentOrder')) { $Config.parentOrder } else { $Config.order } }
+
 function Get-StateDef($Config, [string]$Name) {
     $s = $Config.states | Where-Object { $_.name -eq $Name } | Select-Object -First 1
     if (-not $s) { throw "Unknown state '$Name'." }
@@ -63,7 +67,7 @@ function New-GitHubBoardAdapter {
     @{
         Name       = 'github'
         GetItems   = { (gh issue list @r --state open --limit 500 --json number,title,labels,body,createdAt,comments,state | ConvertFrom-Json) | ForEach-Object { & $toItem $_ } }.GetNewClosure()
-        GetItem    = { param($id) & $toItem (gh issue view $id @r --json number,title,labels,body,createdAt,comments,state | ConvertFrom-Json) }.GetNewClosure()
+        GetItem    = { param($id) $it = & $toItem (gh issue view $id @r --json number,title,labels,body,createdAt,comments,state | ConvertFrom-Json); $nwo = if ($Repo) { $Repo } else { (gh repo view --json nameWithOwner | ConvertFrom-Json).nameWithOwner }; $it.children = @(gh api "repos/$nwo/issues/$id/sub_issues" --jq '.[].number' 2>$null | Where-Object { $_ }); $it }.GetNewClosure()
         SetState   = {
             param($item, $state)
             $want = "$LabelPrefix$state"
@@ -145,6 +149,11 @@ function Test-Check {
             $why = if ($s) { [regex]::IsMatch($s, '(?ims)^Reasons:\s*\n\s*-\s*\S') } else { $false }
             $f -and $f.Success -and [int]$f.Groups[1].Value -ge $min -and $why
         }
+        'hasChildren'     { @($Item['children']).Count -gt 0 }
+        'childrenDone'    {
+            $kids = @($Item['children'] | ForEach-Object { & $Adapter.GetItem $_ })
+            $kids.Count -gt 0 -and -not ($kids | Where-Object { $_.state -notin 'Closed', 'Removed' }) -and ($kids | Where-Object { $_.state -eq 'Closed' })
+        }
         'prMerged'        { (& $Adapter.GetPrState $Item) -eq 'MERGED' }
         'script'          {
             if ($SkipScripts) { return @{ skipped = $true; message = $Check.message } }
@@ -172,7 +181,7 @@ function Test-Move {
     $toDef = Get-StateDef $Config $To
 
     # Legal route: the next state in the order, a declared back move, or Removed from any unfinished state.
-    $order = $Config.order
+    $order = Get-ItemOrder $Config $Item
     $next = if ($order.IndexOf($from) -ge 0 -and $order.IndexOf($from) -lt $order.Count - 1) { $order[$order.IndexOf($from) + 1] } else { $null }
     $isBack = [bool]($Config.backMoves | Where-Object { $_.from -eq $from -and $_.to -eq $To })
     if ($fromDef.kind -eq 'end') { $failures.Add("$from is finished; it cannot move") }
@@ -290,9 +299,11 @@ function Invoke-WorkflowManager {
     # 1. Move work forward where its policy passes (script checks are left to the run itself).
     foreach ($item in @(& $Adapter.GetItems)) {
         $def = Get-StateDef $Config $item.state
-        if ($def.kind -ne 'work' -or $item.tags -contains $blocked) { continue }
-        $i = $order.IndexOf($item.state); if ($i -lt 0 -or $i -ge $order.Count - 1) { continue }
-        $to = $order[$i + 1]
+        $parentReady = (Test-IsParent $item) -and $item.state -eq 'Refined'
+        if (($def.kind -notin 'work', 'wait-children' -and -not $parentReady) -or $item.tags -contains $blocked) { continue }
+        $iorder = Get-ItemOrder $Config $item
+        $i = $iorder.IndexOf($item.state); if ($i -lt 0 -or $i -ge $iorder.Count - 1) { continue }
+        $to = $iorder[$i + 1]
         $all = @(& $Adapter.GetItems)
         $t = Test-Move -Config $Config -Item $item -To $to -Adapter $Adapter -Root $Root -AllItems $all -SkipScripts
         if ($t.ok) {
@@ -307,7 +318,7 @@ function Invoke-WorkflowManager {
         $next = Get-StateDef $Config $order[$i + 1]
         $all = @(& $Adapter.GetItems)
         $free = if ($next.wipLimit) { $next.wipLimit - @($all | Where-Object { $_.state -eq $next.name }).Count } else { [int]::MaxValue }
-        foreach ($cand in @(Get-PullOrder $Config @($all | Where-Object { $_.state -eq $w.name -and $_.tags -notcontains $blocked }))) {
+        foreach ($cand in @(Get-PullOrder $Config @($all | Where-Object { $_.state -eq $w.name -and $_.tags -notcontains $blocked -and -not ($w.name -eq 'Refined' -and (Test-IsParent $_)) }))) {
             if ($free -le 0) { break }
             if ($w.name -eq 'Approved' -and (Test-Check -Check @{ type = 'pattern'; pattern = '(?m)^WKR:\s*\S'; message = '' } -Item $cand -Evidence (Get-ItemEvidence $cand $Root) -Adapter $Adapter)) {
                 $wkr = "WKR-$($cand.id)"
@@ -315,7 +326,7 @@ function Invoke-WorkflowManager {
                 $cand = & $Adapter.GetItem $cand.id
                 $report.actions += @{ action = 'start-wkr'; id = $cand.id; wkr = $wkr; state = $next.name }
             }
-            else { $named = [regex]::Match((Get-ItemEvidence $cand $Root), '(?m)^WKR:\s*(\S+)'); $report.actions += @{ action = 'resume-wkr'; id = $cand.id; wkr = $named.Groups[1].Value; state = $next.name } }
+            else { $named = [regex]::Match((Get-ItemEvidence $cand $Root), '(?m)^WKR:\s*(\S+)'); if (-not $named.Success -and $cand.ContainsKey('parent') -and $cand.parent) { $named = [regex]::Match((Get-ItemEvidence (& $Adapter.GetItem $cand.parent) $Root), '(?m)^WKR:\s*(\S+)') }; $report.actions += @{ action = 'resume-wkr'; id = $cand.id; wkr = $named.Groups[1].Value; state = $next.name } }
             $r = Move-WorkItem -Config $Config -Id $cand.id -To $next.name -Reason "pulled from $($w.name) into a free $($next.name) slot" -Adapter $Adapter -Root $Root -WhatIf:$WhatIf
             if ($r.ok) { $report.pulls += @{ id = $cand.id; from = $w.name; to = $next.name }; $free-- }
             else { $report.attention += @{ kind = 'pull-refused'; id = $cand.id; state = $w.name; detail = ($r.failures -join '; ') } }
@@ -328,7 +339,7 @@ function Invoke-WorkflowManager {
         $since = Get-StateSince $item
         $waited = [math]::Round(($Now - $since.ToUniversalTime()).TotalHours, 1)
         if ($item.tags -contains $blocked) { $report.attention += @{ kind = 'blocked'; id = $item.id; state = $item.state; waitedHours = $waited } }
-        elseif ($def.kind -eq 'wait-martin') { $report.attention += @{ kind = 'decision'; id = $item.id; state = $item.state; waitedHours = $waited } }
+        elseif ($def.kind -eq 'wait-martin' -or ((Test-IsParent $item) -and $item.state -eq 'Refined')) { $report.attention += @{ kind = 'decision'; id = $item.id; state = $item.state; waitedHours = $waited } }
         $q = Get-Section (Get-ItemEvidence $item $Root) 'Questions'
         if ($q) { foreach ($m in [regex]::Matches($q, '(?im)^.*\b(Q-\d+)\b.*\bopen\b.*$')) { $report.attention += @{ kind = 'question'; id = $item.id; question = $m.Groups[1].Value; state = $item.state } } }
         if ($def.kind -eq 'work' -and $def.stuckAfterMinutes -and $item.tags -notcontains $blocked) {
@@ -362,5 +373,5 @@ function Format-AttentionList($Report) {
     $lines -join "`n"
 }
 
-Export-ModuleMember -Function Get-WorkflowConfig, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
+Export-ModuleMember -Function Test-IsParent, Get-ItemOrder, Get-WorkflowConfig, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
     Get-ItemEvidence, Get-Section, Get-ItemMoves, Get-StateSince, Test-Check, Test-Move, Move-WorkItem, Invoke-WorkflowManager, Format-AttentionList, Get-OpenQuestions, Sync-ItemWatch

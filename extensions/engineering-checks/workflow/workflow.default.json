@@ -79,6 +79,13 @@
       "stuckAfterMinutes": 1440
     },
     {
+      "name": "Delivering",
+      "category": "In Progress",
+      "kind": "wait-children",
+      "wipLimit": 2,
+      "stuckAfterMinutes": null
+    },
+    {
       "name": "Closed",
       "category": "Completed",
       "kind": "end",
@@ -408,11 +415,44 @@
           "message": "no 'Removed because:' line giving the reason"
         }
       ]
+    },
+    "Refined>Delivering": {
+      "name": "SplitApproved",
+      "records": "started",
+      "checks": [
+        {
+          "type": "pattern",
+          "pattern": "(?m)^Split approved:\\s*\\S",
+          "message": "no 'Split approved:' line with Martin's words"
+        },
+        {
+          "type": "hasChildren",
+          "message": "the split has no WPs on the board as children"
+        }
+      ]
+    },
+    "Delivering>Closed": {
+      "name": "Delivered",
+      "records": "finished",
+      "checks": [
+        {
+          "type": "childrenDone",
+          "message": "not every WP is Closed or Removed, with at least one Closed"
+        }
+      ]
     }
   },
   "tags": {
     "expedite": "Expedite",
     "blocked": "blocked"
   },
-  "minConfidence": 85
+  "minConfidence": 85,
+  "parentOrder": [
+    "Proposed",
+    "Approved",
+    "Refining",
+    "Refined",
+    "Delivering",
+    "Closed"
+  ]
 }

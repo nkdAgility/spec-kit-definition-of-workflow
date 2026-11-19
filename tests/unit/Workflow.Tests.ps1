@@ -193,6 +193,36 @@ Describe 'Sync-ItemWatch: questions and blocked' {
     }
 }
 
+Describe 'Delivering: a parent waits while its WPs flow' {
+    It 'moves a parent from Refined to Delivering only once the split is approved and its WPs exist' {
+        $p = Item 1 'Refined' '' 'Package'; $p.children = @()
+        $x = Ctx (New-Board @($p))
+        (Step-Item $x 1 'Delivering').failures | Should -Contain "no 'Split approved:' line with Martin's words"
+        $p2 = Item 1 'Refined' 'Split approved: yes, three WPs (Martin)' 'Package'; $p2.children = @()
+        $x2 = Ctx (New-Board @($p2))
+        (Step-Item $x2 1 'Delivering').failures | Should -Contain 'the split has no WPs on the board as children'
+    }
+    It 'sends a parent to Delivering, not Specifying, and closes it when every WP is done' {
+        $p = Item 1 'Refined' 'Split approved: yes (Martin)' 'Package'; $p.children = @(2, 3)
+        $c2 = Item 2 'Closed'; $c2.parent = 1
+        $c3 = Item 3 'Refined'; $c3.parent = 1
+        $x = Ctx (New-Board @($p, $c2, $c3))
+        Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root | Out-Null
+        StateOf $x 1 | Should -Be 'Delivering'
+        StateOf $x 3 | Should -Be 'Specifying'
+        $b = Get-Content (Join-Path $x.root 'board.json') -Raw | ConvertFrom-Json -AsHashtable
+        ($b.items | Where-Object id -eq 3).state = 'Removed'; $b | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $x.root 'board.json')
+        Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root | Out-Null
+        StateOf $x 1 | Should -Be 'Closed'
+    }
+    It 'lists a parent waiting for its split to be approved as a decision for Martin' {
+        $p = Item 1 'Refined' '' 'Package'; $p.children = @()
+        $x = Ctx (New-Board @($p))
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        ($r.attention | Where-Object kind -eq 'decision').id | Should -Contain 1
+    }
+}
+
 Describe 'guard: board state changes only through the policy' {
     It 'blocks <name>' -ForEach @(
         @{ name = 'adding a state label by hand'; cmd = 'gh issue edit 12 --add-label "state:Building"' },

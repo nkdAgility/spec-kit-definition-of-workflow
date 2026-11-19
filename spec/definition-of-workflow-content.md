@@ -1,11 +1,5 @@
 # Definition of Workflow: content
 
-| | |
-|---|---|
-| Status | **Approved by Martin, 2026-11-18**, as a starting point: approve first, adapt later through `policies/workflow-change.md`. |
-| Scope | How a content item moves from Martin's idea to a piece ready to publish, and what happens to it afterwards. |
-| Intents | Content intents C1–C13 (approved 2026-11-18). |
-
 ## 1) New piece
 
 1. You tell the AI the idea, or point it at existing material.
@@ -45,6 +39,7 @@ Used only when readers must still be able to read the earlier edition.
 1. You tell the AI the piece needs a new edition.
 2. The AI turns the piece into a set of editions if it isn't one already, keeping the current text as the first edition.
 3. The new edition follows the revise route above. Earlier editions are never edited.
+
 ## What you decide
 
 | Step | Your decision |
@@ -56,9 +51,7 @@ Used only when readers must still be able to read the earlier edition.
 | Findings | Choose which to act on |
 | Ready | Decide whether it's ready to publish |
 
-## Defaults chosen for approval
-
-Martin approved these as best-effort defaults on 2026-11-18. Each can be changed later through the workflow-change policy.
+## Boundaries
 
 - **Ideation stays outside this workflow.** It's a free conversation. A piece enters the workflow at step 1 of a new piece, or through adopt.
 - **Links, references and images can be approved in one batch.** The AI shows them as one list, and you can reject any single item without rejecting the rest.

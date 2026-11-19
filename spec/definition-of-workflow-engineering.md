@@ -1,11 +1,5 @@
 # Definition of Workflow: engineering
 
-| | |
-|---|---|
-| Status | **Approved by Martin, 2026-11-19** (revised wording; first approved 2026-11-18 as a starting point). Changes follow `policies/workflow-change.md`. |
-| Scope | How work moves from Martin saying something to the work being done, in every engineering repo. |
-| Mechanics | `spec/design-engineering.md` covers the overlays, gates and checks. |
-
 ## Names
 
 - **WKR:** the chat that manages one item, from the moment it is pulled into Refining until it is Closed or Removed. It points at the item, or at the Package if the item is in one.
@@ -24,7 +18,7 @@
 
 In a repo that uses Package:
 
-- The Package is the parent: GitHub sub-issues, or Azure DevOps parent/child links.
+- The Package is the parent of its children on the board.
 - Only the Package moves through the states. Its children stay where they are until they close with it.
 - The WKR, the status comment, the spec and the checks all belong to the Package.
 - Each child gets its own section and its own checks in the spec.
@@ -61,10 +55,7 @@ Each state has its own WIP limit. A wait column holds items until the next state
 | 10 | Completed | **Closed** | | "Finished" is recorded. |
 | – | Removed | **Removed** | | A reason is recorded. |
 
-**The order of 8 and 9 is set per repo:**
-
-- **azure-devops-migration-tools and azure-devops-migration-platform:** Validating, then In review. The work is proven on the test organisations before it merges.
-- **NKDAContent-Hub:** In review, then merged and deployed, then Validating.
+**The order of 8 and 9 is set per repo:** either Validating then In review (proven before merge), or In review, merged and deployed, then Validating (proven after deployment).
 
 **Pull order:** oldest first. An item tagged `Expedite` goes first.
 
@@ -133,12 +124,3 @@ For Output Done, the automated checks are the build, the tests and the docs chec
 | `blocked` | Waiting on Martin's answer. The item keeps its state. |
 | `class-c-approved` | A recorded exception Martin granted. |
 | `evidence-waived` | A recorded exception Martin granted. |
-
-## Not decided yet
-
-- The WIP limit for each state.
-- Whether a started item can go back to Proposed.
-- How big Feedback can be before it must become a Product Backlog Item.
-- In a repo that uses Package: whether every item must be inside one, and whether splitting one big item is also a Package.
-- Where the source of truth lives: split between `.agents/` and `docs/`, or `docs/specs/{system}/`.
-- Whether `Expedite` gets past WIP limits, who can set it, and how many items may have it at once.

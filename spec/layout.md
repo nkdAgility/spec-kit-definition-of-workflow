@@ -11,10 +11,13 @@ nkda-speckit/
 ├─ README.md                     what the repo is, how to install it
 │
 ├─ spec/                         the specification: what the process is
+│  ├─ index.md                   what each spec file covers, and its approval status
 │  ├─ layout.md                  this file
 │  ├─ definition-of-workflow-engineering.md  feedback, bug, feature, feature with riders
 │  ├─ definition-of-workflow-content.md      new piece, derivatives, syndication, other content routes
 │  ├─ adopting-a-repo.md         how a repo moves onto the workflow: board set-up and reconcile
+│  ├─ repo-settings.md           what each repo chooses within the workflow, and how it maps onto a board
+│  ├─ open-questions.md          what is not decided yet
 │  ├─ policies/
 │  │  └─ workflow-change.md      core policy: workflow changes are small steps, inspected and adapted
 │  ├─ design-engineering.md      moved from speckit-cleanroom once approved

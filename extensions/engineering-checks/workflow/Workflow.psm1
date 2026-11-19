@@ -66,8 +66,8 @@ function New-GitHubBoardAdapter {
     $r = if ($Repo) { @('-R', $Repo) } else { @() }
     @{
         Name       = 'github'
-        GetItems   = { (gh issue list @r --state open --limit 500 --json number,title,labels,body,createdAt,comments,state | ConvertFrom-Json) | ForEach-Object { & $toItem $_ } }.GetNewClosure()
-        GetItem    = { param($id) $it = & $toItem (gh issue view $id @r --json number,title,labels,body,createdAt,comments,state | ConvertFrom-Json); $nwo = if ($Repo) { $Repo } else { (gh repo view --json nameWithOwner | ConvertFrom-Json).nameWithOwner }; $it.children = @(gh api "repos/$nwo/issues/$id/sub_issues" --jq '.[].number' 2>$null | Where-Object { $_ }); $it }.GetNewClosure()
+        GetItems   = { (gh issue list @r --state open --limit 500 --json number,title,labels,body,createdAt,comments,state,issueType | ConvertFrom-Json) | ForEach-Object { & $toItem $_ } }.GetNewClosure()
+        GetItem    = { param($id) $it = & $toItem (gh issue view $id @r --json number,title,labels,body,createdAt,comments,state,issueType | ConvertFrom-Json); $nwo = if ($Repo) { $Repo } else { (gh repo view --json nameWithOwner | ConvertFrom-Json).nameWithOwner }; $it.children = @(gh api "repos/$nwo/issues/$id/sub_issues" --jq '.[].number' 2>$null | Where-Object { $_ }); $it }.GetNewClosure()
         SetState   = {
             param($item, $state)
             $want = "$LabelPrefix$state"

@@ -14,3 +14,26 @@ The settings each repo chooses within the Definition of Workflow. Each repo reco
 |---|---|---|
 | Package and its children | Sub-issues | Parent/child links |
 | States | Options of the Status field | States in the process, each mapped to its category |
+## Docs layout (every repo)
+
+Decided by Martin, 2026-11-19. The source of truth is `docs/specs/`. The rest of `docs/` is for people.
+
+```
+docs/
+├─ *.md                      for people: guides, getting started, how-to (by audience)
+├─ adr/                      decisions, and why
+└─ specs/                    the detail, the source of truth
+   ├─ lexicon.md             terms and naming, for every system
+   ├─ architecture.md        how the systems fit together
+   ├─ rules.md               rules that apply to every system
+   ├─ seams.md               every seam between systems, and its contract
+   └─ {system}/
+      ├─ README.md           what the system is and does
+      ├─ architecture.md
+      ├─ rules.md
+      ├─ contracts.md        the seams it owns
+      └─ behaviour.md        what it does, as built and proven
+```
+
+- `.agents/` holds agent set-up only (reading order, routing, task profiles). It holds no source of truth, and its entry files point to `docs/specs/`.
+- Each repo lists its systems and the source paths that belong to each. The docs check works out which `docs/specs/{system}/` files a change must update from the paths it touched.

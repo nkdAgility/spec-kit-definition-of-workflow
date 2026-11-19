@@ -14,6 +14,7 @@ nkda-speckit/
 │  ├─ layout.md                  this file
 │  ├─ definition-of-workflow-engineering.md  feedback, bug, feature, feature with riders
 │  ├─ definition-of-workflow-content.md      new piece, derivatives, syndication, other content routes
+│  ├─ adopting-a-repo.md         how a repo moves onto the workflow: board set-up and reconcile
 │  ├─ policies/
 │  │  └─ workflow-change.md      core policy: workflow changes are small steps, inspected and adapted
 │  ├─ design-engineering.md      moved from speckit-cleanroom once approved

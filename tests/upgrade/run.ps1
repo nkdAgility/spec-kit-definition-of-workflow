@@ -22,8 +22,8 @@ try {
 
     # 1. Each overlay resolves against the stock workflow (a missing anchor fails here).
     $expect = @{
-        speckit = 'nkda-intake','nkda-ready-gate','nkda-ready','specify','nkda-challenge','nkda-challenge-clean','review-spec','plan','nkda-arch-check','nkda-arch-check-clean','review-plan','tasks','nkda-building','implement','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-open-pr','nkda-done-gate','nkda-merge','nkda-outcome-gate','nkda-close'
-        bugfix  = 'nkda-intake','assess','review-assessment','nkda-building','fix','test','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-open-pr','nkda-done-gate','nkda-merge','nkda-outcome-gate','nkda-close'
+        speckit = 'nkda-intake','specify','nkda-challenge','nkda-challenge-clean','review-spec','plan','nkda-arch-check','nkda-arch-check-clean','nkda-specified','review-plan','nkda-spec-agreed','nkda-ready','tasks','implement','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-finish-build','nkda-open-pr','nkda-merge-queue'
+        bugfix  = 'nkda-intake','assess','nkda-specified','review-assessment','nkda-spec-agreed','nkda-ready','fix','test','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-finish-build','nkda-open-pr','nkda-merge-queue'
         assess  = 'nkda-intake','intake','research','define','shape','nkda-challenge','nkda-challenge-clean','decide','review-verdict'
     }
     foreach ($wf in $expect.Keys) {
@@ -55,9 +55,14 @@ steps:
     Check 'guard blocks run-state edit' ((Guard '{"tool_name":"Edit","tool_input":{"file_path":".specify/workflows/runs/x/state.json"}}') -eq 2)
     Check 'guard blocks unreadable input' ((Guard 'not json') -eq 2)
     Check 'guard allows push to a branch' ((Guard '{"tool_name":"Bash","tool_input":{"command":"git push origin feature-x"}}') -eq 0)
+    Check 'guard blocks a hand edit of board state' ((Guard '{"tool_name":"Bash","tool_input":{"command":"gh issue edit 1 --add-label state:Building"}}') -eq 2)
     Check 'guard allows a normal edit' ((Guard '{"tool_name":"Edit","tool_input":{"file_path":"src/a.cs"}}') -eq 0)
 }
-finally { Pop-Location; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
+finally {
+    Pop-Location
+    $unit = Invoke-Pester (Join-Path $repo 'tests\unit') -PassThru -Output None
+    Check "unit tests ($($unit.PassedCount) passed)" ($unit.FailedCount -eq 0)
+    Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
 
 if ($failures.Count) { "`n$($failures.Count) failed on Spec Kit $SpecKit"; exit 1 }
 "`nAll checks passed on Spec Kit $SpecKit"

@@ -7,11 +7,21 @@ edits:
       id: nkda-intake
       type: shell
       run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/intake.ps1 -Text '{{ inputs.report }}'"
+  - insert_after: assess
+    step:
+      id: nkda-specified
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -To Specified -Reason 'bug assessed: reproduction, cause and proposed fix written'"
   - insert_before: fix
     step:
-      id: nkda-building
+      id: nkda-spec-agreed
       type: shell
-      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/board-set-state.ps1 -State 'In progress'"
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/record.ps1 -Line 'Spec agreed: approved by Martin at the review gate'"
+  - insert_before: fix
+    step:
+      id: nkda-ready
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -To Building -Reason 'Definition of Ready: spec agreed by Martin'"
   - insert_after: test
     step:
       id: nkda-done-checks
@@ -30,30 +40,17 @@ edits:
       run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/open-findings.ps1 -File .specify/reviews/blind-review.md"
   - insert_after: test
     step:
+      id: nkda-finish-build
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/finish-build.ps1"
+      timeout: 7200
+  - insert_after: test
+    step:
       id: nkda-open-pr
       type: shell
       run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/open-pr.ps1"
   - insert_after: test
     step:
-      id: nkda-done-gate
-      type: gate
-      message: "CI is green on the PR. Approve to send it to the merge queue."
-      options: [approve, reject]
-      on_reject: abort
-  - insert_after: test
-    step:
-      id: nkda-merge
+      id: nkda-merge-queue
       type: shell
       run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/merge.ps1"
-  - insert_after: test
-    step:
-      id: nkda-outcome-gate
-      type: gate
-      message: "Merged. Check the outcome works, then approve to close the item."
-      options: [approve, reject]
-      on_reject: abort
-  - insert_after: test
-    step:
-      id: nkda-close
-      type: shell
-      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/board-set-state.ps1 -State Done"

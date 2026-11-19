@@ -1,0 +1,154 @@
+BeforeAll {
+    $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+    Import-Module (Join-Path $repo 'extensions\engineering-checks\workflow\Workflow.psm1') -Force
+    $script:guard = Join-Path $repo 'extensions\engineering-checks\scripts\guard.ps1'
+
+    function New-Board([object[]]$Items) {
+        $root = Join-Path ([IO.Path]::GetTempPath()) "wf-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/memory') | Out-Null
+        $cfg = Get-Content (Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+        $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $true }
+        $cfg | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root '.specify/memory/workflow.json')
+        @{ items = @($Items) } | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root 'board.json')
+        $root
+    }
+    function Item($id, $state, $body = '', $type = 'Product Backlog Item', $tags = @(), $created = '2026-11-01T00:00:00Z') {
+        @{ id = $id; title = "item $id"; type = $type; state = $state; tags = @($tags); createdAt = $created; body = $body; comments = @(); pr = $null }
+    }
+    function Ctx($root) { $c = Get-WorkflowConfig -Root $root; @{ cfg = $c; ad = (Get-BoardAdapter $c $root); root = $root } }
+    function Step-Item($x, $id, $to, $why = 'test') { Move-WorkItem -Config $x.cfg -Id $id -To $to -Reason $why -Adapter $x.ad -Root $x.root }
+    function StateOf($x, $id) { (& $x.ad.GetItem $id).state }
+}
+
+Describe 'Move-WorkItem: the policy decides' {
+    It 'refuses Proposed -> Approved without Martin''s approval line, and says why' {
+        $x = Ctx (New-Board @(Item 1 'Proposed'))
+        $r = Step-Item $x 1 'Approved'
+        $r.ok | Should -BeFalse
+        $r.failures | Should -Contain "no 'Approved:' line with Martin's words"
+        StateOf $x 1 | Should -Be 'Proposed'
+    }
+    It 'moves when the policy passes, and records the move and its reason on the item' {
+        $x = Ctx (New-Board @(Item 1 'Proposed' "Approved: yes, refine it (Martin)"))
+        (Step-Item $x 1 'Approved' 'Martin approved refining').ok | Should -BeTrue
+        StateOf $x 1 | Should -Be 'Approved'
+        $moves = @(Get-ItemMoves (& $x.ad.GetItem 1))
+        $moves[-1].to | Should -Be 'Approved'
+        $moves[-1].shift | Should -Be 'Decided'
+        $moves[-1].reason | Should -Be 'Martin approved refining'
+    }
+    It 'refuses skipping a state' {
+        $x = Ctx (New-Board @(Item 1 'Proposed' "Approved: yes"))
+        $r = Step-Item $x 1 'Refining'
+        $r.ok | Should -BeFalse
+        ($r.failures -join ' ') | Should -Match 'next state is Approved'
+    }
+    It 'refuses entering a full state' {
+        $x = Ctx (New-Board @((Item 1 'Refining'), (Item 2 'Refining'), (Item 3 'Approved' "WKR: WKR-3")))
+        $r = Step-Item $x 3 'Refining'
+        $r.ok | Should -BeFalse
+        ($r.failures -join ' ') | Should -Match 'Refining is full \(2 of 2\)'
+    }
+    It 'applies type-specific checks only to that type' {
+        $body = "## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n"
+        $x = Ctx (New-Board @((Item 1 'Refining' $body 'Bug'), (Item 2 'Refining' $body 'Feedback')))
+        (Step-Item $x 1 'Refined').failures | Should -Contain "a Bug needs a 'Reproduction' section showing it fails on main"
+        (Step-Item $x 2 'Refined').ok | Should -BeTrue
+    }
+    It 'treats a section marked open as missing' {
+        $x = Ctx (New-Board @(Item 1 'Refining' "## Scope`n`nopen`n`n## Sources read`n`ndocs/a.md" 'Feedback'))
+        (Step-Item $x 1 'Refined').failures | Should -Contain "no 'Scope' section (paths and what is out of scope)"
+    }
+    It 'records started on entering In Progress, and finished on Removed' {
+        $x = Ctx (New-Board @(Item 1 'Refined'))
+        (Step-Item $x 1 'Specifying').records | Should -Be 'started'
+        (Step-Item $x 1 'Removed').ok | Should -BeFalse
+        & $x.ad.AddComment (& $x.ad.GetItem 1) 'Removed because: duplicate of #2'
+        (Step-Item $x 1 'Removed').records | Should -Be 'finished'
+        (Step-Item $x 1 'Specifying').failures | Should -Contain 'Removed is finished; it cannot move'
+    }
+    It 'blocks the Definition of Ready while a question is open' {
+        $body = "Spec agreed: yes (Martin)`n`n## Questions`n`n- Q-1 which org? open`n"
+        $x = Ctx (New-Board @(Item 1 'Specified' $body))
+        (Step-Item $x 1 'Building').failures | Should -Contain 'an open question (Q-n) is still waiting for an answer'
+    }
+    It 'allows the declared back move from Validating to Building' {
+        $x = Ctx (New-Board @(Item 1 'Validating'))
+        (Step-Item $x 1 'Building' 'outcome check 2 failed').ok | Should -BeTrue
+    }
+    It 'follows the per-repo order: Validating after merge when the repo says so' {
+        $root = New-Board @(Item 1 'Building' "## Output done evidence`n`nok")
+        $p = Join-Path $root '.specify/memory/workflow.json'
+        $c = Get-Content $p -Raw | ConvertFrom-Json -AsHashtable; $c.validatingBeforeMerge = $false; $c | ConvertTo-Json -Depth 10 | Set-Content $p
+        $x = Ctx $root
+        $t = Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'Validating' -Adapter $x.ad -Root $root -SkipScripts
+        ($t.failures -join ' ') | Should -Match 'next state is In review'
+    }
+}
+
+Describe 'Invoke-WorkflowManager' {
+    It 'pulls oldest first into free slots, Expedite first, and starts a WKR' {
+        $x = Ctx (New-Board @(
+            (Item 1 'Approved' '' 'Bug' @() '2026-11-01T00:00:00Z'),
+            (Item 2 'Approved' '' 'Bug' @() '2026-10-01T00:00:00Z'),
+            (Item 3 'Approved' '' 'Bug' @('Expedite') '2026-11-10T00:00:00Z'),
+            (Item 4 'Refining')))
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        $r.pulls.Count | Should -Be 1
+        $r.pulls[0].id | Should -Be 3
+        StateOf $x 3 | Should -Be 'Refining'
+        StateOf $x 2 | Should -Be 'Approved'
+        ($r.actions | Where-Object { $_.action -eq 'start-wkr' }).id | Should -Be 3
+    }
+    It 'never pulls past the WIP limit' {
+        $x = Ctx (New-Board @((Item 1 'Refined'), (Item 2 'Refined'), (Item 3 'Refined')))
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        $r.pulls.Count | Should -Be 2
+        @((& $x.ad.GetItems) | Where-Object state -eq 'Specifying').Count | Should -Be 2
+    }
+    It 'moves work forward when its policy passes, and leaves it when not' {
+        $ok = "## Scope`n`na`n`n## Sources read`n`nb"
+        $x = Ctx (New-Board @((Item 1 'Refining' $ok 'Feedback'), (Item 2 'Refining' '' 'Feedback')))
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        StateOf $x 1 | Should -Not -Be 'Refining'
+        StateOf $x 2 | Should -Be 'Refining'
+        ($r.moves | Where-Object id -eq 1).to | Should -Be 'Refined'
+    }
+    It 'lists decisions, blocked items and open questions for Martin' {
+        $x = Ctx (New-Board @(
+            (Item 1 'Proposed'),
+            (Item 2 'Specified' "## Questions`n`n- Q-3 which version? open"),
+            (Item 3 'Building' '' 'Bug' @('blocked'))))
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        ($r.attention | Where-Object kind -eq 'decision').id | Should -Contain 1
+        ($r.attention | Where-Object kind -eq 'question').question | Should -Be 'Q-3'
+        ($r.attention | Where-Object kind -eq 'blocked').id | Should -Be 3
+        Format-AttentionList $r | Should -Match 'open question \*\*Q-3\*\*'
+    }
+    It 'flags hung work for one restart, then for Martin' {
+        $x = Ctx (New-Board @(Item 1 'Building' '' 'Bug' @() '2026-01-01T00:00:00Z'))
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root -Now ([datetime]'2027-06-01T00:00:00Z')
+        $r.stuck[0].id | Should -Be 1
+        ($r.actions | Where-Object action -eq 'restart-step').id | Should -Be 1
+        & $x.ad.AddComment (& $x.ad.GetItem 1) ('restarted <!-- nkda-move {"to":"Building","restart":true,"at":"2026-01-02T00:00:00Z"} -->')
+        $r2 = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root -Now ([datetime]'2027-06-01T00:00:00Z')
+        ($r2.attention | Where-Object kind -eq 'hung').id | Should -Be 1
+    }
+}
+
+Describe 'guard: board state changes only through the policy' {
+    It 'blocks <name>' -ForEach @(
+        @{ name = 'adding a state label by hand'; cmd = 'gh issue edit 12 --add-label "state:Building"' },
+        @{ name = 'removing a state label by hand'; cmd = 'gh issue edit 12 --remove-label state:Proposed' },
+        @{ name = 'editing a project field by hand'; cmd = 'gh project item-edit --id X --field-id Y --single-select-option-id Z' }
+    ) {
+        @{ tool_name = 'Bash'; tool_input = @{ command = $cmd } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null
+        $LASTEXITCODE | Should -Be 2
+    }
+    It 'allows ordinary labels and move-state' {
+        @{ tool_name = 'Bash'; tool_input = @{ command = 'gh issue edit 12 --add-label Expedite' } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard
+        $LASTEXITCODE | Should -Be 0
+        @{ tool_name = 'Bash'; tool_input = @{ command = 'pwsh move-state.ps1 -Id 12 -To Building -Reason x' } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard
+        $LASTEXITCODE | Should -Be 0
+    }
+}

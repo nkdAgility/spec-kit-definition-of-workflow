@@ -1,0 +1,309 @@
+# The engineering Definition of Workflow, run as code.
+# Board adapters, policy checks, the policy-checked state move, and the manager (pulls, auto-advance, watchdog, attention).
+Set-StrictMode -Version Latest
+
+$script:MoveMarker = 'nkda-move'
+
+# ---------------------------------------------------------------- configuration
+
+function Get-WorkflowConfig {
+    param([string]$Root = '.')
+    $repoCfg = Join-Path $Root '.specify/memory/workflow.json'
+    $path = if (Test-Path $repoCfg) { $repoCfg } else { Join-Path $PSScriptRoot 'workflow.default.json' }
+    $cfg = Get-Content $path -Raw | ConvertFrom-Json -AsHashtable
+    $cfg['order'] = if ($cfg.validatingBeforeMerge) { $cfg.orderBeforeMerge } else { $cfg.orderAfterMerge }
+    $cfg
+}
+
+function Get-StateDef($Config, [string]$Name) {
+    $s = $Config.states | Where-Object { $_.name -eq $Name } | Select-Object -First 1
+    if (-not $s) { throw "Unknown state '$Name'." }
+    $s
+}
+
+# ---------------------------------------------------------------- board adapters
+# An adapter is a hashtable of scriptblocks:
+#   GetItems() -> items;  GetItem(id) -> item;  SetState(item, state);  AddComment(item, text);  GetPrState(item) -> 'MERGED' | 'OPEN' | 'CLOSED' | $null
+# An item: id, title, type, state, tags (array), createdAt, comments (array of @{at; body}), body, pr
+
+function New-FileBoardAdapter {
+    param([Parameter(Mandatory)][string]$Path)
+    $load = { (Get-Content $Path -Raw | ConvertFrom-Json -AsHashtable) }.GetNewClosure()
+    $save = { param($b) $b | ConvertTo-Json -Depth 10 | Set-Content $Path -Encoding utf8 }.GetNewClosure()
+    @{
+        Name       = 'file'
+        GetItems   = { (& $load).items }.GetNewClosure()
+        GetItem    = { param($id) (& $load).items | Where-Object { "$($_.id)" -eq "$id" } | Select-Object -First 1 }.GetNewClosure()
+        SetState   = { param($item, $state) $b = & $load; ($b.items | Where-Object { "$($_.id)" -eq "$($item.id)" }).state = $state; & $save $b }.GetNewClosure()
+        AddComment = { param($item, $text) $b = & $load; $i = $b.items | Where-Object { "$($_.id)" -eq "$($item.id)" }; if (-not $i.comments) { $i.comments = @() }; $i.comments = @($i.comments) + @(@{ at = (Get-Date).ToUniversalTime().ToString('o'); body = $text }); & $save $b }.GetNewClosure()
+        GetPrState = { param($item) if ($item.pr) { $item.pr.state } else { $null } }.GetNewClosure()
+    }
+}
+
+function New-GitHubBoardAdapter {
+    param([string]$Repo, [string]$LabelPrefix = 'state:', [hashtable]$StatusField = $null)
+    $toItem = {
+        param($i)
+        $labels = @($i.labels | ForEach-Object { $_.name })
+        $stateLabel = $labels | Where-Object { $_ -like "$LabelPrefix*" } | Select-Object -First 1
+        @{
+            id        = $i.number
+            title     = $i.title
+            type      = if ($i.PSObject.Properties['issueType'] -and $i.issueType) { $i.issueType.name } else { $null }
+            state     = if ($stateLabel) { $stateLabel.Substring($LabelPrefix.Length) } elseif ($i.state -eq 'CLOSED') { 'Closed' } else { 'Proposed' }
+            tags      = @($labels | Where-Object { $_ -notlike "$LabelPrefix*" })
+            createdAt = $i.createdAt
+            body      = $i.body
+            comments  = @($i.comments | ForEach-Object { @{ at = $_.createdAt; body = $_.body } })
+            pr        = $null
+        }
+    }.GetNewClosure()
+    $r = if ($Repo) { @('-R', $Repo) } else { @() }
+    @{
+        Name       = 'github'
+        GetItems   = { (gh issue list @r --state open --limit 500 --json number,title,labels,body,createdAt,comments,state | ConvertFrom-Json) | ForEach-Object { & $toItem $_ } }.GetNewClosure()
+        GetItem    = { param($id) & $toItem (gh issue view $id @r --json number,title,labels,body,createdAt,comments,state | ConvertFrom-Json) }.GetNewClosure()
+        SetState   = {
+            param($item, $state)
+            $want = "$LabelPrefix$state"
+            gh label create $want @r --force | Out-Null
+            $args = @('issue', 'edit', $item.id) + $r + @('--add-label', $want)
+            foreach ($l in (gh issue view $item.id @r --json labels | ConvertFrom-Json).labels.name) { if ($l -like "$LabelPrefix*" -and $l -ne $want) { $args += @('--remove-label', $l) } }
+            gh @args | Out-Null
+            if ($state -in 'Closed') { gh issue close $item.id @r --reason completed | Out-Null }
+            if ($state -in 'Removed') { gh issue close $item.id @r --reason 'not planned' | Out-Null }
+        }.GetNewClosure()
+        AddComment = { param($item, $text) gh issue comment $item.id @r --body $text | Out-Null }.GetNewClosure()
+        GetPrState = { param($item) $pr = gh pr list @r --state all --search "$($item.id) in:body" --json number,state --limit 1 | ConvertFrom-Json; if ($pr) { $pr[0].state } else { $null } }.GetNewClosure()
+    }
+}
+
+function Get-BoardAdapter {
+    param($Config, [string]$Root = '.')
+    switch ($Config.board.adapter) {
+        'file'   { New-FileBoardAdapter -Path (Join-Path $Root $Config.board.path) }
+        'github' { New-GitHubBoardAdapter -Repo $Config.board.repo -LabelPrefix $Config.board.stateLabelPrefix }
+        default  { throw "Unknown board adapter '$($Config.board.adapter)'." }
+    }
+}
+
+# ---------------------------------------------------------------- evidence and checks
+
+function Get-ItemEvidence {
+    param($Item, [string]$Root = '.')
+    $parts = @("$($Item.body)") + @($Item.comments | ForEach-Object { "$($_.body)" })
+    $wkr = Join-Path $Root ".specify/wkr/$($Item.id).md"
+    if (Test-Path $wkr) { $parts += Get-Content $wkr -Raw }
+    ($parts -join "`n`n") -replace "`r`n", "`n"
+}
+
+function Get-Section([string]$Text, [string]$Name) {
+    $m = [regex]::Match($Text, "(?ms)^#{2,4}\s*$([regex]::Escape($Name))\s*\n(.*?)(?=^#{1,4}\s|\z)")
+    if ($m.Success) { $m.Groups[1].Value.Trim() } else { $null }
+}
+
+function Get-ItemMoves($Item) {
+    @($Item.comments | ForEach-Object {
+        $m = [regex]::Match("$($_.body)", "<!--\s*$script:MoveMarker\s+(\{.*?\})\s*-->")
+        if ($m.Success) { $m.Groups[1].Value | ConvertFrom-Json -AsHashtable }
+    })
+}
+
+function Get-StateSince($Item) {
+    $moves = Get-ItemMoves $Item | Where-Object { $_.to -eq $Item.state }
+    if ($moves) { [datetime]($moves | Select-Object -Last 1).at } else { [datetime]$Item.createdAt }
+}
+
+function Get-LastActivity($Item, [string]$Root = '.') {
+    $times = @(Get-StateSince $Item) + @($Item.comments | ForEach-Object { [datetime]$_.at })
+    $wkr = Join-Path $Root ".specify/wkr/$($Item.id).md"
+    if (Test-Path $wkr) {
+        $times += (Get-Item $wkr).LastWriteTimeUtc
+        $run = [regex]::Match((Get-Content $wkr -Raw), '(?m)^Run:\s*(\S+)')
+        if ($run.Success) {
+            $state = Join-Path $Root ".specify/workflows/runs/$($run.Groups[1].Value)/state.json"
+            if (Test-Path $state) { $times += (Get-Item $state).LastWriteTimeUtc }
+        }
+    }
+    ($times | ForEach-Object { $_.ToUniversalTime() } | Sort-Object | Select-Object -Last 1)
+}
+
+function Test-Check {
+    param($Check, $Item, [string]$Evidence, $Adapter, [string]$Root = '.', [switch]$SkipScripts)
+    if ($Check.ContainsKey('types') -and $Check.types -and ($Item.type -notin $Check.types)) { return $null }
+    $ok = switch ($Check.type) {
+        'pattern'         { [regex]::IsMatch($Evidence, $Check.pattern) }
+        'section'         { $s = Get-Section $Evidence $Check.name; $null -ne $s -and $s -ne '' -and -not [regex]::IsMatch($s, '(?im)^\s*(status:\s*)?(open|tbd|todo)\b') }
+        'noOpen'          { $s = Get-Section $Evidence $Check.name; $null -eq $s -or -not [regex]::IsMatch($s, '(?i)\bopen\b') }
+        'noOpenQuestions' { $s = Get-Section $Evidence 'Questions'; $null -eq $s -or -not [regex]::IsMatch($s, '(?im)^.*\bQ-\d+\b.*\bopen\b') }
+        'prMerged'        { (& $Adapter.GetPrState $Item) -eq 'MERGED' }
+        'script'          {
+            if ($SkipScripts) { return @{ skipped = $true; message = $Check.message } }
+            Push-Location $Root; try { & pwsh -NoProfile -Command $Check.run *> $null; $LASTEXITCODE -eq 0 } finally { Pop-Location }
+        }
+        default           { throw "Unknown check type '$($Check.type)'." }
+    }
+    if ($ok) { $null } else { @{ message = $Check.message } }
+}
+
+# ---------------------------------------------------------------- the move
+
+function Get-ShiftKey($Config, [string]$From, [string]$To) {
+    if ($To -eq 'Removed') { return '*>Removed' }
+    "$From>$To"
+}
+
+function Test-Move {
+    # Returns @{ ok; shift; failures; skipped } without changing anything.
+    param($Config, $Item, [Parameter(Mandatory)][string]$To, $Adapter, [string]$Root = '.', [object[]]$AllItems, [switch]$SkipScripts)
+    $from = $Item.state
+    $failures = [Collections.Generic.List[string]]::new()
+    $skipped = [Collections.Generic.List[string]]::new()
+    $fromDef = Get-StateDef $Config $from
+    $toDef = Get-StateDef $Config $To
+
+    # Legal route: the next state in the order, a declared back move, or Removed from any unfinished state.
+    $order = $Config.order
+    $next = if ($order.IndexOf($from) -ge 0 -and $order.IndexOf($from) -lt $order.Count - 1) { $order[$order.IndexOf($from) + 1] } else { $null }
+    $isBack = [bool]($Config.backMoves | Where-Object { $_.from -eq $from -and $_.to -eq $To })
+    if ($fromDef.kind -eq 'end') { $failures.Add("$from is finished; it cannot move") }
+    elseif (-not ($To -eq $next -or $isBack -or $To -eq 'Removed')) { $failures.Add("$from cannot move to $To; the next state is $next") }
+
+    # WIP limit of the state being entered.
+    if ($toDef.wipLimit -and $AllItems) {
+        $inTarget = @($AllItems | Where-Object { $_.state -eq $To -and "$($_.id)" -ne "$($Item.id)" }).Count
+        if ($inTarget -ge $toDef.wipLimit) { $failures.Add("$To is full ($inTarget of $($toDef.wipLimit))") }
+    }
+
+    $key = Get-ShiftKey $Config $from $To
+    $shift = if ($isBack) { @{ name = 'Back'; checks = @() } } elseif ($Config.shifts.ContainsKey($key)) { $Config.shifts[$key] } else { $null }
+    if (-not $shift -and $failures.Count -eq 0) { $failures.Add("no policy is defined for $key") }
+    if ($shift) {
+        $evidence = Get-ItemEvidence $Item $Root
+        foreach ($c in $shift.checks) {
+            $r = Test-Check -Check $c -Item $Item -Evidence $evidence -Adapter $Adapter -Root $Root -SkipScripts:$SkipScripts
+            if ($r -and $r.ContainsKey('skipped')) { $skipped.Add($r.message) }
+            elseif ($r) { $failures.Add($r.message) }
+        }
+    }
+    @{ ok = ($failures.Count -eq 0 -and $skipped.Count -eq 0); shift = $shift; failures = @($failures); skipped = @($skipped) }
+}
+
+function Move-WorkItem {
+    # The only way an item's state changes. Checks the policy, then sets the state and records the move and its reason.
+    param($Config, [Parameter(Mandatory)]$Id, [Parameter(Mandatory)][string]$To, [Parameter(Mandatory)][string]$Reason,
+          $Adapter, [string]$Root = '.', [switch]$WhatIf)
+    if (-not $Adapter) { $Adapter = Get-BoardAdapter $Config $Root }
+    $item = & $Adapter.GetItem $Id
+    if (-not $item) { throw "Item $Id not found." }
+    if ($item.state -eq $To) { return @{ ok = $true; moved = $false; message = "already $To" } }
+    $all = @(& $Adapter.GetItems)
+    $t = Test-Move -Config $Config -Item $item -To $To -Adapter $Adapter -Root $Root -AllItems $all
+    if (-not $t.ok) { return @{ ok = $false; moved = $false; from = $item.state; to = $To; failures = $t.failures } }
+    if ($WhatIf) { return @{ ok = $true; moved = $false; from = $item.state; to = $To; shift = $t.shift.name } }
+
+    $fromCat = (Get-StateDef $Config $item.state).category
+    $toCat = (Get-StateDef $Config $To).category
+    $record = [ordered]@{ from = $item.state; to = $To; shift = $t.shift.name; at = (Get-Date).ToUniversalTime().ToString('o'); reason = $Reason }
+    if ($fromCat -eq 'Proposed' -and $toCat -eq 'In Progress') { $record.records = 'started' }
+    if ($toCat -in 'Completed', 'Removed') { $record.records = 'finished' }
+    $json = $record | ConvertTo-Json -Compress
+    $text = "Moved from **$($item.state)** to **$To** ($($t.shift.name)): $Reason`n`n<!-- $script:MoveMarker $json -->"
+    & $Adapter.SetState $item $To
+    if ($Config.board.moveComments -ne $false) { & $Adapter.AddComment $item $text }
+    @{ ok = $true; moved = $true; from = $item.state; to = $To; shift = $t.shift.name; records = $record['records'] }
+}
+
+# ---------------------------------------------------------------- the manager
+
+function Get-PullOrder($Config, [object[]]$Items) {
+    $exp = $Config.tags.expedite
+    $Items | Sort-Object @{ Expression = { if ($_.tags -contains $exp) { 0 } else { 1 } } }, @{ Expression = { Get-StateSince $_ } }
+}
+
+function Invoke-WorkflowManager {
+    # One pass: pull from wait columns into free slots, move work forward where its policy passes,
+    # find hung work, and list what needs Martin. Returns a report; changes only states and move records.
+    param($Config, $Adapter, [string]$Root = '.', [datetime]$Now = (Get-Date).ToUniversalTime(), [switch]$WhatIf)
+    if (-not $Adapter) { $Adapter = Get-BoardAdapter $Config $Root }
+    $report = [ordered]@{ at = $Now.ToString('o'); pulls = @(); moves = @(); actions = @(); stuck = @(); attention = @() }
+    $order = $Config.order
+    $blocked = $Config.tags.blocked
+
+    # 1. Move work forward where its policy passes (script checks are left to the run itself).
+    foreach ($item in @(& $Adapter.GetItems)) {
+        $def = Get-StateDef $Config $item.state
+        if ($def.kind -ne 'work' -or $item.tags -contains $blocked) { continue }
+        $i = $order.IndexOf($item.state); if ($i -lt 0 -or $i -ge $order.Count - 1) { continue }
+        $to = $order[$i + 1]
+        $all = @(& $Adapter.GetItems)
+        $t = Test-Move -Config $Config -Item $item -To $to -Adapter $Adapter -Root $Root -AllItems $all -SkipScripts
+        if ($t.ok) {
+            $r = Move-WorkItem -Config $Config -Id $item.id -To $to -Reason "its $($t.shift.name) policy passed" -Adapter $Adapter -Root $Root -WhatIf:$WhatIf
+            if ($r.ok) { $report.moves += @{ id = $item.id; from = $item.state; to = $to; shift = $t.shift.name } }
+        }
+    }
+
+    # 2. Pull from each wait column into the next state while it has free slots.
+    foreach ($w in @($Config.states | Where-Object { $_.kind -eq 'wait' })) {
+        $i = $order.IndexOf($w.name); if ($i -lt 0 -or $i -ge $order.Count - 1) { continue }
+        $next = Get-StateDef $Config $order[$i + 1]
+        $all = @(& $Adapter.GetItems)
+        $free = if ($next.wipLimit) { $next.wipLimit - @($all | Where-Object { $_.state -eq $next.name }).Count } else { [int]::MaxValue }
+        foreach ($cand in @(Get-PullOrder $Config @($all | Where-Object { $_.state -eq $w.name -and $_.tags -notcontains $blocked }))) {
+            if ($free -le 0) { break }
+            if ($w.name -eq 'Approved' -and (Test-Check -Check @{ type = 'pattern'; pattern = '(?m)^WKR:\s*\S'; message = '' } -Item $cand -Evidence (Get-ItemEvidence $cand $Root) -Adapter $Adapter)) {
+                $wkr = "WKR-$($cand.id)"
+                if (-not $WhatIf) { & $Adapter.AddComment $cand "WKR: $wkr" }
+                $cand = & $Adapter.GetItem $cand.id
+                $report.actions += @{ action = 'start-wkr'; id = $cand.id; wkr = $wkr; state = $next.name }
+            }
+            elseif ($w.name -ne 'Approved') { $report.actions += @{ action = 'resume-wkr'; id = $cand.id; state = $next.name } }
+            $r = Move-WorkItem -Config $Config -Id $cand.id -To $next.name -Reason "pulled from $($w.name) into a free $($next.name) slot" -Adapter $Adapter -Root $Root -WhatIf:$WhatIf
+            if ($r.ok) { $report.pulls += @{ id = $cand.id; from = $w.name; to = $next.name }; $free-- }
+            else { $report.attention += @{ kind = 'pull-refused'; id = $cand.id; state = $w.name; detail = ($r.failures -join '; ') } }
+        }
+    }
+
+    # 3. Watchdog and attention list.
+    foreach ($item in @(& $Adapter.GetItems)) {
+        $def = Get-StateDef $Config $item.state
+        $since = Get-StateSince $item
+        $waited = [math]::Round(($Now - $since.ToUniversalTime()).TotalHours, 1)
+        if ($item.tags -contains $blocked) { $report.attention += @{ kind = 'blocked'; id = $item.id; state = $item.state; waitedHours = $waited } }
+        elseif ($def.kind -eq 'wait-martin') { $report.attention += @{ kind = 'decision'; id = $item.id; state = $item.state; waitedHours = $waited } }
+        $q = Get-Section (Get-ItemEvidence $item $Root) 'Questions'
+        if ($q) { foreach ($m in [regex]::Matches($q, '(?im)^.*\b(Q-\d+)\b.*\bopen\b.*$')) { $report.attention += @{ kind = 'question'; id = $item.id; question = $m.Groups[1].Value; state = $item.state } } }
+        if ($def.kind -eq 'work' -and $def.stuckAfterMinutes -and $item.tags -notcontains $blocked) {
+            $idle = ($Now - (Get-LastActivity $item $Root)).TotalMinutes
+            if ($idle -gt $def.stuckAfterMinutes) {
+                $restarts = @(Get-ItemMoves $item | Where-Object { $_.restart }).Count
+                $s = @{ id = $item.id; state = $item.state; idleMinutes = [math]::Round($idle) }
+                $report.stuck += $s
+                if ($restarts -eq 0) { $report.actions += @{ action = 'restart-step'; id = $item.id; state = $item.state } }
+                else { $report.attention += @{ kind = 'hung'; id = $item.id; state = $item.state; detail = 'hung again after a restart' } }
+            }
+        }
+    }
+    $report.attention = @($report.attention | Sort-Object { -[double]($_['waitedHours'] ?? 0) })
+    $report
+}
+
+function Format-AttentionList($Report) {
+    $lines = @("# Waiting on Martin ($($Report.at))", '')
+    if (-not $Report.attention) { return ($lines + 'Nothing is waiting on you.') -join "`n" }
+    foreach ($a in $Report.attention) {
+        $lines += switch ($a.kind) {
+            'decision'     { "- #$($a.id) is in **$($a.state)**, waiting for your decision ($($a.waitedHours) h)." }
+            'blocked'      { "- #$($a.id) is **blocked** in $($a.state) ($($a.waitedHours) h)." }
+            'question'     { "- #$($a.id) has open question **$($a.question)**." }
+            'hung'         { "- #$($a.id) is hung in $($a.state): $($a.detail)." }
+            'pull-refused' { "- #$($a.id) could not be pulled from $($a.state): $($a.detail)." }
+            default        { "- #$($a.id): $($a.kind)" }
+        }
+    }
+    $lines -join "`n"
+}
+
+Export-ModuleMember -Function Get-WorkflowConfig, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
+    Get-ItemEvidence, Get-Section, Get-ItemMoves, Get-StateSince, Test-Check, Test-Move, Move-WorkItem, Invoke-WorkflowManager, Format-AttentionList

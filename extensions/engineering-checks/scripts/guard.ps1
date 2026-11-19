@@ -15,6 +15,10 @@ if ($text -match 'git\s+push\b[^|;&]*\b(origin\s+)?(main|master)\b' -or $text -m
     [Console]::Error.WriteLine('guard: pushing to main or force-pushing is blocked. Merge through a PR and the merge queue.')
     exit 2
 }
+if ($text -match 'gh\s+issue\s+edit\b.*--(add|remove)-label\s+[''"]?state:' -or $text -match 'gh\s+project\s+item-edit\b') {
+    [Console]::Error.WriteLine('guard: board state is changed only through move-state.ps1, which checks the policy first.')
+    exit 2
+}
 if ($call.tool_name -match 'Write|Edit' -and $text -match '\.specify[\\/]workflows[\\/]runs[\\/]') {
     [Console]::Error.WriteLine('guard: run state is written only by the workflow.')
     exit 2

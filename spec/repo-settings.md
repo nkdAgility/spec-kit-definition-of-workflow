@@ -13,7 +13,7 @@ The settings each repo chooses within the Definition of Workflow. Each repo reco
 | Workflow | GitHub | Azure DevOps |
 |---|---|---|
 | Package and its children | Sub-issues | Parent/child links |
-| States | Options of the Status field | States in the process, each mapped to its category |
+| States | A single-select issue field (`NKDA-STATE`) holding the exact state; the built-in Status shows the state's category (Proposed → Backlog, In Progress → In progress, In review → In review, Completed → Done, Removed → Not planned). State labels are never used. | States in the process, each mapped to its category |
 ## Docs layout (every repo)
 
 Decided by Martin, 2026-11-19. The source of truth is `docs/specs/`. The rest of `docs/` is for people.

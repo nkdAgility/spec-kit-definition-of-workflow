@@ -13,10 +13,18 @@ if (-not (Test-Path $cfgPath)) {
     "wrote $cfgPath (check the order, Package and WIP limits)"
 }
 $cfg = Get-WorkflowConfig
+$nwo = if ($cfg.board['repo']) { $cfg.board.repo } else { (gh repo view --json nameWithOwner | ConvertFrom-Json).nameWithOwner }
 $r = if ($cfg.board['repo']) { @('-R', $cfg.board.repo) } else { @() }
 $ad = Get-BoardAdapter $cfg
 $statuses = @(& $ad.GetStatuses)
-$missingStatus = @($cfg.states | ForEach-Object { & $ad.ToStatus $_.name } | Where-Object { $_ -notin $statuses } | Select-Object -Unique)
+$needStatus = if ($cfg.board['stateField']) { @($cfg.board.categoryStatus.Values) } else { @($cfg.states | ForEach-Object { & $ad.ToStatus $_.name }) }
+$missingStatus = @($needStatus | Where-Object { $_ -notin $statuses } | Select-Object -Unique)
+if ($cfg.board['stateField']) {
+    $opts = @(gh api graphql -f query="{repository(owner:`"$($nwo.Split('/')[0])`",name:`"$($nwo.Split('/')[1])`"){issueFields(first:30){nodes{... on IssueFieldSingleSelect{name options{name}}}}}}" --jq ".data.repository.issueFields.nodes[] | select(.name==`"$($cfg.board.stateField)`") | .options[].name")
+    $missingOptions = @($cfg.states.name | Where-Object { $_ -notin $opts })
+    if (-not $opts) { "the issue field '$($cfg.board.stateField)' is missing or is not single-select; add it in Organization settings > Planning > Issue fields"; exit 1 }
+    if ($missingOptions) { "'$($cfg.board.stateField)' is missing options: $($missingOptions -join ', ')"; exit 1 }
+}
 foreach ($t in @($cfg.tags.expedite, $cfg.tags.blocked, 'class-c-approved', 'evidence-waived')) { gh label create $t @r --force | Out-Null }
 "tags set; Status options missing: $(if ($missingStatus) { $missingStatus -join ', ' } else { 'none' })"
 $nwo = if ($cfg.board['repo']) { $cfg.board.repo } else { (gh repo view --json nameWithOwner | ConvertFrom-Json).nameWithOwner }

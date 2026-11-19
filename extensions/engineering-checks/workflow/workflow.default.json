@@ -4,6 +4,14 @@
   "usesPackage": false,
   "board": {
     "adapter": "github",
+    "stateField": "NKDA-STATE",
+    "categoryStatus": {
+      "Proposed": "Backlog",
+      "In Progress": "In progress",
+      "In review": "In review",
+      "Completed": "Done",
+      "Removed": "Not planned"
+    },
     "statusNames": {
       "Closed": "Done",
       "Removed": "Not planned"
@@ -465,7 +473,8 @@
       "Backlog": "Proposed",
       "Todo": "Approved",
       "In progress": "Building",
-      "Duplicate": "Removed"
+      "Duplicate": "Removed",
+      "In review": "In review"
     }
   }
 }

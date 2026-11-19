@@ -49,7 +49,7 @@ function New-GitHubBoardAdapter {
     # State is the issue's built-in Status (state labels are hard denied). StatusNames maps a workflow state to the
     # Status option that holds it; a state not listed uses its own name. An issue whose Status names no workflow
     # state is read as Proposed, with that Status kept as oldStatus for adoption.
-    param([string]$Repo, [hashtable]$StatusNames = @{}, [string[]]$States = @())
+    param([string]$Repo, [hashtable]$StatusNames = @{}, [string[]]$States = @(), [string]$StateField, [hashtable]$CategoryStatus = @{}, [hashtable]$StateCategory = @{})
     $nwo = if ($Repo) { $Repo } else { (gh repo view --json nameWithOwner | ConvertFrom-Json).nameWithOwner }
     $owner, $name = $nwo -split '/'
     $r = @('-R', $nwo)
@@ -59,15 +59,18 @@ function New-GitHubBoardAdapter {
         param([int[]]$numbers)
         $map = @{}
         foreach ($chunk in ($numbers | ForEach-Object -Begin { $b = @() } -Process { $b += $_; if ($b.Count -eq 50) { , $b; $b = @() } } -End { if ($b) { , $b } })) {
-            $fields = ($chunk | ForEach-Object { "i$($_): issue(number:$_){number status{name}}" }) -join ' '
+            $fields = ($chunk | ForEach-Object { "i$($_): issue(number:$_){number status{name} issueFieldValues(first:30){nodes{... on IssueFieldSingleSelectValue{name field{... on IssueFieldSingleSelect{name}}}}}}" }) -join ' '
             $res = gh api graphql -f query="{repository(owner:`"$owner`",name:`"$name`"){$fields}}" | ConvertFrom-Json
-            foreach ($p in $res.data.repository.PSObject.Properties) { if ($p.Value) { $map[[int]$p.Value.number] = $p.Value.status.name } }
+            foreach ($p in $res.data.repository.PSObject.Properties) { if ($p.Value) {
+                $fv = if ($StateField) { @($p.Value.issueFieldValues.nodes | Where-Object { $_.field -and $_.field.name -eq $StateField } | ForEach-Object { $_.name }) | Select-Object -First 1 } else { $null }
+                $map[[int]$p.Value.number] = @{ status = $p.Value.status.name; field = $fv } } }
         }
         $map
     }.GetNewClosure()
     $toItem = {
-        param($i, $status)
-        $state = & $fromStatus $status
+        param($i, $st)
+        $status = if ($st) { $st.status } else { $null }
+        $state = if ($StateField) { if ($st -and $st.field -in $States) { $st.field } else { $null } } else { & $fromStatus $status }
         @{
             id        = $i.number
             title     = $i.title
@@ -98,8 +101,17 @@ function New-GitHubBoardAdapter {
         }.GetNewClosure()
         SetState   = {
             param($item, $state)
-            $want = & $toStatus $state
-            $q = gh api graphql -f query="{repository(owner:`"$owner`",name:`"$name`"){issue(number:$($item.id)){id} planningStatuses(first:50){nodes{id name}}}}" | ConvertFrom-Json
+            # With a state field, the built-in Status shows the state's category (a state listed by name overrides it).
+            $want = if (-not $StateField) { & $toStatus $state } elseif ($CategoryStatus.ContainsKey($state)) { $CategoryStatus[$state] } else { $CategoryStatus[$StateCategory[$state]] }
+            $q = gh api graphql -f query="{repository(owner:`"$owner`",name:`"$name`"){issue(number:$($item.id)){id} planningStatuses(first:50){nodes{id name}} issueFields(first:30){nodes{... on IssueFieldSingleSelect{id name options{id name}}}}}}" | ConvertFrom-Json
+            if ($StateField) {
+                $f = @($q.data.repository.issueFields.nodes | Where-Object { $_.name -eq $StateField }) | Select-Object -First 1
+                if (-not $f) { throw "the repo has no issue field named '$StateField'" }
+                $oid = @($f.options | Where-Object { $_.name -eq $state } | ForEach-Object { $_.id }) | Select-Object -First 1
+                if (-not $oid) { throw "'$StateField' has no option named '$state'" }
+                $fr = gh api graphql -f query="mutation{setIssueFieldValue(input:{issueId:`"$($q.data.repository.issue.id)`",issueFields:[{fieldId:`"$($f.id)`",singleSelectOptionId:`"$oid`"}]}){clientMutationId}}"
+                if ("$fr" -match '"errors"') { throw "$fr" }
+            }
             $sid = @($q.data.repository.planningStatuses.nodes | Where-Object { $_.name -eq $want } | ForEach-Object { $_.id }) | Select-Object -First 1
             if (-not $sid) { throw "the repo has no Status named '$want'; add it in the repo's settings" }
             $res = gh api graphql -f query="mutation{setIssueStatus(input:{issueId:`"$($q.data.repository.issue.id)`",statusId:`"$sid`"}){clientMutationId}}"
@@ -118,7 +130,13 @@ function Get-BoardAdapter {
     param($Config, [string]$Root = '.')
     switch ($Config.board.adapter) {
         'file'   { New-FileBoardAdapter -Path (Join-Path $Root $Config.board.path) }
-        'github' { $sn = if ($Config.board.ContainsKey('statusNames') -and $Config.board.statusNames) { $Config.board.statusNames } else { @{} }; New-GitHubBoardAdapter -Repo $Config.board['repo'] -StatusNames $sn -States @($Config.states | ForEach-Object { $_.name }) }
+        'github' {
+            $b = $Config.board
+            $sn = if ($b.ContainsKey('statusNames') -and $b.statusNames) { $b.statusNames } else { @{} }
+            $cs = if ($b.ContainsKey('categoryStatus') -and $b.categoryStatus) { $b.categoryStatus } else { @{} }
+            $sc = @{}; foreach ($s in $Config.states) { $sc[$s.name] = $s.category }
+            New-GitHubBoardAdapter -Repo $b['repo'] -StatusNames $sn -States @($Config.states | ForEach-Object { $_.name }) -StateField $b['stateField'] -CategoryStatus $cs -StateCategory $sc
+        }
         default  { throw "Unknown board adapter '$($Config.board.adapter)'." }
     }
 }

@@ -2,94 +2,121 @@
 
 | | |
 |---|---|
-| Status | **Approved by Martin, 2026-11-18**, as a starting point: approve first, adapt later through `policies/workflow-change.md`. |
-| Scope | How feedback, bugs and features (with riders) move from Martin saying something to the work being done. |
-| Part of | The nkda-speckit spec. The mechanics (overlays, gates, checks) are in the engineering design, `speckit-cleanroom/design-engineering.md`, until it moves here. |
+| Status | Approved by Martin, 2026-11-18, as a starting point. **Revised 2026-11-19 from Martin's decisions. The revised wording is waiting for his approval** (`policies/workflow-change.md`, rule 4). |
+| Scope | How work moves from Martin saying something to the work being done, in every engineering repo. |
+| Mechanics | `spec/design-engineering.md` covers the overlays, gates and checks. |
 
-## Starting any item
+## Names
 
-You tell the AI in plain words. It writes the issue, shows it to you, and creates it when you say yes. After that, nothing happens to the issue until you tell the AI to work on it.
+- **WKR:** the chat that manages one item, from the moment it is pulled into Refining until it is Closed or Removed. It points at the item, or at the Package if the item is in one.
+- **WP (Work Package):** the work a WKR is carrying out.
+- **Spec:** the Spec Kit working spec. It is temporary and is deleted once it has been reconciled into the docs.
+- **Source of truth:** the repo's documentation, kept up to date as each item is built.
 
-## 1) Feedback
+## Types
 
-1. You tell the AI the feedback and who it came from.
-2. The AI writes a Feedback issue, shows you, and creates it when you say yes.
-3. Later you say "look at this feedback".
-4. The AI investigates and tells you what it found: whether it's real, what's behind it, and what already exists.
-5. You decide what it becomes:
-   - a bug,
-   - a feature,
-   - a docs fix,
-   - a rider on an existing feature ("rider on #125"),
-   - or nothing.
-6. The AI does what you chose:
-   - for a bug or feature, it creates the new issue;
-   - for a rider, it adds the feedback, quoted and linked, to the feature's Riders list;
-   - for nothing, it records the reason.
-
-   It then closes the feedback issue with your decision and a link.
-
-No code is written for feedback. It only ever becomes a bug, a feature, a rider, or a closed issue.
-
-## 2) Bug
-
-1. You tell the AI what's broken.
-2. The AI writes a Bug issue, shows you, and creates it when you say yes.
-3. Later you say "fix this bug".
-4. The AI reproduces the bug on main and tells you the cause and the fix it proposes.
-5. You approve, or you say no. If you say it's really a missing feature, it goes back as a feature issue.
-6. The AI fixes it and proves the fix with tests and a real run.
-7. A second AI reviews the change without seeing how the first one reasoned.
-8. The AI opens a PR. It merges through the merge queue.
-9. You check it's fixed. The issue closes.
-
-## 3) Feature
-
-1. You tell the AI what you want.
-2. The AI writes a Feature issue, shows you, and creates it when you say yes.
-3. Later you say "build this".
-4. The AI sharpens it into a clear outcome with testable checks, and you approve.
-5. The AI writes the spec and the plan, and another AI attacks them.
-6. You approve the spec and the plan.
-7. The AI builds it, then tests it, updates the docs and proves it in a real run.
-8. A second AI reviews the change without seeing how the first one reasoned.
-9. The AI opens a PR. It merges through the merge queue.
-10. You check it works. The issue closes.
-
-## 4) Feature with riders
-
-A new feature, with feedback on other things going along with it.
-
-1. You tell the AI what you want, and add "and take these with it" with the feedback, or give the feedback issue numbers.
-2. The AI writes the Feature issue with a **Riders** list: each piece of feedback, quoted, with its link. It shows you, and creates the issue when you say yes.
-3. Later you say "build this".
-4. The AI sharpens the feature **and each rider** into clear outcomes with testable checks. You approve all of them together, so the riders are in scope from the start, not added halfway through.
-5. The AI writes the spec and the plan. Each rider gets its own section, so nothing is lost inside the main feature. Another AI attacks the spec and the plan.
-6. You approve the spec and the plan.
-7. The AI builds everything, then tests it, updates the docs and proves it in a real run. Each rider's checks must pass, as well as the feature's.
-8. A second AI reviews the change, rider by rider as well as the whole.
-9. The AI opens one PR, which lists the feature and every rider. It merges through the merge queue.
-10. You check the feature and each rider work. The feature issue closes, and so does every rider's source issue, each with a link to the PR.
-
-**Rules for riders**
-
-- A rider is agreed at step 4 or not at all. Anything new that turns up later becomes its own issue, not a late rider.
-- If a rider turns out too big while it's being built, the AI stops and asks you. You either move it to its own issue or accept the larger scope.
-
-## What you do in each
-
-| Workflow | Your decisions |
+| Type | What it is |
 |---|---|
-| Feedback | Create the issue; decide what it becomes |
-| Bug | Create the issue; approve the fix; confirm it's fixed |
-| Feature | Create the issue; approve the outcome; approve the spec and plan; confirm it works |
-| Feature with riders | As a feature, with the riders approved alongside the outcome and confirmed alongside the feature |
+| Product Backlog Item | Something new. |
+| Bug | A fault in something that exists, which can be shown to happen. |
+| Feedback | A small change to, or point about, something that exists. It is assessed first, and may or may not be built. |
+| Package | A parent that groups items, for example several Feedback items, which move through the states as one. Optional: each repo says whether it uses it. |
 
-## Defaults chosen for approval
+In a repo that uses Package:
 
-Martin approved these as best-effort defaults on 2026-11-18. Each can be changed later through the workflow-change policy.
+- The Package is the parent: GitHub sub-issues, or Azure DevOps parent/child links.
+- Only the Package moves through the states. Its children stay where they are until they close with it.
+- The WKR, the status comment, the spec and the checks all belong to the Package.
+- Each child gets its own section and its own checks in the spec.
+- The PR names the Package and every child, and closes them all.
+- A child dropped from the Package goes back to Proposed as its own item.
+- WIP limits count Packages, not children.
 
-- **Feedback is its own issue type**, next to Bug, Feature and Decision.
-- **Board states:** New, Ready, In progress, In review, Done. A closed Feedback issue goes straight from New to Done.
-- **Creating an issue works outside a Spec Kit project.** It needs only the board's command-line tool (`gh` or `az boards`), not a Spec Kit install.
-- **Merges go through the GitHub merge queue.** The AI doesn't order merges itself.
+## State categories
+
+Every state belongs to one category, and the category says whether work on the item has started.
+
+| Category | Meaning |
+|---|---|
+| Proposed | Work has not started. |
+| In Progress | Work has started. |
+| Completed | Finished: done. |
+| Removed | Finished: dropped. |
+
+## States
+
+Each state has its own WIP limit. A wait column holds items until the next state has a free slot, or until Martin decides.
+
+| # | Category | State | Kind | Policy to leave |
+|---|---|---|---|---|
+| 1 | Proposed | **Proposed** | wait (Martin) | **Decided:** Martin approves spending effort on refining it, in his words. Where Package is used, the grouping is agreed here. If he says no, the item goes to Removed with a reason. |
+| 2 | Proposed | **Approved** | wait | **Assigned:** when Refining has a free slot, the oldest candidate is pulled (an `Expedite` one first) and given a WKR. |
+| 3 | Proposed | **Refining** | work | **Understood:** the right things are gathered. The source-of-truth docs for the area have been read, and the paths and scope are known. A Bug is reproduced on `main`. |
+| 4 | Proposed | **Refined** | wait | **Pulled:** when Specifying has a free slot, the item is pulled, and "started" is recorded. |
+| 5 | In Progress | **Specifying** | work | The spec meets its type's bar (below). Each outcome check is defined so a machine can run it: the system, the command, and what a pass looks like. |
+| 6 | In Progress | **Specified** | wait (Martin) | **Definition of Ready:** a "Spec agreed:" line in Martin's words, and no open "Decisions for Martin". |
+| 7 | In Progress | **Building** | work | **Output Done** (below). |
+| 8 | In Progress | **Validating** | work (automated) | **Outcome Done** (below). If a check fails, the item goes back to Building. |
+| 9 | In Progress | **In review** | work | **Merged:** the PR names the item, passes CI, and merges through the merge queue. |
+| 10 | Completed | **Closed** | | "Finished" is recorded. |
+| – | Removed | **Removed** | | A reason is recorded. |
+
+**The order of 8 and 9 is set per repo:**
+
+- **azure-devops-migration-tools and azure-devops-migration-platform:** Validating, then In review. The work is proven on the test organisations before it merges.
+- **NKDAContent-Hub:** In review, then merged and deployed, then Validating.
+
+**Pull order:** oldest first. An item tagged `Expedite` goes first.
+
+## The spec's bar, by type
+
+| Type | Bar |
+|---|---|
+| Product Backlog Item | Each of these is complete and closed: Spec, Personas, Rubber duck, Red team, MCP story, API story, Architecture check, Refactor assessment. |
+| Bug | The reproduction, the cause and the proposed fix. |
+| Feedback | Light: the outcome and the checks, and the existing feature it changes. |
+| Package | The bar of its strongest child type, with a section for each child. |
+
+## Output Done: quality checks on the change
+
+1. Up to date with `main`.
+2. A fresh full build passes.
+3. The full test suite passes.
+4. The docs are reconciled:
+   - every area the docs map names for this change is updated, or marked unchanged with a reason;
+   - every discrepancy is Resolved or N/A;
+   - the spec folder is deleted in the same change.
+5. The architecture check has no open findings.
+6. The blind review has no open findings. The reviewer sees only the diff, the item and the rules.
+7. The completion report says what was done, how it was tested, and what was not done.
+
+## Outcome Done: it works for real
+
+Every outcome check defined in Specifying is run against the real system and passes, including each child's or rider's checks. Martin agreed these checks at the Definition of Ready, so no further approval is needed here.
+
+## Feedback
+
+1. You tell the AI the feedback and who it came from. The AI writes a Feedback issue, shows it to you, and creates it when you say yes.
+2. When it is assessed, you decide what it becomes:
+   - **built as Feedback**, when it is a small change to an existing feature: it goes through the states with the light bar;
+   - grouped into a **Package**, with other items;
+   - a **Bug** or a **Product Backlog Item**: the AI creates the new issue and closes the Feedback with a link;
+   - **nothing**: the reason is recorded, and it goes to Removed.
+
+## Tags
+
+| Tag | Meaning |
+|---|---|
+| `Expedite` | Pulled first. |
+| `blocked` | Waiting on Martin's answer. The item keeps its state. |
+| `class-c-approved` | A recorded exception Martin granted. |
+| `evidence-waived` | A recorded exception Martin granted. |
+
+## Not decided yet
+
+- The WIP limit for each state.
+- Whether a started item can go back to Proposed.
+- How big Feedback can be before it must become a Product Backlog Item.
+- In a repo that uses Package: whether every item must be inside one, and whether splitting one big item is also a Package.
+- Where the source of truth lives: split between `.agents/` and `docs/`, or `docs/specs/{system}/`.
+- Whether `Expedite` gets past WIP limits, who can set it, and how many items may have it at once.

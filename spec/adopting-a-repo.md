@@ -31,3 +31,26 @@ Adopting a repo includes a reconcile: the workflow is set up on the repo's board
    - Old state labels are removed only after the new states are set.
    - The repo's old Definition of Workflow is marked as replaced, and retired once the repo meets every intent.
 7. **Check it with one manager pass.** Every open item must be in a valid state, no WIP limit may already be broken, and the attention list must be shown to Martin.
+
+## How Spec Kit runs it
+
+`specify workflow run nkda-adopt` runs steps 1 to 7 in order:
+
+| Step | Spec Kit step | Script or command |
+|---|---|---|
+| 1. Board | `shell` | `adopt-board.ps1` |
+| 2. Docs plan | `prompt`, with a time limit | `commands/adopt-docs.md`, which writes `.specify/adopt/docs-plan.md` |
+| 2. Martin approves the docs plan | `gate` | |
+| 2. Docs moved | `shell` | `adopt-docs-apply.ps1`, which runs the plan's `git mv` lines |
+| 3. Reconcile dry run | `shell` | `adopt-plan.ps1`, which writes `.specify/adopt/reconcile.md` |
+| 4. Martin approves the dry run | `gate` | |
+| 5. Apply | `shell` | `adopt-apply.ps1` |
+| 6. Carry over | `shell` | `adopt-carry.ps1` |
+| 7. Check | `shell` | `adopt-check.ps1` |
+
+- A failing script stops the run, and a hung agent step is stopped at its time limit.
+- At a gate, the run pauses. Martin resumes it with `specify workflow resume <run id> --input approve`, or stops it by rejecting.
+- The run state in `.specify/workflows/runs/` records what has run, so a stopped adoption resumes where it left off.
+- The guard blocks hand edits to board state and pushes to `main` throughout.
+
+The scripts and commands are in `extensions/engineering-checks/`. The workflow is `workflows/adopt/workflow.yml`.

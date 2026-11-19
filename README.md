@@ -36,6 +36,10 @@ specify workflow overlay add <this repo>/workflows/overlays/engineering-assess.y
 
 The project must also have `.specify/memory/done-checks.json`, which names its build, test and real-system proof commands.
 
+## Adopt a repo
+
+See `spec/adopting-a-repo.md`. It covers installing Spec Kit and these pieces into the repo (step 0), then `specify workflow run nkda-adopt`.
+
 ## Run the tests
 
 ```powershell

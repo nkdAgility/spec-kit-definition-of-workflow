@@ -9,3 +9,4 @@
 - 2026-11-18: Martin's decision: two Definitions of Workflow, one for engineering and one for content, as two files (`spec/definition-of-workflow-engineering.md`, `spec/definition-of-workflow-content.md`). Layout updated to match. Both workflow files are still drafts, not approved.
 - 2026-11-18: Martin's decision: approve the whole spec first, then adapt it as each repo is adopted. Both Definitions of Workflow, both designs (now in `spec/`) and the workflow-change policy are approved, with best-effort defaults for every open question, each listed in its file.
 - 2026-11-18: Martin: speckit-cleanroom is throwaway. Everything that matters lives here.
+- 2026-11-19: Martin's standing decision: pushing to this repo needs no further say-so.

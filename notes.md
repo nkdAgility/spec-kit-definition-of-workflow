@@ -15,3 +15,4 @@
 - 2026-11-19: Martin's decision: the engineering state after Refining is named Refined (a wait column). The Definition of Ready is the gate out of Specified (spec agreed in his words, no open decisions).
 - 2026-11-19: Martin's decision: when an item is pulled from Approved into Refining (a free Refining WIP slot), it is given a WKR. The same WKR manages it from Refining through to Closed or Removed.
 - 2026-11-19: Martin's decision: a work item type called Package groups items (for example several Feedback items) that move through the states as one. The Package is the parent (GitHub sub-issues, ADO parent/child); the WKR points at the Package, not its children. Using Package is optional per repo.
+- 2026-11-19: Martin's decision: each WKR watches its backlog item (and its children) for changes. A manager runs the watchdog: it respects the WIP limits, checks each WKR is moving or waiting for a known reason, and brings problems to Martin's attention.

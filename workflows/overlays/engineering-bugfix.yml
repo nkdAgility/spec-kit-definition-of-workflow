@@ -28,7 +28,7 @@ edits:
     step:
       id: nkda-spec-agreed
       type: shell
-      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/record.ps1 -Line 'Spec agreed: approved by Martin at the review gate'"
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/spec-agreed.ps1"
   - insert_before: fix
     step:
       id: nkda-ready
@@ -40,6 +40,11 @@ edits:
       type: shell
       run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/done-checks.ps1"
       timeout: 3600
+  - insert_after: test
+    step:
+      id: nkda-docs-check
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/docs-check.ps1"
   - insert_after: test
     step:
       id: nkda-blind-review

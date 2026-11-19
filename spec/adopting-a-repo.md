@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| Status | The rule is **approved by Martin, 2026-11-19**. The steps below it are a **draft, not approved**. |
+| Status | The rule and the steps are **approved by Martin, 2026-11-19**. |
 
 ## Rule
 
 Adopting a repo includes a reconcile: the workflow is set up on the repo's board (types, states and tags), and every open item is moved to the state its evidence supports, from a dry run Martin approves. Nothing is given a state its evidence does not support.
 
-## Steps (draft)
+## Steps
 
 0. **Install Spec Kit and the workflow pieces into the repo.** Adoption runs as a Spec Kit workflow (`nkda-adopt`), so the repo needs Spec Kit first.
    - `specify init --here --integration <the repo's agent> --script ps`. This writes `.specify/` (templates, memory, run state), the agent's command or skill files, and the guard hook in the agent's hook configuration. All of it is committed to the repo.
@@ -34,7 +34,7 @@ Adopting a repo includes a reconcile: the workflow is set up on the repo's board
    - An item with a live WKR keeps it, and its WKR file is created from what the old system holds.
    - Status comments are kept.
    - Old state labels are removed only after the new states are set.
-   - The repo's old Definition of Workflow is marked as replaced, and retired once the repo meets every intent.
+   - The repo's old Definition of Workflow is marked as replaced, and the old tool is switched off so it no longer sets the board's Status. The old definition is retired once the repo meets every intent.
 7. **Check it with one manager pass.** Every open item must be in a valid state, no WIP limit may already be broken, and the attention list must be shown to Martin.
 
 ## How Spec Kit runs it

@@ -249,6 +249,36 @@ Describe 'Adoption: reconcile dry run and apply' {
     }
 }
 
+Describe 'docs-check: the docs are reconciled into docs/specs/' {
+    BeforeAll {
+        $script:docsCheck = Join-Path $repo 'extensions\engineering-checks\scripts\docs-check.ps1'
+        function New-Repo {
+            $r = Join-Path ([IO.Path]::GetTempPath()) "dc-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force "$r/src/conn", "$r/docs/specs/connectors", "$r/.specify/items", "$r/.specify/wkr" | Out-Null
+            Push-Location $r
+            git init -q -b main; git config user.email t@t; git config user.name t
+            "- connectors: src/conn/" | Set-Content docs/specs/systems.md
+            'a' | Set-Content src/conn/a.cs; 'doc' | Set-Content docs/specs/connectors/behaviour.md
+            '{"number":1}' | Set-Content .specify/items/current.json; '# WKR-1' | Set-Content .specify/wkr/1.md
+            git add -A; git commit -qm base; git checkout -qb wp
+            Pop-Location; $r
+        }
+        function Run($r) { Push-Location $r; pwsh -NoProfile -File $docsCheck *> $null; $c = $LASTEXITCODE; Pop-Location; $c }
+    }
+    It 'fails when a system changed and its docs did not' {
+        $r = New-Repo; 'b' | Set-Content "$r/src/conn/a.cs"; Run $r | Should -Be 1
+    }
+    It 'passes when the system''s docs changed too' {
+        $r = New-Repo; 'b' | Set-Content "$r/src/conn/a.cs"; 'doc 2' | Set-Content "$r/docs/specs/connectors/behaviour.md"; Run $r | Should -Be 0
+    }
+    It 'passes when the item says the docs are unchanged, with a reason' {
+        $r = New-Repo; 'b' | Set-Content "$r/src/conn/a.cs"; Add-Content "$r/.specify/wkr/1.md" 'Docs unchanged: connectors: internal rename only'; Run $r | Should -Be 0
+    }
+    It 'fails while the working spec is still in specs/' {
+        $r = New-Repo; New-Item -ItemType Directory -Force "$r/specs/001-x" | Out-Null; 's' | Set-Content "$r/specs/001-x/spec.md"; Run $r | Should -Be 1
+    }
+}
+
 Describe 'guard: board state changes only through the policy' {
     It 'blocks <name>' -ForEach @(
         @{ name = 'adding a state label by hand'; cmd = 'gh issue edit 12 --add-label "state:Building"' },

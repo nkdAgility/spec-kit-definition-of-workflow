@@ -37,6 +37,8 @@ nkda-speckit/
 │
 ├─ workflows/
 │  ├─ overlays/                  engineering-speckit, engineering-bugfix, engineering-assess
+│  ├─ refine/                    nkda-refine: Refining an item
+│  ├─ adopt/                     nkda-adopt: adopting a repo
 │  └─ content-item/              the content workflow
 │
 ├─ bundles/

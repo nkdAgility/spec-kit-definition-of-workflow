@@ -324,6 +324,11 @@
           "message": "the done checks (build, tests, proof) did not pass",
           "type": "script",
           "run": "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/done-checks.ps1"
+        },
+        {
+          "type": "script",
+          "run": "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/docs-check.ps1",
+          "message": "the docs are not reconciled into docs/specs/"
         }
       ]
     },
@@ -344,6 +349,11 @@
           "message": "the done checks (build, tests, proof) did not pass",
           "type": "script",
           "run": "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/done-checks.ps1"
+        },
+        {
+          "type": "script",
+          "run": "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/docs-check.ps1",
+          "message": "the docs are not reconciled into docs/specs/"
         }
       ]
     },

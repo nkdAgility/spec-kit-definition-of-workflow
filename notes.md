@@ -26,3 +26,5 @@
 - 2026-11-19: Martin's rule: a repo's website (in azure-devops-migration-tools, the Hugo site under docs/) is not touched by adoption or by the docs layout. Its files are not moved, edited or added to.
 
 - 2026-11-19: The spec root is a per-repo setting, `specRoot` in `.specify/memory/workflow.json` (default `docs/specs`). Where `docs/` is a website it lives outside it; migration-tools uses `platform/specs/`.
+
+- 2026-11-19: A repo's own rules are followed, never overridden by the shared defaults. Where a repo sets a stricter bar (migration-tools: auto-merge only at 90% confidence or higher), the repo setting holds it (`mergeMinConfidence`) and the scripts enforce it.

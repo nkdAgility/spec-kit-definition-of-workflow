@@ -10,6 +10,11 @@ Adopting a repo includes a reconcile: the workflow is set up on the repo's board
 
 ## Steps (draft)
 
+0. **Install Spec Kit and the workflow pieces into the repo.** Adoption runs as a Spec Kit workflow (`nkda-adopt`), so the repo needs Spec Kit first.
+   - `specify init --here --integration <the repo's agent> --script ps`. This writes `.specify/` (templates, memory, run state), the agent's command or skill files, and the guard hook in the agent's hook configuration. All of it is committed to the repo.
+   - Add the stock workflows the overlays extend: `specify workflow add bugfix` and `specify workflow add assess`.
+   - Install the pieces from this repo: the `common` and `engineering-checks` extensions, the `engineering` preset, the three overlays, and the `nkda-refine` and `nkda-adopt` workflows. Once the catalogues exist, this is one `specify bundle install engineering`.
+   - Check that what `specify init` writes into `.agents/` fits the docs layout: `.agents/` holds agent set-up only.
 1. **Set up the workflow on the board.**
    - Create any missing types: Product Backlog Item, Bug and Feedback, plus Package if the repo uses it. Existing items of other types are listed for Martin to decide on, not converted.
    - Add the states, each mapped to its category. On GitHub they are the options of the Status field; on Azure DevOps they are states in the process.

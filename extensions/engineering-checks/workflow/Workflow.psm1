@@ -37,6 +37,7 @@ function New-FileBoardAdapter {
         SetState   = { param($item, $state) $b = & $load; ($b.items | Where-Object { "$($_.id)" -eq "$($item.id)" }).state = $state; & $save $b }.GetNewClosure()
         AddComment = { param($item, $text) $b = & $load; $i = $b.items | Where-Object { "$($_.id)" -eq "$($item.id)" }; if (-not $i.comments) { $i.comments = @() }; $i.comments = @($i.comments) + @(@{ at = (Get-Date).ToUniversalTime().ToString('o'); body = $text }); & $save $b }.GetNewClosure()
         GetPrState = { param($item) if ($item.pr) { $item.pr.state } else { $null } }.GetNewClosure()
+        SetTag     = { param($item, $tag, [bool]$on) $b = & $load; $i = $b.items | Where-Object { "$($_.id)" -eq "$($item.id)" }; $t = @($i.tags | Where-Object { $_ -ne $tag }); if ($on) { $t += $tag }; $i.tags = $t; & $save $b }.GetNewClosure()
     }
 }
 
@@ -54,7 +55,7 @@ function New-GitHubBoardAdapter {
             tags      = @($labels | Where-Object { $_ -notlike "$LabelPrefix*" })
             createdAt = $i.createdAt
             body      = $i.body
-            comments  = @($i.comments | ForEach-Object { @{ at = $_.createdAt; body = $_.body } })
+            comments  = @($i.comments | ForEach-Object { @{ at = $_.createdAt; body = $_.body; author = $_.author.login } })
             pr        = $null
         }
     }.GetNewClosure()
@@ -74,6 +75,7 @@ function New-GitHubBoardAdapter {
             if ($state -in 'Removed') { gh issue close $item.id @r --reason 'not planned' | Out-Null }
         }.GetNewClosure()
         AddComment = { param($item, $text) gh issue comment $item.id @r --body $text | Out-Null }.GetNewClosure()
+        SetTag     = { param($item, $tag, [bool]$on) gh label create $tag @r --force | Out-Null; if ($on) { gh issue edit $item.id @r --add-label $tag | Out-Null } else { gh issue edit $item.id @r --remove-label $tag | Out-Null } }.GetNewClosure()
         GetPrState = { param($item) $pr = gh pr list @r --state all --search "$($item.id) in:body" --json number,state --limit 1 | ConvertFrom-Json; if ($pr) { $pr[0].state } else { $null } }.GetNewClosure()
     }
 }
@@ -221,6 +223,54 @@ function Move-WorkItem {
     @{ ok = $true; moved = $true; from = $item.state; to = $To; shift = $t.shift.name; records = $record['records'] }
 }
 
+# ---------------------------------------------------------------- watching and questions
+
+function Get-OpenQuestions([string]$Evidence) {
+    $s = Get-Section $Evidence 'Questions'
+    if (-not $s) { return @() }
+    @([regex]::Matches($s, '(?im)^\s*-\s*(Q-\d+)\b(.*?)\bopen\s*$') | ForEach-Object { @{ id = $_.Groups[1].Value; text = $_.Groups[2].Value.Trim() } })
+}
+
+function Sync-ItemWatch {
+    # Run by a WKR's watch. Finds what changed on the item since it last looked, records answers to open
+    # questions (a reply that names Q-n), and sets or clears the blocked tag. Returns what changed.
+    param($Config, [Parameter(Mandatory)]$Id, $Adapter, [string]$Root = '.')
+    if (-not $Adapter) { $Adapter = Get-BoardAdapter $Config $Root }
+    $item = & $Adapter.GetItem $Id
+    $seenPath = Join-Path $Root ".specify/wkr/$Id.seen.json"
+    $seen = if (Test-Path $seenPath) { Get-Content $seenPath -Raw | ConvertFrom-Json -AsHashtable } else { @{ comments = 0; state = $item.state; tags = @($item.tags) } }
+    $comments = @($item.comments)
+    $new = @($comments | Select-Object -Skip ([int]$seen.comments) | Where-Object { "$($_.body)" -notmatch "<!--\s*$script:MoveMarker" })
+    $changes = [ordered]@{ id = $Id; newComments = $new.Count; stateChanged = ($seen.state -ne $item.state); tagsChanged = ((@($seen.tags) -join ',') -ne (@($item.tags) -join ',')); answered = @(); blocked = $false }
+
+    $wkr = Join-Path $Root ".specify/wkr/$Id.md"
+    if (-not (Test-Path $wkr)) { New-Item -ItemType Directory -Force (Split-Path $wkr) | Out-Null; "# WKR-$Id`n" | Set-Content $wkr -Encoding utf8 }
+    $wkrText = (Get-Content $wkr -Raw) -replace "`r`n", "`n"
+    foreach ($c in $new) {
+        foreach ($m in [regex]::Matches("$($c.body)", '(?m)\b(Q-\d+)\s*:\s*(.+)$')) {
+            $q = $m.Groups[1].Value; $answer = $m.Groups[2].Value.Trim()
+            $who = if ($c.ContainsKey('author') -and $c.author) { $c.author } else { 'reply on the item' }
+            $line = [regex]::Match($wkrText, "(?im)^(\s*-\s*$q\b.*?)\bopen\s*$")
+            if ($line.Success) {
+                $wkrText = $wkrText.Replace($line.Value, "$($line.Groups[1].Value.TrimEnd()) answered: ""$answer"" ($who, $($c.at))")
+                $changes.answered += $q
+            }
+        }
+    }
+    Set-Content $wkr $wkrText -NoNewline -Encoding utf8
+
+    $item = & $Adapter.GetItem $Id
+    $open = @(Get-OpenQuestions (Get-ItemEvidence $item $Root))
+    $tag = $Config.tags.blocked
+    $isBlocked = $item.tags -contains $tag
+    if ($open.Count -and -not $isBlocked) { & $Adapter.SetTag $item $tag $true }
+    if (-not $open.Count -and $isBlocked) { & $Adapter.SetTag $item $tag $false }
+    $changes.blocked = [bool]$open.Count
+    $item = & $Adapter.GetItem $Id
+    @{ comments = @($item.comments).Count; state = $item.state; tags = @($item.tags) } | ConvertTo-Json | Set-Content $seenPath -Encoding utf8
+    $changes
+}
+
 # ---------------------------------------------------------------- the manager
 
 function Get-PullOrder($Config, [object[]]$Items) {
@@ -313,4 +363,4 @@ function Format-AttentionList($Report) {
 }
 
 Export-ModuleMember -Function Get-WorkflowConfig, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
-    Get-ItemEvidence, Get-Section, Get-ItemMoves, Get-StateSince, Test-Check, Test-Move, Move-WorkItem, Invoke-WorkflowManager, Format-AttentionList
+    Get-ItemEvidence, Get-Section, Get-ItemMoves, Get-StateSince, Test-Check, Test-Move, Move-WorkItem, Invoke-WorkflowManager, Format-AttentionList, Get-OpenQuestions, Sync-ItemWatch

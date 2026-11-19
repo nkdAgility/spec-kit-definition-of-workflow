@@ -2,6 +2,7 @@ id: engineering-speckit
 extends: speckit
 priority: 10
 edits:
+  - remove: review-spec
   - insert_before: specify
     step:
       id: nkda-intake
@@ -10,8 +11,10 @@ edits:
   - insert_after: specify
     step:
       id: nkda-challenge
-      command: speckit.engineering-checks.challenge
+      type: prompt
       integration: "{{ inputs.integration }}"
+      timeout: 1800
+      prompt: "Follow the instructions in .specify/extensions/engineering-checks/commands/challenge.md exactly. Arguments: "
   - insert_after: specify
     step:
       id: nkda-challenge-clean
@@ -20,13 +23,22 @@ edits:
   - insert_after: plan
     step:
       id: nkda-arch-check
-      command: speckit.engineering-checks.arch-check
+      type: prompt
       integration: "{{ inputs.integration }}"
+      timeout: 1800
+      prompt: "Follow the instructions in .specify/extensions/engineering-checks/commands/arch-check.md exactly. Arguments: "
   - insert_after: plan
     step:
       id: nkda-arch-check-clean
       type: shell
       run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/open-findings.ps1 -File .specify/reviews/arch-check.md"
+  - insert_after: plan
+    step:
+      id: nkda-define-outcome-checks
+      type: prompt
+      integration: "{{ inputs.integration }}"
+      timeout: 1800
+      prompt: "Follow the instructions in .specify/extensions/engineering-checks/commands/define-outcome-checks.md exactly. Arguments: "
   - insert_after: plan
     step:
       id: nkda-specified
@@ -51,8 +63,10 @@ edits:
   - insert_after: implement
     step:
       id: nkda-blind-review
-      command: speckit.common.blind-review
+      type: prompt
       integration: "{{ inputs.integration }}"
+      timeout: 1800
+      prompt: "Follow the instructions in .specify/extensions/common/commands/blind-review.md exactly. Arguments: "
   - insert_after: implement
     step:
       id: nkda-blind-review-clean
@@ -61,10 +75,10 @@ edits:
   - insert_after: implement
     step:
       id: nkda-output-confidence
-      command: speckit.common.confidence
+      type: prompt
       integration: "{{ inputs.integration }}"
-      input:
-        args: "gate=output"
+      timeout: 1800
+      prompt: "Follow the instructions in .specify/extensions/common/commands/confidence.md exactly. Arguments: "
   - insert_after: implement
     step:
       id: nkda-output-done
@@ -88,10 +102,10 @@ edits:
           run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/outcome-checks.ps1"
           timeout: 7200
         - id: nkda-outcome-confidence
-          command: speckit.common.confidence
+          type: prompt
           integration: "{{ inputs.integration }}"
-          input:
-            args: "gate=outcome"
+          timeout: 1800
+          prompt: "Follow the instructions in .specify/extensions/common/commands/confidence.md exactly. Arguments: gate=outcome"
         - id: nkda-outcome-done
           type: shell
           run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/gate-done.ps1 -Gate outcome"

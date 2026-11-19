@@ -25,6 +25,12 @@ provides:
     - name: speckit.engineering-checks.arch-check
       file: commands/arch-check.md
       description: "Check the plan against the repository's architecture rules"
+    - name: speckit.engineering-checks.refine
+      file: commands/refine.md
+      description: "Refining: gather what is needed to understand the item before any spec is written"
+    - name: speckit.engineering-checks.define-outcome-checks
+      file: commands/define-outcome-checks.md
+      description: "Define the item's outcome checks so a machine can run them against the real system"
     - name: speckit.engineering-checks.guard
       file: commands/guard.md
       description: "Blocks pushes to main and hand edits to run state"

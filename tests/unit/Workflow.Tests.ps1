@@ -168,6 +168,31 @@ Describe 'Passing Output Done and Outcome Done' {
     }
 }
 
+Describe 'Sync-ItemWatch: questions and blocked' {
+    It 'tags an item blocked while a question is open, records the answer, then clears blocked' {
+        $root = New-Board @(Item 1 'Specified')
+        $x = Ctx $root
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/wkr') | Out-Null
+        "# WKR-1`n`n## Questions`n`n- Q-1 which org? (for the reporter) open`n" | Set-Content (Join-Path $root '.specify/wkr/1.md')
+        $r = Sync-ItemWatch -Config $x.cfg -Id 1 -Adapter $x.ad -Root $root
+        $r.blocked | Should -BeTrue
+        (& $x.ad.GetItem 1).tags | Should -Contain 'blocked'
+        & $x.ad.AddComment (& $x.ad.GetItem 1) 'Q-1: the target org'
+        $r2 = Sync-ItemWatch -Config $x.cfg -Id 1 -Adapter $x.ad -Root $root
+        $r2.answered | Should -Contain 'Q-1'
+        $r2.newComments | Should -Be 1
+        (& $x.ad.GetItem 1).tags | Should -Not -Contain 'blocked'
+        Get-Content (Join-Path $root '.specify/wkr/1.md') -Raw | Should -Match 'Q-1 which org\? \(for the reporter\) answered: "the target org"'
+    }
+    It 'does not count its own move records as new comments' {
+        $root = New-Board @(Item 1 'Proposed' 'Approved: yes')
+        $x = Ctx $root
+        Sync-ItemWatch -Config $x.cfg -Id 1 -Adapter $x.ad -Root $root | Out-Null
+        Step-Item $x 1 'Approved' | Out-Null
+        (Sync-ItemWatch -Config $x.cfg -Id 1 -Adapter $x.ad -Root $root).newComments | Should -Be 0
+    }
+}
+
 Describe 'guard: board state changes only through the policy' {
     It 'blocks <name>' -ForEach @(
         @{ name = 'adding a state label by hand'; cmd = 'gh issue edit 12 --add-label "state:Building"' },

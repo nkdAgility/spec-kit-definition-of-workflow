@@ -22,8 +22,8 @@ try {
 
     # 1. Each overlay resolves against the stock workflow (a missing anchor fails here).
     $expect = @{
-        speckit = 'nkda-intake','specify','nkda-challenge','nkda-challenge-clean','review-spec','plan','nkda-arch-check','nkda-arch-check-clean','nkda-specified','review-plan','nkda-spec-agreed','nkda-ready','tasks','implement','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkdaorder','nkda-outcome-before-merge','nkda-outcome-checks','nkda-outcome-confidence','nkda-outcome-done','nkda-open-pr','nkda-merge-queue'
-        bugfix  = 'nkda-intake','assess','nkda-specified','review-assessment','nkda-spec-agreed','nkda-ready','fix','test','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkdaorder','nkda-outcome-before-merge','nkda-outcome-checks','nkda-outcome-confidence','nkda-outcome-done','nkda-open-pr','nkda-merge-queue'
+        speckit = 'nkda-intake','specify','nkda-challenge','nkda-challenge-clean','plan','nkda-arch-check','nkda-arch-check-clean','nkda-define-outcome-checks','nkda-specified','review-plan','nkda-spec-agreed','nkda-ready','tasks','implement','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkdaorder','nkda-outcome-before-merge','nkda-outcome-checks','nkda-outcome-confidence','nkda-outcome-done','nkda-open-pr','nkda-merge-queue'
+        bugfix  = 'nkda-intake','assess','nkda-bug-to-item','nkda-define-outcome-checks','nkda-specified','review-assessment','nkda-spec-agreed','nkda-ready','fix','test','nkda-done-checks','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkdaorder','nkda-outcome-before-merge','nkda-outcome-checks','nkda-outcome-confidence','nkda-outcome-done','nkda-open-pr','nkda-merge-queue'
         assess  = 'nkda-intake','intake','research','define','shape','nkda-challenge','nkda-challenge-clean','decide','review-verdict'
     }
     foreach ($wf in $expect.Keys) {
@@ -31,6 +31,10 @@ try {
         $steps = Spec workflow resolve $wf | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
         Check "overlay $wf resolves in order" ($code -eq 0 -and (($steps -join ',') -eq ($expect[$wf] -join ',')))
     }
+
+    Spec workflow add (Join-Path $repo 'workflows\refine\workflow.yml') | Out-Null; Check 'refine workflow installs' ($code -eq 0)
+    $steps = Spec workflow resolve nkda-refine | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+    Check 'refine workflow resolves' (($steps -join ',') -eq 'intake,refine,refined')
 
     # 2. The preset wraps the stock prompts rather than replacing them.
     $composed = Get-Content .specify\presets\engineering\.composed\speckit.specify.md -Raw
@@ -46,6 +50,20 @@ steps:
 "@ | Set-Content probe-exit.yml
     Spec workflow run probe-exit.yml | Out-Null
     Check 'failing shell step stops the run' ($code -ne 0 -and -not (Test-Path after.txt))
+
+    # 3b. A hung agent step is stopped by its time limit, and the run stops.
+    "@echo off`r`nping -n 20 127.0.0.1 > nul" | Set-Content hang-agent.cmd -Encoding ascii
+    $env:SPECKIT_INTEGRATION_CODEX_EXECUTABLE = (Join-Path $work 'hang-agent.cmd')
+    @"
+schema_version: "1.0"
+workflow: { id: probe-hang, name: probe, version: "0.0.1", author: nkda, description: probe }
+steps:
+  - { id: stuck, type: prompt, integration: "codex", timeout: 3, prompt: "anything" }
+  - { id: after, type: shell, run: "echo x > after-hang.txt" }
+"@ | Set-Content probe-hang.yml
+    $out = Spec workflow run probe-hang.yml
+    Remove-Item env:SPECKIT_INTEGRATION_CODEX_EXECUTABLE
+    Check 'a hung agent step times out and stops the run' ($code -ne 0 -and ($out -match 'timed out') -and -not (Test-Path after-hang.txt))
 
     # 4. The guard blocks (exit 2) through the real dispatcher, and lets normal work through.
     $py = (Get-Command python3, python -ErrorAction SilentlyContinue | Select-Object -First 1).Source

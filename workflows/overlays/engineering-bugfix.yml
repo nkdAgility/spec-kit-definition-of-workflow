@@ -9,6 +9,18 @@ edits:
       run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/intake.ps1 -Text '{{ inputs.report }}'"
   - insert_after: assess
     step:
+      id: nkda-bug-to-item
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/bug-to-item.ps1"
+  - insert_after: assess
+    step:
+      id: nkda-define-outcome-checks
+      type: prompt
+      integration: "{{ inputs.integration }}"
+      timeout: 1800
+      prompt: "Follow the instructions in .specify/extensions/engineering-checks/commands/define-outcome-checks.md exactly. Arguments: "
+  - insert_after: assess
+    step:
       id: nkda-specified
       type: shell
       run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -To Specified -Reason 'bug assessed: reproduction, cause and proposed fix written'"
@@ -31,8 +43,10 @@ edits:
   - insert_after: test
     step:
       id: nkda-blind-review
-      command: speckit.common.blind-review
+      type: prompt
       integration: "{{ inputs.integration }}"
+      timeout: 1800
+      prompt: "Follow the instructions in .specify/extensions/common/commands/blind-review.md exactly. Arguments: "
   - insert_after: test
     step:
       id: nkda-blind-review-clean
@@ -41,10 +55,10 @@ edits:
   - insert_after: test
     step:
       id: nkda-output-confidence
-      command: speckit.common.confidence
+      type: prompt
       integration: "{{ inputs.integration }}"
-      input:
-        args: "gate=output"
+      timeout: 1800
+      prompt: "Follow the instructions in .specify/extensions/common/commands/confidence.md exactly. Arguments: "
   - insert_after: test
     step:
       id: nkda-output-done
@@ -68,10 +82,10 @@ edits:
           run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/outcome-checks.ps1"
           timeout: 7200
         - id: nkda-outcome-confidence
-          command: speckit.common.confidence
+          type: prompt
           integration: "{{ inputs.integration }}"
-          input:
-            args: "gate=outcome"
+          timeout: 1800
+          prompt: "Follow the instructions in .specify/extensions/common/commands/confidence.md exactly. Arguments: gate=outcome"
         - id: nkda-outcome-done
           type: shell
           run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/gate-done.ps1 -Gate outcome"

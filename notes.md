@@ -21,3 +21,4 @@
 - 2026-11-19: Martin's rule: a Definition of Workflow defines only the way of working. Nothing else is permitted in it.
 - 2026-11-19: Martin's decision: in every target repo the source of truth lives in docs/specs/ (detail: docs/specs/lexicon.md, architecture.md, rules.md, seams.md, and docs/specs/{system}/ per system). docs/ is the area for people (guides, adr/). .agents/ holds agent set-up only. On adoption, existing docs are converted to this layout, using git mv where possible to keep history.
 - 2026-11-19: Martin's decision: each WP is a board item that moves through the states itself, with its own PR. A WKR manages one or more WPs.
+- 2026-11-19: Martin's decision: a WKR's item is a Package or a multi-part Product Backlog Item. It sits in In Progress while its sub-items (the WPs) flow through the states. This reverses the earlier Package rule that only the Package moves; the Definition of Workflow wording is not yet changed.

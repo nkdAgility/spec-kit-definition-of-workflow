@@ -70,6 +70,8 @@ Each state has its own WIP limit. A wait column holds items until the next state
 
 **Moving forward.** An item moves to the next state as soon as the policy to leave its current one passes; nobody has to move it. Checks that a script can run are run automatically. A decision of Martin's pauses the item until he gives it. A pull from a wait column happens as soon as the next state has a free slot, in the pull order. Every move records its reason.
 
+**Watching.** Each WKR watches its item, and the Package's children, for changes and acts on them. A manager runs a watchdog: it pulls work only within the WIP limits, checks every In Progress item is either moving or waiting for a known reason, restarts a hung step once, and brings anything it cannot resolve to Martin's attention.
+
 ## The spec's bar, by type
 
 | Type | Bar |

@@ -10,3 +10,4 @@
 - 2026-11-18: Martin's decision: approve the whole spec first, then adapt it as each repo is adopted. Both Definitions of Workflow, both designs (now in `spec/`) and the workflow-change policy are approved, with best-effort defaults for every open question, each listed in its file.
 - 2026-11-18: Martin: speckit-cleanroom is throwaway. Everything that matters lives here.
 - 2026-11-19: Martin's standing decision: pushing to this repo needs no further say-so.
+- 2026-11-19: Martin's decision: adopt an engineering repo before building the content pieces. The pilot is azure-devops-migration-tools.

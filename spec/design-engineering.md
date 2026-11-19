@@ -263,7 +263,7 @@ It runs on a schedule, on every new Spec Kit release, and on every change to our
 
 1. ~~Is §3 the right list of intents?~~ Approved, 2026-11-18.
 2. ~~Ready per item or per slice?~~ Default approved: one Ready gate per item; slices to be added if adoption shows the need.
-3. ~~Pilot repository?~~ Default approved: the migration platform, which already runs the docs hook and Spec Kit.
+3. ~~Pilot repository?~~ Default approved: azure-devops-migration-tools, as in §10 (simplest board). Martin chose it, 2026-11-19.
 4. ~~90 % auto-merge rule?~~ Default approved: kept, through the GitHub merge queue.
 5. ~~Catalogue repo name?~~ Default approved: `nkda-speckit`.
 6. To check, not to decide: the name of the stock `speckit` workflow's request input, which carries the item reference.

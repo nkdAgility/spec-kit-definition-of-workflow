@@ -11,3 +11,4 @@
 - 2026-11-18: Martin: speckit-cleanroom is throwaway. Everything that matters lives here.
 - 2026-11-19: Martin's standing decision: pushing to this repo needs no further say-so.
 - 2026-11-19: Martin's decision: adopt an engineering repo before building the content pieces. The pilot is azure-devops-migration-tools.
+- 2026-11-19: Martin: work-in-progress limits are set per state, not per state category. The category says whether work on the item has started.

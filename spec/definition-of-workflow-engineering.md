@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved by Martin, 2026-11-18, as a starting point. **Revised 2026-11-19 from Martin's decisions. The revised wording is waiting for his approval** (`policies/workflow-change.md`, rule 4). |
+| Status | **Approved by Martin, 2026-11-19** (revised wording; first approved 2026-11-18 as a starting point). Changes follow `policies/workflow-change.md`. |
 | Scope | How work moves from Martin saying something to the work being done, in every engineering repo. |
 | Mechanics | `spec/design-engineering.md` covers the overlays, gates and checks. |
 

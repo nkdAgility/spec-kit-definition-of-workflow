@@ -75,7 +75,6 @@ Each state has its own WIP limit. A wait column holds items until the next state
 | Product Backlog Item | Each of these is complete and closed: Spec, Personas, Rubber duck, Red team, MCP story, API story, Architecture check, Refactor assessment. |
 | Bug | The reproduction, the cause and the proposed fix. |
 | Feedback | Light: the outcome and the checks, and the existing feature it changes. |
-| Package | The bar of its strongest child type, with a section for each child. |
 
 ## Output Done: quality checks on the change
 

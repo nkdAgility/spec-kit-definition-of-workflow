@@ -192,8 +192,7 @@
           "type": "section",
           "name": "Spec",
           "types": [
-            "Product Backlog Item",
-            "Package"
+            "Product Backlog Item"
           ],
           "message": "'Spec' is missing or still open"
         },
@@ -201,8 +200,7 @@
           "type": "section",
           "name": "Personas",
           "types": [
-            "Product Backlog Item",
-            "Package"
+            "Product Backlog Item"
           ],
           "message": "'Personas' is missing or still open"
         },
@@ -210,8 +208,7 @@
           "type": "section",
           "name": "Rubber duck",
           "types": [
-            "Product Backlog Item",
-            "Package"
+            "Product Backlog Item"
           ],
           "message": "'Rubber duck' is missing or still open"
         },
@@ -219,8 +216,7 @@
           "type": "section",
           "name": "Red team",
           "types": [
-            "Product Backlog Item",
-            "Package"
+            "Product Backlog Item"
           ],
           "message": "'Red team' is missing or still open"
         },
@@ -228,8 +224,7 @@
           "type": "section",
           "name": "MCP story",
           "types": [
-            "Product Backlog Item",
-            "Package"
+            "Product Backlog Item"
           ],
           "message": "'MCP story' is missing or still open"
         },
@@ -237,8 +232,7 @@
           "type": "section",
           "name": "API story",
           "types": [
-            "Product Backlog Item",
-            "Package"
+            "Product Backlog Item"
           ],
           "message": "'API story' is missing or still open"
         },
@@ -246,8 +240,7 @@
           "type": "section",
           "name": "Architecture check",
           "types": [
-            "Product Backlog Item",
-            "Package"
+            "Product Backlog Item"
           ],
           "message": "'Architecture check' is missing or still open"
         },
@@ -255,8 +248,7 @@
           "type": "section",
           "name": "Refactor assessment",
           "types": [
-            "Product Backlog Item",
-            "Package"
+            "Product Backlog Item"
           ],
           "message": "'Refactor assessment' is missing or still open"
         },

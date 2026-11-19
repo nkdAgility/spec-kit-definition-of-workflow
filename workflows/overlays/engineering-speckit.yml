@@ -41,6 +41,48 @@ edits:
       prompt: "Follow the instructions in .specify/extensions/engineering-checks/commands/define-outcome-checks.md exactly. Arguments: "
   - insert_after: plan
     step:
+      id: nkda-spec-to-item
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/spec-to-item.ps1"
+  - insert_after: plan
+    step:
+      id: nkdatype
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/item-type.ps1"
+      output_format: json
+  - insert_after: plan
+    step:
+      id: nkda-full-bar
+      type: if
+      condition: "{{ steps.nkdatype.output.data.fullBar }}"
+      then:
+        - id: nkda-api-story
+          type: prompt
+          integration: "{{ inputs.integration }}"
+          timeout: 1800
+          prompt: "Follow the instructions in .specify/extensions/engineering-checks/commands/api-story.md exactly. Arguments: none"
+        - id: nkda-mcp-story
+          type: prompt
+          integration: "{{ inputs.integration }}"
+          timeout: 1800
+          prompt: "Follow the instructions in .specify/extensions/engineering-checks/commands/mcp-story.md exactly. Arguments: none"
+        - id: nkda-personas
+          type: prompt
+          integration: "{{ inputs.integration }}"
+          timeout: 1800
+          prompt: "Follow the instructions in .specify/extensions/engineering-checks/commands/personas.md exactly. Arguments: none"
+        - id: nkda-refactor-assessment
+          type: prompt
+          integration: "{{ inputs.integration }}"
+          timeout: 1800
+          prompt: "Follow the instructions in .specify/extensions/engineering-checks/commands/refactor-assessment.md exactly. Arguments: none"
+        - id: nkda-rubber-duck
+          type: prompt
+          integration: "{{ inputs.integration }}"
+          timeout: 1800
+          prompt: "Follow the instructions in .specify/extensions/engineering-checks/commands/rubber-duck.md exactly. Arguments: none"
+  - insert_after: plan
+    step:
       id: nkda-specified
       type: shell
       run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -To Specified -Reason 'spec and plan written, challenged and architecture-checked'"

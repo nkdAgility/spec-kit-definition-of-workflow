@@ -31,6 +31,24 @@ provides:
     - name: speckit.engineering-checks.define-outcome-checks
       file: commands/define-outcome-checks.md
       description: "Define the item's outcome checks so a machine can run them against the real system"
+    - name: speckit.engineering-checks.mcp-story
+      file: commands/mcp-story.md
+      description: "Spec bar for a Product Backlog Item: MCP story"
+    - name: speckit.engineering-checks.personas
+      file: commands/personas.md
+      description: "Spec bar for a Product Backlog Item: Personas"
+    - name: speckit.engineering-checks.refactor-assessment
+      file: commands/refactor-assessment.md
+      description: "Spec bar for a Product Backlog Item: Refactor assessment"
+    - name: speckit.engineering-checks.api-story
+      file: commands/api-story.md
+      description: "Spec bar for a Product Backlog Item: API story"
+    - name: speckit.engineering-checks.rubber-duck
+      file: commands/rubber-duck.md
+      description: "Spec bar for a Product Backlog Item: Rubber duck"
+    - name: speckit.engineering-checks.assess-feedback
+      file: commands/assess-feedback.md
+      description: "Assess a Feedback item and recommend what it becomes"
     - name: speckit.engineering-checks.guard
       file: commands/guard.md
       description: "Blocks pushes to main and hand edits to run state"

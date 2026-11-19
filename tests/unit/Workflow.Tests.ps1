@@ -311,8 +311,36 @@ Describe 'guard: pushes to main and force pushes' {
     It 'allows <cmd>' -ForEach @(
         @{ cmd = 'git push origin feature/main-cleanup' }, @{ cmd = 'git -C . push -u origin topic/x' }, @{ cmd = 'git checkout main; git pull' }
     ) {
-        @{ tool_name = 'Bash'; tool_input = @{ command = $cmd } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard
+        @{ tool_name = 'Bash'; tool_input = @{ command = $cmd }; cwd = [IO.Path]::GetTempPath() } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard
         $LASTEXITCODE | Should -Be 0
+    }
+}
+
+Describe 'guard: draft until ready' {
+    It 'blocks <cmd>' -ForEach @(
+        @{ cmd = 'gh pr ready 12' }, @{ cmd = 'git push; gh pr ready' }, @{ cmd = 'gh pr create --title x --body y' },
+        @{ cmd = 'gh api graphql -f query="mutation { markPullRequestReadyForReview(input:{}) { clientMutationId } }"' }
+    ) {
+        @{ tool_name = 'Bash'; tool_input = @{ command = $cmd }; cwd = [IO.Path]::GetTempPath() } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null
+        $LASTEXITCODE | Should -Be 2
+    }
+    It 'allows <cmd>' -ForEach @(
+        @{ cmd = 'gh pr ready 12 --undo' }, @{ cmd = 'gh pr create --draft --title x --body y' }, @{ cmd = 'pwsh -File pr-ready.ps1' }
+    ) {
+        @{ tool_name = 'Bash'; tool_input = @{ command = $cmd }; cwd = [IO.Path]::GetTempPath() } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard
+        $LASTEXITCODE | Should -Be 0
+    }
+    It 'allows an edit outside a git repo' {
+        $f = Join-Path ([IO.Path]::GetTempPath()) "guard-$([guid]::NewGuid().ToString('N')).txt"
+        @{ tool_name = 'Edit'; tool_input = @{ file_path = $f } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard
+        $LASTEXITCODE | Should -Be 0
+    }
+    It 'allows an edit in a repo with no GitHub remote' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "guard-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory $d | Out-Null; git -C $d init -q
+        @{ tool_name = 'Write'; tool_input = @{ file_path = (Join-Path $d 'a.txt') } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard
+        $LASTEXITCODE | Should -Be 0
+        Remove-Item $d -Recurse -Force
     }
 }
 

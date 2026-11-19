@@ -104,6 +104,12 @@ A gate passes when all of its automated checks pass and its manual validation re
 
 For Output Done, the automated checks are the build, the tests and the docs check, and the manual validation includes the reviews. For Outcome Done, the automated checks are the scripted outcome checks, and the manual validation includes runs on the real system that the WKR inspects itself.
 
+## Draft until ready
+
+A pull request is a draft while anything it needs is not in it: an uncommitted or unpushed change on its branch, a shared file not yet copied in, or an open check or rule. It is marked ready only when all of these are done. Any agent that edits a file on a branch with a pull request marks that pull request draft first.
+
+The guard enforces this. Before an edit, or a shell command that writes, on a branch whose pull request is not a draft, it marks the pull request draft, and blocks the edit if it cannot. It refuses `gh pr ready` and the ready-for-review mutation, and any `gh pr create` without `--draft`. A pull request is marked ready only through `pr-ready.ps1`, which first checks that the working tree is clean, the branch matches its remote, the shared copies match their source, and `done-checks.ps1` passes. `open-pr.ps1` opens every pull request as a draft and marks it ready through `pr-ready.ps1`.
+
 ## Feedback
 
 1. You tell the AI the feedback and who it came from. The AI writes a Feedback issue, shows it to you, and creates it when you say yes.

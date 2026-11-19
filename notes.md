@@ -11,3 +11,4 @@
 - 2026-11-18: Martin: speckit-cleanroom is throwaway. Everything that matters lives here.
 - 2026-11-19: Martin's standing decision: pushing to this repo needs no further say-so.
 - 2026-11-19: Martin's decision: adopt an engineering repo before building the content pieces. The pilot is azure-devops-migration-tools.
+- 2026-11-19: Martin's decision: Feedback can be built as Feedback, going through the states itself, when it is small and on an existing feature. Otherwise it becomes a Bug or Product Backlog Item, a rider, or is removed. The Definition of Workflow's 'no code for feedback' needs rewording to match; wording not yet approved.

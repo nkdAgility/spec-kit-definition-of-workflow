@@ -24,3 +24,5 @@
 - 2026-11-19: Martin's decision: a WKR's item is a Package or a multi-part Product Backlog Item. It sits in In Progress while its sub-items (the WPs) flow through the states. This reverses the earlier Package rule that only the Package moves; the Definition of Workflow wording is not yet changed.
 - 2026-11-19: Martin's rule: state labels are hard denied. An item's state is the board's built-in status (on GitHub, the issue's built-in Status), never a label.
 - 2026-11-19: Martin's rule: a repo's website (in azure-devops-migration-tools, the Hugo site under docs/) is not touched by adoption or by the docs layout. Its files are not moved, edited or added to.
+
+- 2026-11-19: The spec root is a per-repo setting, `specRoot` in `.specify/memory/workflow.json` (default `docs/specs`). Where `docs/` is a website it lives outside it; migration-tools uses `platform/specs/`.

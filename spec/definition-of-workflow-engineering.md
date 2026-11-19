@@ -2,8 +2,8 @@
 
 ## Names
 
-- **WKR:** the chat that manages one item, from the moment it is pulled into Refining until it is Closed or Removed. It points at the item, or at the Package if the item is in one.
-- **WP (Work Package):** the work a WKR is carrying out.
+- **WKR:** the chat that manages one or more WPs. A WP is given a WKR when it is pulled into Refining: either a new one, or the WKR it names, when it belongs with that WKR's other WPs. The WKR stays with each WP until it is Closed or Removed.
+- **WP (Work Package):** one item on the board (a Product Backlog Item, Bug, Feedback or Package) that a WKR carries out. Each WP moves through the states itself and has its own PR.
 - **Spec:** the Spec Kit working spec. It is temporary and is deleted once it has been reconciled into the docs.
 - **Source of truth:** the repo's documentation, kept up to date as each item is built.
 
@@ -16,15 +16,12 @@
 | Feedback | A small change to, or point about, something that exists. It is assessed first, and may or may not be built. |
 | Package | A parent that groups items, for example several Feedback items, which move through the states as one. Optional: each repo says whether it uses it. |
 
-In a repo that uses Package:
+A parent is a Package, or a Product Backlog Item with several parts:
 
-- The Package is the parent of its children on the board.
-- Only the Package moves through the states. Its children stay where they are until they close with it.
-- The WKR, the status comment, the spec and the checks all belong to the Package.
-- Each child gets its own section and its own checks in the spec.
-- The PR names the Package and every child, and closes them all.
-- A child dropped from the Package goes back to Proposed as its own item.
-- WIP limits count Packages, not children.
+- The parent is the parent of its WPs on the board. Its WKR manages them.
+- Refining splits the parent into WPs. Each WP then flows through the states on its own, with its own PR.
+- The parent waits in Delivering while its WPs flow.
+- A WP dropped from the parent goes back to Proposed as its own item.
 
 ## State categories
 
@@ -44,7 +41,7 @@ Each state has its own WIP limit. A wait column holds items until the next state
 | # | Category | State | Kind | Policy to leave |
 |---|---|---|---|---|
 | 1 | Proposed | **Proposed** | wait (Martin) | **Decided:** Martin approves spending effort on refining it, in his words. Where Package is used, the grouping is agreed here. If he says no, the item goes to Removed with a reason. |
-| 2 | Proposed | **Approved** | wait | **Assigned:** when Refining has a free slot, the oldest candidate is pulled (an `Expedite` one first) and given a WKR. |
+| 2 | Proposed | **Approved** | wait | **Assigned:** when Refining has a free slot, the oldest candidate is pulled (an `Expedite` one first) and given a WKR, a new one or the one it names. |
 | 3 | Proposed | **Refining** | work | **Understood:** the right things are gathered. The source-of-truth docs for the area have been read, and the paths and scope are known. A Bug is reproduced on `main`. |
 | 4 | Proposed | **Refined** | wait | **Pulled:** when Specifying has a free slot, the item is pulled, and "started" is recorded. |
 | 5 | In Progress | **Specifying** | work | The spec meets its type's bar (below). Each outcome check is defined so a machine can run it: the system, the command, and what a pass looks like. |
@@ -52,6 +49,7 @@ Each state has its own WIP limit. A wait column holds items until the next state
 | 7 | In Progress | **Building** | work | **Output Done** (below). |
 | 8 | In Progress | **Validating** | work (automated) | **Outcome Done** (below). If a check fails, the item goes back to Building. |
 | 9 | In Progress | **In review** | work | **Merged:** the PR names the item, passes CI, and merges through the merge queue. |
+| P | In Progress | **Delivering** | wait (WPs) | Parents only, entered from Refined once Martin has approved the split into WPs and every WP exists on the board as a child; "started" is recorded. **Delivered:** every WP is Closed or Removed and at least one is Closed, then the parent moves to Closed. If every WP is Removed, the parent goes to Removed. |
 | 10 | Completed | **Closed** | | "Finished" is recorded. |
 | – | Removed | **Removed** | | A reason is recorded. |
 

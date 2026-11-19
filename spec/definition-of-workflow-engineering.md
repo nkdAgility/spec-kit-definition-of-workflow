@@ -68,6 +68,8 @@ Each state has its own WIP limit. A wait column holds items until the next state
 
 **Pull order:** oldest first. An item tagged `Expedite` goes first.
 
+**Moving forward.** An item moves to the next state as soon as the policy to leave its current one passes; nobody has to move it. Checks that a script can run are run automatically. A decision of Martin's pauses the item until he gives it. A pull from a wait column happens as soon as the next state has a free slot, in the pull order. Every move records its reason.
+
 ## The spec's bar, by type
 
 | Type | Bar |

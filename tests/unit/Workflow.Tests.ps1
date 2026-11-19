@@ -299,3 +299,51 @@ Describe 'guard: board state changes only through the policy' {
         $LASTEXITCODE | Should -Be 0
     }
 }
+
+Describe 'guard: pushes to main and force pushes' {
+    It 'blocks <cmd>' -ForEach @(
+        @{ cmd = 'git push origin main' }, @{ cmd = 'git -C . push origin main' }, @{ cmd = 'git push -f origin feature' },
+        @{ cmd = 'git push --force-with-lease origin feature' }, @{ cmd = 'git push origin HEAD:main' }, @{ cmd = 'git add . && git push origin +feature' }
+    ) {
+        @{ tool_name = 'Bash'; tool_input = @{ command = $cmd } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null
+        $LASTEXITCODE | Should -Be 2
+    }
+    It 'allows <cmd>' -ForEach @(
+        @{ cmd = 'git push origin feature/main-cleanup' }, @{ cmd = 'git -C . push -u origin topic/x' }, @{ cmd = 'git checkout main; git pull' }
+    ) {
+        @{ tool_name = 'Bash'; tool_input = @{ command = $cmd } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard
+        $LASTEXITCODE | Should -Be 0
+    }
+}
+
+Describe 'Evidence: the current section and question status' {
+    It 'reads the last section with a name, so the WKR replaces older text' {
+        Get-Section "## Outcome checks`nold`n`n## Outcome checks`nnew" 'Outcome checks' | Should -Be 'new'
+    }
+    It 'treats an answered question that contains the word open as answered' {
+        $ev = "## Questions`n- Q-1 Should we open the endpoint? (for Martin) answered: ""yes"" (m, now)"
+        @(Get-OpenQuestions $ev).Count | Should -Be 0
+        Test-Check -Check @{ type = 'noOpenQuestions'; message = 'q' } -Item @{ type = 'Bug' } -Evidence $ev | Should -BeNullOrEmpty
+        Test-Check -Check @{ type = 'noOpenQuestions'; message = 'q' } -Item @{ type = 'Bug' } -Evidence "## Questions`n- Q-2 Which one? (for Martin) open" | Should -Not -BeNullOrEmpty
+    }
+}
+
+Describe 'Gate scripts read their markers strictly' {
+    BeforeAll { $script:scripts = Join-Path $repo 'extensions\engineering-checks\scripts' }
+    It 'open-findings reads only the final line' {
+        $f = Join-Path ([IO.Path]::GetTempPath()) "of-$([guid]::NewGuid().ToString('N')).md"
+        "Open findings: 0`n- F1 unresolved" | Set-Content $f
+        pwsh -NoProfile -File (Join-Path $scripts 'open-findings.ps1') -File $f 2>$null | Out-Null
+        $LASTEXITCODE | Should -Be 1
+        "- F1 fixed`n`nOpen findings: 0`n" | Set-Content $f
+        pwsh -NoProfile -File (Join-Path $scripts 'open-findings.ps1') -File $f | Out-Null
+        $LASTEXITCODE | Should -Be 0
+    }
+    It 'spec-agreed needs words on the marker line' {
+        $root = Join-Path ([IO.Path]::GetTempPath()) "sa-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$root/.specify/items", "$root/.specify/wkr" | Out-Null
+        '{"number":5}' | Set-Content "$root/.specify/items/current.json"
+        "Spec agreed:`n## Questions`n" | Set-Content "$root/.specify/wkr/5.md"
+        Push-Location $root; try { pwsh -NoProfile -File (Join-Path $scripts 'spec-agreed.ps1') 2>$null | Out-Null; $LASTEXITCODE | Should -Be 1 } finally { Pop-Location }
+    }
+}

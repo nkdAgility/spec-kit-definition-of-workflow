@@ -15,7 +15,7 @@ else {
         @{ name = $_.Groups[1].Value.Trim(); paths = @($_.Groups[2].Value -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { $_.Trim('`') }) }
     }
     foreach ($s in $systems) {
-        $touched = $changed | Where-Object { $f = $_; ($s.paths | Where-Object { $f -like "$($_.TrimEnd('/'))*" }) -and $f -notlike 'docs/*' }
+        $touched = $changed | Where-Object { $f = $_; ($s.paths | Where-Object { $p = $_; if ($p.EndsWith('/')) { $f -like "$p*" } else { $f -eq $p -or $f -like "$p/*" } }) -and $f -notlike 'docs/*' }
         if (-not $touched) { continue }
         $docsChanged = $changed | Where-Object { $_ -like "docs/specs/$($s.name)/*" }
         $waived = [regex]::IsMatch($wkrText, "(?m)^Docs unchanged:\s*$([regex]::Escape($s.name))\s*:\s*\S")

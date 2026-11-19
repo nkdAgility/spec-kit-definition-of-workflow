@@ -274,6 +274,9 @@ Describe 'docs-check: the docs are reconciled into docs/specs/' {
     It 'passes when the item says the docs are unchanged, with a reason' {
         $r = New-Repo; 'b' | Set-Content "$r/src/conn/a.cs"; Add-Content "$r/.specify/wkr/1.md" 'Docs unchanged: connectors: internal rename only'; Run $r | Should -Be 0
     }
+    It 'matches a system by its folder, not by a shared name prefix' {
+        $r = New-Repo; New-Item -ItemType Directory -Force "$r/src/conn.other" | Out-Null; 'x' | Set-Content "$r/src/conn.other/b.cs"; Run $r | Should -Be 0
+    }
     It 'fails while the working spec is still in specs/' {
         $r = New-Repo; New-Item -ItemType Directory -Force "$r/specs/001-x" | Out-Null; 's' | Set-Content "$r/specs/001-x/spec.md"; Run $r | Should -Be 1
     }

@@ -49,6 +49,9 @@ provides:
     - name: speckit.engineering-checks.assess-feedback
       file: commands/assess-feedback.md
       description: "Assess a Feedback item and recommend what it becomes"
+    - name: speckit.engineering-checks.adopt-docs
+      file: commands/adopt-docs.md
+      description: "Adoption: plan the move of this repo's source-of-truth docs into docs/specs/"
     - name: speckit.engineering-checks.guard
       file: commands/guard.md
       description: "Blocks pushes to main and hand edits to run state"

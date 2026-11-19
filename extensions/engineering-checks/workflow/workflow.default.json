@@ -446,5 +446,25 @@
     "Refined",
     "Delivering",
     "Closed"
-  ]
+  ],
+  "adopt": {
+    "default": "Proposed",
+    "map": {
+      "triage": "Proposed",
+      "needs-assessment": "Proposed",
+      "ready": "Approved",
+      "in-progress": "Building",
+      "state:fixing": "Building",
+      "state:in-review": "In review",
+      "state:reported": "Proposed",
+      "state:proposed": "Proposed",
+      "state:approved": "Approved",
+      "state:refining": "Refining",
+      "state:specifying": "Specifying",
+      "state:building": "Building",
+      "state:validating": "Validating"
+    },
+    "oldWorkflow": "platform/development/definition-of-workflow.md",
+    "wkrMarker": "I'm working on this"
+  }
 }

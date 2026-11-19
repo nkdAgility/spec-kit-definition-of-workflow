@@ -46,17 +46,17 @@ function New-FileBoardAdapter {
 }
 
 function New-GitHubBoardAdapter {
-    param([string]$Repo, [string]$LabelPrefix = 'state:', [hashtable]$StatusField = $null)
+    param([string]$Repo, [string]$LabelPrefix = 'state:', [hashtable]$StatusField = $null, [string[]]$States = @())
     $toItem = {
         param($i)
         $labels = @($i.labels | ForEach-Object { $_.name })
-        $stateLabel = $labels | Where-Object { $_ -like "$LabelPrefix*" } | Select-Object -First 1
+        $stateLabel = $labels | Where-Object { $_ -like "$LabelPrefix*" -and (-not $States -or $_.Substring($LabelPrefix.Length) -in $States) } | Select-Object -First 1
         @{
             id        = $i.number
             title     = $i.title
             type      = if ($i.PSObject.Properties['issueType'] -and $i.issueType) { $i.issueType.name } else { $null }
             state     = if ($stateLabel) { $stateLabel.Substring($LabelPrefix.Length) } elseif ($i.state -eq 'CLOSED') { 'Closed' } else { 'Proposed' }
-            tags      = @($labels | Where-Object { $_ -notlike "$LabelPrefix*" })
+            tags      = @($labels | Where-Object { $_ -ne $stateLabel })
             createdAt = $i.createdAt
             body      = $i.body
             comments  = @($i.comments | ForEach-Object { @{ at = $_.createdAt; body = $_.body; author = $_.author.login } })
@@ -88,7 +88,7 @@ function Get-BoardAdapter {
     param($Config, [string]$Root = '.')
     switch ($Config.board.adapter) {
         'file'   { New-FileBoardAdapter -Path (Join-Path $Root $Config.board.path) }
-        'github' { New-GitHubBoardAdapter -Repo $Config.board.repo -LabelPrefix $Config.board.stateLabelPrefix }
+        'github' { New-GitHubBoardAdapter -Repo $Config.board['repo'] -LabelPrefix $Config.board.stateLabelPrefix -States @($Config.states | ForEach-Object { $_.name }) }
         default  { throw "Unknown board adapter '$($Config.board.adapter)'." }
     }
 }
@@ -280,6 +280,58 @@ function Sync-ItemWatch {
     $changes
 }
 
+# ---------------------------------------------------------------- adoption
+
+function Get-SupportedState {
+    # Walks an item forward from Proposed along its route, through each move's policy (no WIP, no scripts),
+    # and returns the furthest state its evidence supports, up to Target. Also returns what stopped it.
+    param($Config, $Item, [string]$Target, $Adapter, [string]$Root = '.')
+    $order = Get-ItemOrder $Config $Item
+    if ($Target -in 'Closed', 'Removed') { return @{ state = $Target; missing = @() } }
+    $stop = $order.IndexOf($Target); if ($stop -lt 0) { return @{ state = 'Proposed'; missing = @("'$Target' is not on this item's route") } }
+    $probe = @{} + $Item; $probe.state = 'Proposed'
+    for ($i = 0; $i -lt $stop; $i++) {
+        $t = Test-Move -Config $Config -Item $probe -To $order[$i + 1] -Adapter $Adapter -Root $Root -SkipScripts
+        $real = @($t.failures | Where-Object { $_ -notmatch ' is full \(' })
+        if ($real.Count) { return @{ state = $order[$i]; missing = $real } }
+        $probe.state = $order[$i + 1]
+    }
+    @{ state = $Target; missing = @() }
+}
+
+function Get-AdoptionPlan {
+    # The reconcile dry run: for each open item, the state its old labels map to, and the state its evidence supports.
+    param($Config, $Adapter, [string]$Root = '.')
+    $map = $Config.adopt.map
+    $plan = foreach ($item in @(& $Adapter.GetItems)) {
+        $old = @($item.tags | Where-Object { $map.ContainsKey($_) })
+        $mapped = if ($old) { ($old | ForEach-Object { $map[$_] } | Sort-Object { $Config.order.IndexOf($_) } | Select-Object -Last 1) } else { $Config.adopt.default }
+        $s = Get-SupportedState -Config $Config -Item $item -Target $mapped -Adapter $Adapter -Root $Root
+        [ordered]@{ id = $item.id; title = $item.title; type = $item.type; old = (@($old) -join ', '); mapped = $mapped; new = $s.state; missing = @($s.missing); removeTags = @($old) }
+    }
+    @($plan)
+}
+
+function Format-AdoptionPlan([object[]]$Plan) {
+    $lines = @('# Adoption: reconcile dry run', '', '| Item | Type | Old | Maps to | New state | Why not further |', '|---|---|---|---|---|---|')
+    foreach ($p in $Plan) { $lines += "| #$($p.id) $($p.title) | $($p.type) | $($p.old) | $($p.mapped) | **$($p.new)** | $(($p.missing -join '; ')) |" }
+    $lines -join "`n"
+}
+
+function Invoke-AdoptionApply {
+    # Applies an approved plan: sets each item's state, records "adopted from <old>", then removes the old labels.
+    param($Config, $Adapter, [object[]]$Plan, [string]$Root = '.')
+    foreach ($p in $Plan) {
+        $item = & $Adapter.GetItem $p.id
+        if ($item.state -ne $p.new) {
+            $rec = [ordered]@{ from = $item.state; to = $p.new; shift = 'Adopted'; at = (Get-Date).ToUniversalTime().ToString('o'); reason = "adopted from $(if ($p.old) { $p.old } else { 'no old state' })" }
+            & $Adapter.SetState $item $p.new
+            & $Adapter.AddComment $item "Adopted onto the workflow in **$($p.new)** ($($rec.reason)).`n`n<!-- $script:MoveMarker $($rec | ConvertTo-Json -Compress) -->"
+        }
+        foreach ($t in $p.removeTags) { & $Adapter.SetTag (& $Adapter.GetItem $p.id) $t $false }
+    }
+}
+
 # ---------------------------------------------------------------- the manager
 
 function Get-PullOrder($Config, [object[]]$Items) {
@@ -373,5 +425,5 @@ function Format-AttentionList($Report) {
     $lines -join "`n"
 }
 
-Export-ModuleMember -Function Test-IsParent, Get-ItemOrder, Get-WorkflowConfig, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
+Export-ModuleMember -Function Get-SupportedState, Get-AdoptionPlan, Format-AdoptionPlan, Invoke-AdoptionApply, Test-IsParent, Get-ItemOrder, Get-WorkflowConfig, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
     Get-ItemEvidence, Get-Section, Get-ItemMoves, Get-StateSince, Test-Check, Test-Move, Move-WorkItem, Invoke-WorkflowManager, Format-AttentionList, Get-OpenQuestions, Sync-ItemWatch

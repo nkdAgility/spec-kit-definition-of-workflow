@@ -223,6 +223,32 @@ Describe 'Delivering: a parent waits while its WPs flow' {
     }
 }
 
+Describe 'Adoption: reconcile dry run and apply' {
+    It 'maps old labels to new states, but only as far as the evidence supports' {
+        $x = Ctx (New-Board @(
+            (Item 1 'Proposed' '' 'Bug' @('triage')),
+            (Item 2 'Proposed' "Approved: yes`nWKR: WKR-2`n## Scope`n`na`n`n## Sources read`n`nb`n`n## Reproduction`n`nfails" 'Bug' @('state:fixing')),
+            (Item 3 'Proposed' '' 'Bug' @('state:in-review'))))
+        $plan = Get-AdoptionPlan -Config $x.cfg -Adapter $x.ad -Root $x.root
+        ($plan | Where-Object id -eq 1).new | Should -Be 'Proposed'
+        $p2 = $plan | Where-Object id -eq 2
+        $p2.mapped | Should -Be 'Building'
+        $p2.new | Should -Be 'Specifying'
+        ($p2.missing -join ' ') | Should -Match "Outcome checks"
+        ($plan | Where-Object id -eq 3).new | Should -Be 'Proposed'
+        Format-AdoptionPlan $plan | Should -Match '\| #2 item 2 \| Bug \| state:fixing \| Building \| \*\*Specifying\*\* \|'
+    }
+    It 'applies the approved plan, records "adopted from", and removes the old labels' {
+        $x = Ctx (New-Board @(Item 1 'Proposed' 'Approved: yes' 'Bug' @('ready')))
+        $plan = @(Get-AdoptionPlan -Config $x.cfg -Adapter $x.ad -Root $x.root)
+        Invoke-AdoptionApply -Config $x.cfg -Adapter $x.ad -Plan $plan -Root $x.root
+        $i = & $x.ad.GetItem 1
+        $i.state | Should -Be 'Approved'
+        $i.tags | Should -Not -Contain 'ready'
+        @(Get-ItemMoves $i)[-1].reason | Should -Be 'adopted from ready'
+    }
+}
+
 Describe 'guard: board state changes only through the policy' {
     It 'blocks <name>' -ForEach @(
         @{ name = 'adding a state label by hand'; cmd = 'gh issue edit 12 --add-label "state:Building"' },

@@ -72,6 +72,13 @@ Each state has its own WIP limit. A wait column holds items until the next state
 
 **Watching.** Each WKR watches its item, and the Package's children, for changes and acts on them. A manager runs a watchdog: it pulls work only within the WIP limits, checks every In Progress item is either moving or waiting for a known reason, restarts a hung step once, and brings anything it cannot resolve to Martin's attention.
 
+**Questions.** Every question about an item has an id on that item (`Q-1`, `Q-2`, …) and an entry in its Questions section: the question, the options if any, who it is for, and whether it is open or answered. An answer is recorded against its id, quoted with the date and who gave it, so each question can be followed from asked to answered.
+
+- A question for the reporter or a customer is asked on the issue or work item, as its own comment naming the id. The item is tagged `blocked`, waiting on the reporter.
+- A question for Martin is asked in chat, never on the issue, and the item is tagged `blocked`, waiting on Martin.
+- A reply names the id it answers. The WKR's watch records it against that question, wherever it arrives.
+- The manager lists every open question across items and repos, oldest first, with its item, its id and how long it has waited.
+
 ## The spec's bar, by type
 
 | Type | Bar |

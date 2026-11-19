@@ -315,7 +315,7 @@ function Invoke-WorkflowManager {
                 $cand = & $Adapter.GetItem $cand.id
                 $report.actions += @{ action = 'start-wkr'; id = $cand.id; wkr = $wkr; state = $next.name }
             }
-            elseif ($w.name -ne 'Approved') { $report.actions += @{ action = 'resume-wkr'; id = $cand.id; state = $next.name } }
+            else { $named = [regex]::Match((Get-ItemEvidence $cand $Root), '(?m)^WKR:\s*(\S+)'); $report.actions += @{ action = 'resume-wkr'; id = $cand.id; wkr = $named.Groups[1].Value; state = $next.name } }
             $r = Move-WorkItem -Config $Config -Id $cand.id -To $next.name -Reason "pulled from $($w.name) into a free $($next.name) slot" -Adapter $Adapter -Root $Root -WhatIf:$WhatIf
             if ($r.ok) { $report.pulls += @{ id = $cand.id; from = $w.name; to = $next.name }; $free-- }
             else { $report.attention += @{ kind = 'pull-refused'; id = $cand.id; state = $w.name; detail = ($r.failures -join '; ') } }

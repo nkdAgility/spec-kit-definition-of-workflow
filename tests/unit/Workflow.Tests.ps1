@@ -347,3 +347,23 @@ Describe 'Gate scripts read their markers strictly' {
         Push-Location $root; try { pwsh -NoProfile -File (Join-Path $scripts 'spec-agreed.ps1') 2>$null | Out-Null; $LASTEXITCODE | Should -Be 1 } finally { Pop-Location }
     }
 }
+
+Describe 'Second review round' {
+    It 'keeps sub-headings inside a section' {
+        Get-Section "## Red team`n### F1`nfixed`n### F2`nOpen`n## Next`nx" 'Red team' | Should -Match 'F2'
+    }
+    It 'blocks a push to main on its own line' {
+        @{ tool_name = 'Bash'; tool_input = @{ command = "echo hi`ngit push origin main`necho done" } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null
+        $LASTEXITCODE | Should -Be 2
+    }
+    It 'applies a single approved file' {
+        $common = Join-Path $repo 'extensions\common\scripts'
+        $d = Join-Path ([IO.Path]::GetTempPath()) "ap-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$d/stage", "$d/out" | Out-Null
+        'rule' | Set-Content "$d/stage/rules.md"
+        pwsh -NoProfile -File "$common/approval-bind.ps1" -Path "$d/stage/rules.md" -Record "$d/rec.json" | Out-Null
+        pwsh -NoProfile -File "$common/approval-apply.ps1" -Staged "$d/stage/rules.md" -Target "$d/out" -Record "$d/rec.json" | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        Test-Path "$d/out/rules.md" | Should -BeTrue
+    }
+}

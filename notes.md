@@ -28,3 +28,5 @@
 - 2026-11-19: The spec root is a per-repo setting, `specRoot` in `.specify/memory/workflow.json` (default `docs/specs`). Where `docs/` is a website it lives outside it; migration-tools uses `platform/specs/`.
 
 - 2026-11-19: A repo's own rules are followed, never overridden by the shared defaults. Where a repo sets a stricter bar (migration-tools: auto-merge only at 90% confidence or higher), the repo setting holds it (`mergeMinConfidence`) and the scripts enforce it.
+
+- 2026-11-20: When Auto-fix is on for a pull request, its review comments are dealt with without asking: each is fixed, replied to with the commit that fixed it, and its thread resolved. One that is not fully fixed is replied to saying what is left, and stays open until it is.

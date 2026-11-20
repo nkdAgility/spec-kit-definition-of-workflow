@@ -163,11 +163,13 @@ Describe 'Passing Output Done and Outcome Done' {
     }
     It 'refuses Outcome Done unless the outcome checks passed for this item, on this commit, in its latest attempt' -ForEach @(
         @{ name = 'no result'; marks = ''; ok = $false },
-        @{ name = 'a pass at HEAD'; marks = 'PASS 1 HEAD a1'; ok = $true },
+        @{ name = 'a pass at HEAD'; marks = "START 1 HEAD a1`nPASS 1 HEAD a1"; ok = $true },
+        @{ name = 'a pass with no recorded start'; marks = 'PASS 1 HEAD a1'; ok = $false },
         @{ name = 'a pass for another item at the same HEAD'; marks = 'PASS 2 HEAD a1'; ok = $false },
         @{ name = 'a pass at an older commit'; marks = 'PASS 1 OLD a1'; ok = $false },
         @{ name = 'a pass followed by a failed attempt'; marks = "PASS 1 HEAD a1`nFAIL 1 HEAD a2"; ok = $false },
-        @{ name = 'a failed attempt followed by a pass'; marks = "FAIL 1 HEAD a1`nPASS 1 HEAD a2"; ok = $true },
+        @{ name = 'a failed attempt followed by a pass'; marks = "START 1 HEAD a1`nFAIL 1 HEAD a1`nSTART 1 HEAD a2`nPASS 1 HEAD a2"; ok = $true },
+        @{ name = 'a pass while an attempt is pending'; marks = "START 1 HEAD a1`nPASS 1 HEAD a1"; pending = $true; ok = $false },
         @{ name = 'an attempt that started and never finished'; marks = 'START 1 HEAD a1'; ok = $false },
         @{ name = 'a pass followed by an incomplete attempt'; marks = "START 1 HEAD a1`nPASS 1 HEAD a1`nSTART 1 HEAD a2"; ok = $false },
         @{ name = 'a started attempt closed by its pass'; marks = "START 1 HEAD a1`nPASS 1 HEAD a1"; ok = $true }
@@ -181,6 +183,7 @@ Describe 'Passing Output Done and Outcome Done' {
         }
         New-Item -ItemType Directory -Force (Join-Path $x.root '.specify/wkr') | Out-Null
         "# WKR-1`n`n## Outcome done`n`n$($lines -join "`n")`nConfidence: 90%`nReasons:`n- e2e run inspected`n" | Set-Content (Join-Path $x.root '.specify/wkr/1.md')
+        if ($pending) { New-Item -ItemType Directory -Force (Join-Path $x.root '.specify/reviews') | Out-Null; 'x' | Set-Content (Join-Path $x.root '.specify/reviews/outcome-attempt-pending') }
         $t = Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'In review' -Adapter $x.ad -Root $x.root
         $hit = $t.failures -contains 'the automated outcome checks have not all passed for this item, on this commit, in its latest attempt'
         $hit | Should -Be (-not $ok)
@@ -507,9 +510,50 @@ Describe 'Get-SharedDrift: a missing generated skill' {
 Describe 'gate-done: the report itself must be for this item' {
     It 'a report for another item does not pass, even when this item has an earlier pass at HEAD' {
         $h = '0123456789abcdef0123456789abcdef01234567'
-        $wkrB = "Automated outcome checks (all passed) for #2 at $h attempt b1:"
+        $wkrB = "Outcome checks started for #2 at $h attempt b1:`nAutomated outcome checks (all passed) for #2 at $h attempt b1:"
         $reportA = "Automated outcome checks (all passed) for #1 at $h attempt a1:"
         Get-OutcomeProblem $reportA 2 $h | Should -Not -BeNullOrEmpty
         Get-OutcomeProblem ($wkrB + "`n" + $reportA) 2 $h | Should -BeNullOrEmpty  # why the combined text alone is not enough
+    }
+}
+
+Describe 'gate-done.ps1 fails closed on outcome evidence' {
+    BeforeAll {
+        $script:gd = Join-Path $repo 'extensions\engineering-checks\scripts\gate-done.ps1'
+        function New-GateRepo {
+            $d = Join-Path ([IO.Path]::GetTempPath()) "gd-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/reviews", "$d/.specify/wkr" | Out-Null
+            git -C $d init -q; git -C $d -c user.email=t@t -c user.name=t commit -q --allow-empty -m one
+            '{"number":1}' | Set-Content "$d/.specify/items/current.json"
+            "Confidence: 90%`nReasons:`n- x" | Set-Content "$d/.specify/reviews/outcome-confidence.md"
+            $h = git -C $d rev-parse HEAD
+            "Automated outcome checks (all passed) for #1 at $h attempt a1:`n- a: ``x`` exit 0" | Set-Content "$d/.specify/reviews/outcome-checks.md"
+            @{ dir = $d; head = $h }
+        }
+        function Invoke-Gate($d) { Push-Location $d; try { pwsh -NoProfile -File $gd -Gate outcome 2>$null | Out-Null; $LASTEXITCODE } finally { Pop-Location } }
+    }
+    It 'refuses an old report when the WKR is missing' {
+        $g = New-GateRepo
+        Invoke-Gate $g.dir | Should -Be 1
+        Test-Path "$($g.dir)/.specify/wkr/1.md" | Should -BeFalse
+        Remove-Item $g.dir -Recurse -Force
+    }
+    It 'refuses while an attempt is pending (current.json could not be read when it started)' {
+        $g = New-GateRepo
+        "Outcome checks started for #1 at $($g.head) attempt a1:" | Set-Content "$($g.dir)/.specify/wkr/1.md"
+        'x' | Set-Content "$($g.dir)/.specify/reviews/outcome-attempt-pending"
+        Invoke-Gate $g.dir | Should -Be 1
+        Remove-Item $g.dir -Recurse -Force
+    }
+}
+
+Describe 'outcome-checks.ps1 fails closed before it knows its item' {
+    It 'leaves the attempt pending when current.json cannot be read' {
+        $oc = Join-Path $repo 'extensions\engineering-checks\scripts\outcome-checks.ps1'
+        $d = Join-Path ([IO.Path]::GetTempPath()) "oc-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $d | Out-Null
+        Push-Location $d; try { pwsh -NoProfile -File $oc 2>$null | Out-Null; $code = $LASTEXITCODE } finally { Pop-Location }
+        $code | Should -Be 1
+        Test-Path "$d/.specify/reviews/outcome-attempt-pending" | Should -BeTrue
+        Remove-Item $d -Recurse -Force
     }
 }

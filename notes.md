@@ -30,3 +30,5 @@
 - 2026-11-19: A repo's own rules are followed, never overridden by the shared defaults. Where a repo sets a stricter bar (migration-tools: auto-merge only at 90% confidence or higher), the repo setting holds it (`mergeMinConfidence`) and the scripts enforce it.
 
 - 2026-11-20: When Auto-fix is on for a pull request, its review comments are dealt with without asking: each is fixed, replied to with the commit that fixed it, and its thread resolved. One that is not fully fixed is replied to saying what is left, and stays open until it is.
+
+- 2026-11-20: Martin never runs anything on the command line. Agents run every command, workflow and gate step; Martin decides and approves in chat, and an agent carries his answer into the run (a gate's verdict input), never answering a gate for him.

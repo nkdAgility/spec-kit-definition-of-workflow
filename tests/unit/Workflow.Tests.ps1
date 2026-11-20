@@ -557,3 +557,33 @@ Describe 'outcome-checks.ps1 fails closed before it knows its item' {
         Remove-Item $d -Recurse -Force
     }
 }
+
+Describe 'done-checks.ps1 runs the product checks only for a product change' {
+    BeforeAll {
+        $script:dc = Join-Path $repo 'extensions\engineering-checks\scripts\done-checks.ps1'
+        function New-DcRepo {
+            $d = Join-Path ([IO.Path]::GetTempPath()) "dc-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force "$d/.specify/memory", "$d/src", "$d/docs" | Out-Null
+            '{ "build": "exit 7", "test": "exit 7", "proof": "exit 7" }' | Set-Content "$d/.specify/memory/done-checks.json"
+            '{ "productPaths": ["src/"] }' | Set-Content "$d/.specify/memory/workflow.json"
+            git -C $d init -q -b main; git -C $d add -A; git -C $d -c user.email=t@t -c user.name=t commit -q -m base
+            $d
+        }
+        function Invoke-Dc($d) { Push-Location $d; try { pwsh -NoProfile -File $dc -Base main 2>$null | Out-Null; $LASTEXITCODE } finally { Pop-Location } }
+    }
+    It 'skips build, test and proof when only process or docs files changed' {
+        $d = New-DcRepo; 'x' | Set-Content "$d/docs/a.md"; 'Write-Output 1' | Set-Content "$d/.specify/a.ps1"
+        Invoke-Dc $d | Should -Be 0
+        Remove-Item $d -Recurse -Force
+    }
+    It 'fails a process-only change whose script does not parse' {
+        $d = New-DcRepo; 'function {' | Set-Content "$d/.specify/b.ps1"
+        Invoke-Dc $d | Should -Be 1
+        Remove-Item $d -Recurse -Force
+    }
+    It 'runs the product checks when product code changed' {
+        $d = New-DcRepo; 'x' | Set-Content "$d/src/a.cs"
+        Invoke-Dc $d | Should -Be 1   # the build command exits 7, so it was run
+        Remove-Item $d -Recurse -Force
+    }
+}

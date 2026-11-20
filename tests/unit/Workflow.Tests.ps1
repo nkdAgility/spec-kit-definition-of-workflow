@@ -132,7 +132,8 @@ Describe 'Invoke-WorkflowManager' {
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root -Now ([datetime]'2027-06-01T00:00:00Z')
         $r.stuck[0].id | Should -Be 1
         ($r.actions | Where-Object action -eq 'restart-step').id | Should -Be 1
-        $r2 = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root -Now ([datetime]'2027-06-01T00:00:00Z')
+        # After a restart the worker gets a full hang window again; only past that is it hung again.
+        $r2 = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root -Now ([datetime]'2027-06-01T00:00:00Z').AddDays(2)
         ($r2.attention | Where-Object kind -eq 'hung').id | Should -Be 1
     }
 }
@@ -813,5 +814,28 @@ Describe 'auto-advance: the item moves as soon as its evidence meets the policy'
         Invoke-Aa $d 'src/a.cs' | Out-Null
         StateIn $d | Should -Be 'Refining'
         Remove-Item $d -Recurse -Force
+    }
+}
+
+Describe 'The manager reads a worker''s record from its worktree, and gives a restart a fresh window' {
+    It 'reads evidence from the worktree recorded for the item' {
+        $x = Ctx (New-Board @(Item 1 'Refining' '' 'Feedback'))
+        $wt = Join-Path ([IO.Path]::GetTempPath()) "wt-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$wt/.specify/wkr" | Out-Null
+        "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0" | Set-Content "$wt/.specify/wkr/1.md"
+        Get-ItemEvidence (& $x.ad.GetItem 1) $x.root | Should -Not -Match 'Rubber duck'
+        Set-StoredWorktree 1 $wt
+        Get-ItemEvidence (& $x.ad.GetItem 1) $x.root | Should -Match 'Rubber duck'
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        ($r.moves | Where-Object id -eq 1).to | Should -Be 'Refined'
+        Remove-Item $wt -Recurse -Force
+    }
+    It 'does not report a restarted item as hung again on the next pass' {
+        $x = Ctx (New-Board @(Item 1 'Building' '' 'Bug' @() '2026-01-01T00:00:00Z'))
+        $now = [datetime]'2027-06-01T00:00:00Z'
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root -Now $now
+        ($r.actions | Where-Object action -eq 'restart-step').id | Should -Be 1
+        $r2 = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root -Now $now.AddMinutes(5)
+        @($r2.attention | Where-Object kind -eq 'hung').Count | Should -Be 0
     }
 }

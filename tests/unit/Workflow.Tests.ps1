@@ -487,3 +487,16 @@ Describe 'Review fixes: Spec agreed and the Red team footer' {
         Remove-Item $d -Recurse -Force
     }
 }
+
+Describe 'Get-SharedDrift: a missing generated skill' {
+    It 'reports a skill missing from a folder that holds the extension''s other skills' {
+        $src = Join-Path ([IO.Path]::GetTempPath()) "src-$([guid]::NewGuid().ToString('N').Substring(0,8))"; $tgt = "$src-t"
+        New-Item -ItemType Directory -Force "$src/extensions/ext/commands", "$tgt/.specify/extensions/ext/commands", "$tgt/.specify/extensions/ext/.specify-dev/agent-commands/a/speckit-ext-one" | Out-Null
+        foreach ($n in 'one', 'two') { "---`ndescription: d $n`n---`nbody" | Set-Content "$src/extensions/ext/commands/$n.md" -NoNewline; Copy-Item "$src/extensions/ext/commands/$n.md" "$tgt/.specify/extensions/ext/commands/" }
+        [IO.File]::WriteAllText("$tgt/.specify/extensions/ext/.specify-dev/agent-commands/a/speckit-ext-one/SKILL.md", (Get-SkillText 'ext' "$src/extensions/ext/commands/one.md"))
+        $d = Get-SharedDrift $src $tgt
+        $d | Should -Contain '.specify/extensions/ext/.specify-dev/agent-commands/a/speckit-ext-two/SKILL.md (missing)'
+        $d.Count | Should -Be 1
+        Remove-Item $src, $tgt -Recurse -Force
+    }
+}

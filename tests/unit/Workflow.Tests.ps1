@@ -667,11 +667,47 @@ Describe 'Spec approval is bound to the spec Martin saw' {
         New-Item -ItemType Directory -Force "$root/specs/001-x" | Out-Null
         'the spec as approved' | Set-Content "$root/specs/001-x/spec.md"
         $h = (Get-FileHash "$root/specs/001-x/spec.md" -Algorithm SHA256).Hash.ToLower()
-        $text = "Working spec: ``specs/001-x/spec.md```nSpec agreed: yes build it as written`nSpec version: specs/001-x/spec.md sha256 $h"
+        $text = "Working spec: ``specs/001-x/spec.md```nSpec presented: specs/001-x/spec.md sha256 $h`nSpec agreed: yes build it as written`nSpec version: specs/001-x/spec.md sha256 $h"
         Get-SpecApprovalProblem $text $root | Should -BeNullOrEmpty
         'the spec changed afterwards' | Set-Content "$root/specs/001-x/spec.md"
         Get-SpecApprovalProblem $text $root | Should -Match 'changed after Martin approved it'
         Get-SpecApprovalProblem "Spec agreed: yes build it as written" $root | Should -Match 'not bound'
         Remove-Item $root -Recurse -Force
+    }
+}
+
+Describe 'spec-agreed.ps1 binds only the presented version, once' {
+    BeforeAll {
+        $script:sa = Join-Path $repo 'extensions\engineering-checks\scripts\spec-agreed.ps1'
+        function New-SaRepo {
+            $d = Join-Path ([IO.Path]::GetTempPath()) "sar-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/wkr", "$d/specs/001-x" | Out-Null
+            '{"number":1}' | Set-Content "$d/.specify/items/current.json"
+            'the spec as presented' | Set-Content "$d/specs/001-x/spec.md"
+            $h = (Get-FileHash "$d/specs/001-x/spec.md" -Algorithm SHA256).Hash.ToLower()
+            "# WKR-1`nWorking spec: ``specs/001-x/spec.md```nSpec presented: specs/001-x/spec.md sha256 $h`nSpec agreed: yes build it as written" | Set-Content "$d/.specify/wkr/1.md"
+            $d
+        }
+        function Invoke-Sa($d) { Push-Location $d; try { pwsh -NoProfile -File $sa 2>$null | Out-Null; $LASTEXITCODE } finally { Pop-Location } }
+    }
+    It 'binds the presented version' {
+        $d = New-SaRepo; Invoke-Sa $d | Should -Be 0
+        (Get-Content "$d/.specify/wkr/1.md" -Raw) | Should -Match '(?m)^Spec version: specs/001-x/spec.md sha256 [0-9a-f]{64}'
+        Remove-Item $d -Recurse -Force
+    }
+    It 'refuses to bind when the spec changed after it was presented' {
+        $d = New-SaRepo; 'changed before binding' | Set-Content "$d/specs/001-x/spec.md"
+        Invoke-Sa $d | Should -Be 1
+        Remove-Item $d -Recurse -Force
+    }
+    It 'refuses to rebind after a change when rerun without a new approval' {
+        $d = New-SaRepo; Invoke-Sa $d | Should -Be 0
+        'changed after binding' | Set-Content "$d/specs/001-x/spec.md"
+        $h2 = (Get-FileHash "$d/specs/001-x/spec.md" -Algorithm SHA256).Hash.ToLower()
+        Add-Content "$d/.specify/wkr/1.md" "Spec presented: specs/001-x/spec.md sha256 $h2"
+        Invoke-Sa $d | Should -Be 1   # the old approval predates the new presentation
+        $t = (Get-Content "$d/.specify/wkr/1.md" -Raw) -replace "`r`n", "`n"
+        Get-SpecApprovalProblem $t $d | Should -Not -BeNullOrEmpty
+        Remove-Item $d -Recurse -Force
     }
 }

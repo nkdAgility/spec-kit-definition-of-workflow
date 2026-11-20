@@ -117,6 +117,10 @@ A worker delivers one outcome, its Purpose. The item's WKR file opens with it, i
 - It hands back only what is outside the Purpose or an extra it can finish without. That goes on the item as a proposed follow-up.
 - A bug or a required refactor is never handed back: the Definition of Done places it.
 
+Product code (`productPaths` in `.specify/memory/workflow.json`) is changed only for an item in Building, Validating or In review, which it reaches only through Refining, Martin's approval of the spec and the Ready gate. The guard blocks any other edit to it, including one on a branch with no item.
+
+A worker's chat is named `[#{issue}][{state}] - {system} - {topic}`, for example `[#3278][Refining] - Work items - Clean up xyz`, and renamed each time the item changes state.
+
 The guard enforces it. An edit outside the `paths`, or a build, test or end-to-end run when the `paths` include no product code (`productPaths` in `.specify/memory/workflow.json`), asks Martin. The guard fails closed: if it errors, the call is blocked.
 
 ## Draft until ready

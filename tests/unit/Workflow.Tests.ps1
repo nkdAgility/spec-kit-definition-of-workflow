@@ -724,3 +724,34 @@ Describe 'sync-to-repo.ps1 creates a missing generated skill' {
         Remove-Item $tgt -Recurse -Force
     }
 }
+
+Describe 'guard: product code only for an item in Building' {
+    BeforeAll {
+        function New-ProdRepo($state) {
+            $d = Join-Path ([IO.Path]::GetTempPath()) "pc-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force "$d/.specify/memory", "$d/.specify/extensions/engineering-checks/workflow", "$d/src", "$d/docs" | Out-Null
+            Copy-Item (Join-Path $repo 'extensions/engineering-checks/workflow/*') "$d/.specify/extensions/engineering-checks/workflow/"
+            $cfg = Get-Content (Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+            $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }; $cfg.productPaths = @('src/')
+            $cfg | ConvertTo-Json -Depth 20 | Set-Content "$d/.specify/memory/workflow.json"
+            @{ items = @(@{ id = 9; title = 'i'; type = 'Bug'; state = $state; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @(); pr = $null }) } | ConvertTo-Json -Depth 10 | Set-Content "$d/board.json"
+            git -C $d init -q
+            $d
+        }
+        function Invoke-G($d, $file) { @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $d $file) } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null | Out-Null; $LASTEXITCODE }
+    }
+    It 'blocks a product edit on a branch with no item' {
+        $d = New-ProdRepo 'Building'; Invoke-G $d 'src/a.cs' | Should -Be 2; Remove-Item $d -Recurse -Force
+    }
+    It 'blocks a product edit while the item is in <state>' -ForEach @(@{ state = 'Proposed' }, @{ state = 'Refining' }, @{ state = 'Specifying' }, @{ state = 'Specified' }) {
+        $d = New-ProdRepo $state; New-Item -ItemType Directory -Force "$d/.specify/items" | Out-Null; '{"number":9}' | Set-Content "$d/.specify/items/current.json"
+        Invoke-G $d 'src/a.cs' | Should -Be 2; Remove-Item $d -Recurse -Force
+    }
+    It 'allows a product edit while the item is in <state>' -ForEach @(@{ state = 'Building' }, @{ state = 'In review' }) {
+        $d = New-ProdRepo $state; New-Item -ItemType Directory -Force "$d/.specify/items" | Out-Null; '{"number":9}' | Set-Content "$d/.specify/items/current.json"
+        Invoke-G $d 'src/a.cs' | Should -Be 0; Remove-Item $d -Recurse -Force
+    }
+    It 'allows a non-product edit with no item' {
+        $d = New-ProdRepo 'Proposed'; Invoke-G $d 'docs/a.md' | Should -Be 0; Remove-Item $d -Recurse -Force
+    }
+}

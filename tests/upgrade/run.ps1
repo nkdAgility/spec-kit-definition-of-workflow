@@ -17,6 +17,8 @@ try {
     Spec init --here --integration $Integration --script ps --offline --force | Out-Null; Check 'init' ($code -eq 0)
     Spec workflow add bugfix | Out-Null; Check 'add stock bugfix' ($code -eq 0)
     Spec workflow add assess | Out-Null; Check 'add stock assess' ($code -eq 0)
+    # The stock workflows call commands from their own extensions (speckit.bug.*, speckit.assess.*): install them too.
+    foreach ($e in 'bug', 'assess') { Spec extension add $e | Out-Null; Check "stock extension $e" ($code -eq 0) }
     foreach ($e in 'common', 'engineering-checks') { Spec extension add (Join-Path $repo "extensions\$e") --dev | Out-Null; Check "extension $e" ($code -eq 0) }
     Spec preset add --dev (Join-Path $repo 'presets\engineering') | Out-Null; Check 'preset engineering' ($code -eq 0)
 

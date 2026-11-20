@@ -660,3 +660,18 @@ Describe 'Review round: done-checks, guard scope, front matter, product outcome,
         Remove-Item $src, $tgt -Recurse -Force
     }
 }
+
+Describe 'Spec approval is bound to the spec Martin saw' {
+    It 'passes for the approved spec, and refuses once the spec changes' {
+        $root = Join-Path ([IO.Path]::GetTempPath()) "sa-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$root/specs/001-x" | Out-Null
+        'the spec as approved' | Set-Content "$root/specs/001-x/spec.md"
+        $h = (Get-FileHash "$root/specs/001-x/spec.md" -Algorithm SHA256).Hash.ToLower()
+        $text = "Working spec: ``specs/001-x/spec.md```nSpec agreed: yes build it as written`nSpec version: specs/001-x/spec.md sha256 $h"
+        Get-SpecApprovalProblem $text $root | Should -BeNullOrEmpty
+        'the spec changed afterwards' | Set-Content "$root/specs/001-x/spec.md"
+        Get-SpecApprovalProblem $text $root | Should -Match 'changed after Martin approved it'
+        Get-SpecApprovalProblem "Spec agreed: yes build it as written" $root | Should -Match 'not bound'
+        Remove-Item $root -Recurse -Force
+    }
+}

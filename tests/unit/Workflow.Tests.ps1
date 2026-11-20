@@ -783,12 +783,24 @@ Describe 'auto-advance: the item moves as soon as its evidence meets the policy'
         "$out" | Should -Match 'moved from Refining to Refined'
         Remove-Item $d -Recurse -Force
     }
-    It 'leaves a Refining item whose record is not complete, and says nothing' {
+    It 'leaves a Refining item whose record is not complete, lists what is missing once, then stays quiet' {
         $d = New-AaRepo 'Refining' "# WKR-5`n## Scope`n`nsrc/a"
-        $out = Invoke-Aa $d '.specify/wkr/5.md'
+        $out = "$(Invoke-Aa $d '.specify/wkr/5.md')"
         StateIn $d | Should -Be 'Refining'
-        $out | Should -BeNullOrEmpty
+        $out | Should -Match 'Still missing'
+        $out | Should -Match "Rubber duck"
+        Invoke-Aa $d '.specify/wkr/5.md' | Should -BeNullOrEmpty
         Remove-Item $d -Recurse -Force
+    }
+    It 'the manager pass lists what a working item is missing, marked changed once' {
+        $x = Ctx (New-Board @(Item 1 'Refining' "## Scope`n`na" 'Feedback'))
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        $f1 = @($r.failing | Where-Object id -eq 1)[0]
+        $f1.to | Should -Be 'Refined'
+        ($f1.missing -join ' ') | Should -Match 'Sources read'
+        $f1.changed | Should -BeTrue
+        $r2 = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        @($r2.failing | Where-Object id -eq 1)[0].changed | Should -BeFalse
     }
     It 'never moves an item out of a state that waits for Martin' {
         $d = New-AaRepo 'Proposed' $refined

@@ -167,14 +167,17 @@ Describe 'Passing Output Done and Outcome Done' {
         @{ name = 'a pass for another item at the same HEAD'; marks = 'PASS 2 HEAD a1'; ok = $false },
         @{ name = 'a pass at an older commit'; marks = 'PASS 1 OLD a1'; ok = $false },
         @{ name = 'a pass followed by a failed attempt'; marks = "PASS 1 HEAD a1`nFAIL 1 HEAD a2"; ok = $false },
-        @{ name = 'a failed attempt followed by a pass'; marks = "FAIL 1 HEAD a1`nPASS 1 HEAD a2"; ok = $true }
+        @{ name = 'a failed attempt followed by a pass'; marks = "FAIL 1 HEAD a1`nPASS 1 HEAD a2"; ok = $true },
+        @{ name = 'an attempt that started and never finished'; marks = 'START 1 HEAD a1'; ok = $false },
+        @{ name = 'a pass followed by an incomplete attempt'; marks = "START 1 HEAD a1`nPASS 1 HEAD a1`nSTART 1 HEAD a2"; ok = $false },
+        @{ name = 'a started attempt closed by its pass'; marks = "START 1 HEAD a1`nPASS 1 HEAD a1"; ok = $true }
     ) {
         $x = Ctx (New-Board @(Item 1 'Validating'))
         git -C $x.root init -q; git -C $x.root -c user.email=t@t -c user.name=t commit -q --allow-empty -m one
         $head = git -C $x.root rev-parse HEAD; $old = '0123456789abcdef0123456789abcdef01234567'
         $lines = foreach ($m in ($marks -split "`n" | Where-Object { $_ })) {
             $k, $id, $s, $a = $m -split ' '; $sha = if ($s -eq 'HEAD') { $head } else { $old }
-            if ($k -eq 'PASS') { "Automated outcome checks (all passed) for #$id at $sha attempt ${a}:`n- a: ``x`` exit 0" } else { "Outcome checks failed for #$id at $sha attempt ${a}: a failed" }
+            if ($k -eq 'START') { "Outcome checks started for #$id at $sha attempt ${a}:" } elseif ($k -eq 'PASS') { "Automated outcome checks (all passed) for #$id at $sha attempt ${a}:`n- a: ``x`` exit 0" } else { "Outcome checks failed for #$id at $sha attempt ${a}: a failed" }
         }
         New-Item -ItemType Directory -Force (Join-Path $x.root '.specify/wkr') | Out-Null
         "# WKR-1`n`n## Outcome done`n`n$($lines -join "`n")`nConfidence: 90%`nReasons:`n- e2e run inspected`n" | Set-Content (Join-Path $x.root '.specify/wkr/1.md')
@@ -498,5 +501,15 @@ Describe 'Get-SharedDrift: a missing generated skill' {
         $d | Should -Contain '.specify/extensions/ext/.specify-dev/agent-commands/a/speckit-ext-two/SKILL.md (missing)'
         $d.Count | Should -Be 1
         Remove-Item $src, $tgt -Recurse -Force
+    }
+}
+
+Describe 'gate-done: the report itself must be for this item' {
+    It 'a report for another item does not pass, even when this item has an earlier pass at HEAD' {
+        $h = '0123456789abcdef0123456789abcdef01234567'
+        $wkrB = "Automated outcome checks (all passed) for #2 at $h attempt b1:"
+        $reportA = "Automated outcome checks (all passed) for #1 at $h attempt a1:"
+        Get-OutcomeProblem $reportA 2 $h | Should -Not -BeNullOrEmpty
+        Get-OutcomeProblem ($wkrB + "`n" + $reportA) 2 $h | Should -BeNullOrEmpty  # why the combined text alone is not enough
     }
 }

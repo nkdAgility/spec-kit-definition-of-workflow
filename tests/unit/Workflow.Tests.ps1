@@ -165,7 +165,7 @@ Describe 'Passing Output Done and Outcome Done' {
         $body = "## Outcome done`n`nConfidence: 90%`nReasons:`n- e2e run inspected`n"
         $x = Ctx (New-Board @(Item 1 'Validating' $body))
         (Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'In review' -Adapter $x.ad -Root $x.root).failures | Should -Contain 'the automated outcome checks have not all passed'
-        $x2 = Ctx (New-Board @(Item 1 'Validating' ("## Outcome done`n`nAutomated outcome checks (all passed):`n- a: ``x`` exit 0`nConfidence: 90%`nReasons:`n- e2e run inspected`n")))
+        $x2 = Ctx (New-Board @(Item 1 'Validating' ("## Outcome done`n`nAutomated outcome checks (all passed) at 0123456789abcdef0123456789abcdef01234567:`n- a: ``x`` exit 0`nConfidence: 90%`nReasons:`n- e2e run inspected`n")))
         (Test-Move -Config $x2.cfg -Item (& $x2.ad.GetItem 1) -To 'In review' -Adapter $x2.ad -Root $x2.root).ok | Should -BeTrue
     }
 }

@@ -711,3 +711,17 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
         Remove-Item $d -Recurse -Force
     }
 }
+
+Describe 'sync-to-repo.ps1 creates a missing generated skill' {
+    It 'writes the new command''s skill into a folder that holds the extension''s other skills' {
+        $sync = Join-Path $repo 'scripts\sync-to-repo.ps1'
+        $tgt = Join-Path ([IO.Path]::GetTempPath()) "sy-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$tgt/.specify/extensions", "$tgt/.agentdir/skills/speckit-engineering-checks-refine" | Out-Null
+        'placeholder' | Set-Content "$tgt/.agentdir/skills/speckit-engineering-checks-refine/SKILL.md"
+        pwsh -NoProfile -File $sync -Target $tgt 2>$null | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        Test-Path "$tgt/.agentdir/skills/speckit-engineering-checks-manager/SKILL.md" | Should -BeTrue
+        (Get-Content "$tgt/.agentdir/skills/speckit-engineering-checks-manager/SKILL.md" -Raw) | Should -Match '(?m)^name: speckit-engineering-checks-manager$'
+        Remove-Item $tgt -Recurse -Force
+    }
+}

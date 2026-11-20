@@ -839,3 +839,32 @@ Describe 'The manager reads a worker''s record from its worktree, and gives a re
         @($r2.attention | Where-Object kind -eq 'hung').Count | Should -Be 0
     }
 }
+
+Describe 'guard: the workflow''s own files and here-strings, and intake text with spaces' {
+    BeforeAll {
+        $script:gr = Join-Path ([IO.Path]::GetTempPath()) "gw-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$gr/.specify/items", "$gr/.specify/wkr" | Out-Null; git -C $gr init -q
+        '{"number":7}' | Set-Content "$gr/.specify/items/current.json"
+        "---`npurpose: tidy the docs`npaths:`n  - docs/**`n---" | Set-Content "$gr/.specify/wkr/7.md"
+        function Ask($o) { $out = $o | ConvertTo-Json -Compress -Depth 5 | pwsh -NoProfile -File $guard; [bool]($out -and ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecision -eq 'ask') }
+    }
+    AfterAll { Remove-Item $gr -Recurse -Force }
+    It 'lets the workflow write <f> without asking' -ForEach @(@{ f = '.specify/bugs/x/assessment.md' }, @{ f = '.specify/assessments/x/brief.md' }, @{ f = 'specs/001-x/spec.md' }) {
+        Ask @{ tool_name = 'Write'; tool_input = @{ file_path = (Join-Path $gr $f) } } | Should -BeFalse
+    }
+    It 'reads a here-string written to the item''s record as that record' {
+        Ask @{ tool_name = 'PowerShell'; tool_input = @{ command = "@'`n## Questions`n- Q-1 x (for Martin) open`n'@ | Add-Content .specify/wkr/7.md" }; cwd = $gr } | Should -BeFalse
+        Ask @{ tool_name = 'PowerShell'; tool_input = @{ command = "Add-Content -Path .specify/wkr/7.md -Value @'`nx`n'@" }; cwd = $gr } | Should -BeFalse
+    }
+    It 'still asks for a write outside the paths' {
+        Ask @{ tool_name = 'PowerShell'; tool_input = @{ command = "Set-Content src/a.cs x" }; cwd = $gr } | Should -BeTrue
+    }
+    It 'intake reads an item reference from text with spaces and an apostrophe' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "it-$([guid]::NewGuid().ToString('N').Substring(0,6))"; New-Item -ItemType Directory $d | Out-Null
+        $s = Join-Path $repo 'extensions\engineering-checks\scripts\intake.ps1'
+        Push-Location $d; try { cmd /c "pwsh -NoProfile -File $s -Text '#3312 Pipelines - it''s not remapped'" | Out-Null; $code = $LASTEXITCODE } finally { Pop-Location }
+        $code | Should -Be 0
+        (Get-Content "$d/.specify/items/current.json" -Raw | ConvertFrom-Json).number | Should -Be 3312
+        Remove-Item $d -Recurse -Force
+    }
+}

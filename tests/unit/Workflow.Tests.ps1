@@ -587,3 +587,76 @@ Describe 'done-checks.ps1 runs the product checks only for a product change' {
         Remove-Item $d -Recurse -Force
     }
 }
+
+Describe 'Review round: done-checks, guard scope, front matter, product outcome, drift' {
+    BeforeAll {
+        $script:dc2 = Join-Path $repo 'extensions\engineering-checks\scripts\done-checks.ps1'
+        function New-Dc2 {
+            $d = Join-Path ([IO.Path]::GetTempPath()) "dc2-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force "$d/.specify/memory", "$d/src", "$d/platform" | Out-Null
+            '{ "build": "exit 7", "test": "exit 7", "proof": "exit 7" }' | Set-Content "$d/.specify/memory/done-checks.json"
+            '{ "productPaths": ["src/"] }' | Set-Content "$d/.specify/memory/workflow.json"
+            'x' | Set-Content "$d/src/Example.cs"
+            git -C $d init -q -b main; git -C $d add -A; git -C $d -c user.email=t@t -c user.name=t commit -q -m base
+            $d
+        }
+        function Invoke-Dc2($d) { Push-Location $d; try { pwsh -NoProfile -File $dc2 -Base main 2>$null | Out-Null; $LASTEXITCODE } finally { Pop-Location } }
+    }
+    It 'done-checks counts a product file renamed out of a product path' {
+        $d = New-Dc2; git -C $d checkout -q -b topic; git -C $d mv src/Example.cs platform/Example.cs; git -C $d -c user.email=t@t -c user.name=t commit -q -m mv
+        Invoke-Dc2 $d | Should -Be 1   # the build ran (exit 7)
+        Remove-Item $d -Recurse -Force
+    }
+    It 'done-checks counts a product file with a non-ASCII name' {
+        $d = New-Dc2; 'x' | Set-Content "$d/src/Éxample.cs"
+        Invoke-Dc2 $d | Should -Be 1
+        Remove-Item $d -Recurse -Force
+    }
+    It 'the guard asks before a shell write outside the paths, and not inside them' {
+        $sr = Join-Path ([IO.Path]::GetTempPath()) "sc2-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$sr/.specify/items", "$sr/.specify/wkr", "$sr/src", "$sr/docs" | Out-Null
+        git -C $sr init -q
+        '{"number":7}' | Set-Content "$sr/.specify/items/current.json"
+        "---`npurpose: tidy the docs`npaths:`n  - docs/**`n---`n# WKR-7" | Set-Content "$sr/.specify/wkr/7.md"
+        foreach ($case in @(@{ c = 'printf x > src/Example.cs'; ask = $true }, @{ c = 'Set-Content -Path src/A.cs -Value x'; ask = $true }, @{ c = 'Set-Content docs/a.md x'; ask = $false }, @{ c = 'echo hi > docs/a.md'; ask = $false })) {
+            $out = @{ tool_name = 'Bash'; tool_input = @{ command = $case.c }; cwd = $sr } | ConvertTo-Json -Compress -Depth 5 | pwsh -NoProfile -File $guard
+            $isAsk = ($out -and ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecision -eq 'ask')
+            $isAsk | Should -Be $case.ask -Because $case.c
+        }
+        Remove-Item $sr -Recurse -Force
+    }
+    It 'the guard treats **/*.cs as including product code, and docs/** as not' {
+        $sr = Join-Path ([IO.Path]::GetTempPath()) "sc3-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$sr/.specify/items", "$sr/.specify/wkr" | Out-Null; git -C $sr init -q
+        '{"number":8}' | Set-Content "$sr/.specify/items/current.json"
+        "---`npurpose: fix a thing`npaths:`n  - **/*.cs`n---" | Set-Content "$sr/.specify/wkr/8.md"
+        $out = @{ tool_name = 'PowerShell'; tool_input = @{ command = 'dotnet test X.sln' }; cwd = $sr } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard
+        $out | Should -BeNullOrEmpty
+        "---`npurpose: fix a thing`npaths:`n  - docs/**`n---" | Set-Content "$sr/.specify/wkr/8.md"
+        $out = @{ tool_name = 'PowerShell'; tool_input = @{ command = 'dotnet test X.sln' }; cwd = $sr } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard
+        ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecision | Should -Be 'ask'
+        Remove-Item $sr -Recurse -Force
+    }
+    It 'Ready needs a closed front-matter block' {
+        Get-FrontMatter "---`npurpose: fix the crash`npaths:`n  - src/**`n# no closing line" | Should -BeNullOrEmpty
+        $fm = Get-FrontMatter "---`npurpose: fix the crash`npaths:`n  - src/**`n---`nbody"
+        $fm.purpose | Should -Be 'fix the crash'
+        @($fm.paths) | Should -Be @('src/**')
+    }
+    It 'a blank Outcome: does not borrow the Words: line' {
+        $root = Join-Path ([IO.Path]::GetTempPath()) "po-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory -Force "$root/.specify/memory" | Out-Null
+        "Outcome:`nWords: Ship fewer errors" | Set-Content "$root/.specify/memory/product-outcome.md"
+        Test-Check -Check @{ type = 'productOutcome'; message = 'm' } -Item @{ id = 1 } -Evidence '' -Root $root | Should -Not -BeNullOrEmpty
+        "Outcome: fewer failed migrations`nWords: Ship fewer errors" | Set-Content "$root/.specify/memory/product-outcome.md"
+        Test-Check -Check @{ type = 'productOutcome'; message = 'm' } -Item @{ id = 1 } -Evidence '' -Root $root | Should -BeNullOrEmpty
+        Remove-Item $root -Recurse -Force
+    }
+    It 'shared drift notices a change of case' {
+        $src = Join-Path ([IO.Path]::GetTempPath()) "cs-$([guid]::NewGuid().ToString('N').Substring(0,8))"; $tgt = "$src-t"
+        New-Item -ItemType Directory -Force "$src/extensions/ext/scripts", "$tgt/.specify/extensions/ext/scripts" | Out-Null
+        'Outcome checks started' | Set-Content "$src/extensions/ext/scripts/a.ps1"; 'outcome checks started' | Set-Content "$tgt/.specify/extensions/ext/scripts/a.ps1"
+        $d = Get-SharedDrift $src $tgt
+        $d | Should -Contain '.specify/extensions/ext/scripts/a.ps1'
+        Remove-Item $src, $tgt -Recurse -Force
+    }
+}

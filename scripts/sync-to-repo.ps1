@@ -41,6 +41,29 @@ foreach ($e in Get-ChildItem (Join-Path $src 'extensions') -Directory) {
         }
     }
 }
+# Extension events (extension.yml "events:") are hooks in the agent's settings; add any that are missing, written the
+# way Spec Kit writes them, so a new event reaches the repo without a reinstall.
+$native = @{ pre_tool_use = 'PreToolUse'; post_tool_use = 'PostToolUse'; session_start = 'SessionStart'; session_end = 'SessionEnd'; user_prompt_submit = 'UserPromptSubmit'; stop = 'Stop' }
+$settingsPath = Get-ChildItem $Target -Directory -Force -Filter '.*' -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'settings.json' } | Where-Object { (Test-Path $_) -and ((Get-Content $_ -Raw) -match '__speckit_event__') } | Select-Object -First 1
+if ($settingsPath) {
+    $settings = Get-Content $settingsPath -Raw | ConvertFrom-Json -AsHashtable
+    if (-not $settings.ContainsKey('hooks')) { $settings.hooks = @{} }
+    $changed = $false
+    foreach ($e in Get-ChildItem (Join-Path $src 'extensions') -Directory) {
+        $yml = (Get-Content (Join-Path $e.FullName 'extension.yml') -Raw) -replace "`r`n", "`n"
+        $block = [regex]::Match($yml, '(?ms)^events:\n(.*?)(?=^\S|\z)').Groups[1].Value
+        foreach ($m in [regex]::Matches($block, '(?m)^  (?<ev>\w+):\n    command: (?<cmd>\S+)\n    timeout: (?<t>\d+)')) {
+            $ev = $native[$m.Groups['ev'].Value]; if (-not $ev) { continue }
+            $cmd = "python3 `"`${CLAUDE_PROJECT_DIR}/.specify/events.py`" $($m.Groups['cmd'].Value) $($m.Groups['ev'].Value) $($m.Groups['t'].Value)"
+            $list = @($settings.hooks[$ev])
+            if ($list | Where-Object { $_.hooks | Where-Object { $_.command -eq $cmd } }) { continue }
+            $settings.hooks[$ev] = @(@($list | Where-Object { $_ }) + @(@{ matcher = '*'; hooks = @(@{ type = 'command'; command = $cmd; timeout = [int]$m.Groups['t'].Value + 5; __speckit_event__ = $true }) }))
+            $changed = $true; "added the $($m.Groups['ev'].Value) event for $($m.Groups['cmd'].Value)"
+        }
+    }
+    if ($changed) { $settings | ConvertTo-Json -Depth 10 | Set-Content $settingsPath -Encoding utf8 }
+}
+
 $drift = Get-SharedDrift $src $Target
 if ($drift.Count) { $drift | ForEach-Object { Write-Error "still differs: $_" -ErrorAction Continue }; exit 1 }
 "shared files in step with $src"

@@ -755,3 +755,51 @@ Describe 'guard: product code only for an item in Building' {
         $d = New-ProdRepo 'Proposed'; Invoke-G $d 'docs/a.md' | Should -Be 0; Remove-Item $d -Recurse -Force
     }
 }
+
+Describe 'auto-advance: the item moves as soon as its evidence meets the policy' {
+    BeforeAll {
+        $script:aa = Join-Path $repo 'extensions\engineering-checks\scripts\auto-advance.ps1'
+        function New-AaRepo($state, $record) {
+            $d = Join-Path ([IO.Path]::GetTempPath()) "aa-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force "$d/.specify/memory", "$d/.specify/items", "$d/.specify/wkr", "$d/.specify/extensions/engineering-checks/workflow" | Out-Null
+            Copy-Item (Join-Path $repo 'extensions/engineering-checks/workflow/*') "$d/.specify/extensions/engineering-checks/workflow/"
+            $cfg = Get-Content (Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+            $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
+            $cfg | ConvertTo-Json -Depth 20 | Set-Content "$d/.specify/memory/workflow.json"
+            @{ items = @(@{ id = 5; title = 'i'; type = 'Feedback'; state = $state; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @(); pr = $null }) } | ConvertTo-Json -Depth 10 | Set-Content "$d/board.json"
+            '{"number":5}' | Set-Content "$d/.specify/items/current.json"
+            $record | Set-Content "$d/.specify/wkr/5.md"
+            git -C $d init -q
+            $d
+        }
+        function Invoke-Aa($d, $file) { @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $d $file) } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $aa }
+        function StateIn($d) { ((Get-Content "$d/board.json" -Raw | ConvertFrom-Json).items | Where-Object id -eq 5).state }
+        $script:refined = "# WKR-5`n## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0"
+    }
+    It 'moves a Refining item to Refined once its record meets the policy' {
+        $d = New-AaRepo 'Refining' $refined
+        $out = Invoke-Aa $d '.specify/wkr/5.md'
+        StateIn $d | Should -Be 'Refined'
+        "$out" | Should -Match 'moved from Refining to Refined'
+        Remove-Item $d -Recurse -Force
+    }
+    It 'leaves a Refining item whose record is not complete, and says nothing' {
+        $d = New-AaRepo 'Refining' "# WKR-5`n## Scope`n`nsrc/a"
+        $out = Invoke-Aa $d '.specify/wkr/5.md'
+        StateIn $d | Should -Be 'Refining'
+        $out | Should -BeNullOrEmpty
+        Remove-Item $d -Recurse -Force
+    }
+    It 'never moves an item out of a state that waits for Martin' {
+        $d = New-AaRepo 'Proposed' $refined
+        Invoke-Aa $d '.specify/wkr/5.md' | Out-Null
+        StateIn $d | Should -Be 'Proposed'
+        Remove-Item $d -Recurse -Force
+    }
+    It 'does nothing for a write that is not the item''s evidence' {
+        $d = New-AaRepo 'Refining' $refined
+        Invoke-Aa $d 'src/a.cs' | Out-Null
+        StateIn $d | Should -Be 'Refining'
+        Remove-Item $d -Recurse -Force
+    }
+}

@@ -52,7 +52,7 @@ Describe 'Move-WorkItem: the policy decides' {
         ($r.failures -join ' ') | Should -Match 'Refining is full \(2 of 2\)'
     }
     It 'applies type-specific checks only to that type' {
-        $body = "## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n"
+        $body = "## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n"
         $x = Ctx (New-Board @((Item 1 'Refining' $body 'Bug'), (Item 2 'Refining' $body 'Feedback')))
         (Step-Item $x 1 'Refined').failures | Should -Contain "a Bug needs a 'Reproduction' section showing it fails on main"
         (Step-Item $x 2 'Refined').ok | Should -BeTrue
@@ -109,7 +109,7 @@ Describe 'Invoke-WorkflowManager' {
         @((& $x.ad.GetItems) | Where-Object state -eq 'Specifying').Count | Should -Be 2
     }
     It 'moves work forward when its policy passes, and leaves it when not' {
-        $ok = "## Scope`n`na`n`n## Sources read`n`nb"
+        $ok = "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0"
         $x = Ctx (New-Board @((Item 1 'Refining' $ok 'Feedback'), (Item 2 'Refining' '' 'Feedback')))
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
         StateOf $x 1 | Should -Not -Be 'Refining'
@@ -248,7 +248,7 @@ Describe 'Adoption: reconcile dry run and apply' {
     It 'maps old labels to new states, but only as far as the evidence supports' {
         $x = Ctx (New-Board @(
             (Item 1 'Proposed' '' 'Bug' @('triage')),
-            (Item 2 'Proposed' "Approved: yes`nWKR: WKR-2`n## Scope`n`na`n`n## Sources read`n`nb`n`n## Reproduction`n`nfails" 'Bug' @('state:fixing')),
+            (Item 2 'Proposed' "Approved: yes`nWKR: WKR-2`n## Scope`n`na`n`n## Sources read`n`nb`n`n## Reproduction`n`nfails`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0" 'Bug' @('state:fixing')),
             (Item 3 'Proposed' '' 'Bug' @('state:in-review'))))
         $plan = Get-AdoptionPlan -Config $x.cfg -Adapter $x.ad -Root $x.root
         ($plan | Where-Object id -eq 1).new | Should -Be 'Proposed'

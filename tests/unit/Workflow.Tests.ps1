@@ -7,7 +7,7 @@ BeforeAll {
         $root = Join-Path ([IO.Path]::GetTempPath()) "wf-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force (Join-Path $root '.specify/memory') | Out-Null
         $cfg = Get-Content (Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
-        $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $true }
+        $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
         $cfg | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root '.specify/memory/workflow.json')
         @{ items = @($Items) } | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root 'board.json')
         "Outcome: the test product outcome
@@ -23,12 +23,12 @@ Words: the test words" | Set-Content (Join-Path $root '.specify/memory/product-o
 }
 
 Describe 'Move-WorkItem: the policy decides' {
-    It 'refuses Proposed -> Approved without Martin''s approval line, and says why' {
+    It 'moves Proposed -> Approved with no approval line, and writes nothing on the item' {
         $x = Ctx (New-Board @(Item 1 'Proposed'))
-        $r = Step-Item $x 1 'Approved'
-        $r.ok | Should -BeFalse
-        $r.failures | Should -Contain "no 'Approved:' line with Martin's words"
-        StateOf $x 1 | Should -Be 'Proposed'
+        (Step-Item $x 1 'Approved' 'Martin: approve it').ok | Should -BeTrue
+        StateOf $x 1 | Should -Be 'Approved'
+        @((& $x.ad.GetItem 1).comments).Count | Should -Be 0
+        @(Get-ItemMoves (& $x.ad.GetItem 1))[-1].to | Should -Be 'Approved'
     }
     It 'moves when the policy passes, and records the move and its reason on the item' {
         $x = Ctx (New-Board @(Item 1 'Proposed' "Approved: yes, refine it (Martin)"))
@@ -132,7 +132,6 @@ Describe 'Invoke-WorkflowManager' {
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root -Now ([datetime]'2027-06-01T00:00:00Z')
         $r.stuck[0].id | Should -Be 1
         ($r.actions | Where-Object action -eq 'restart-step').id | Should -Be 1
-        & $x.ad.AddComment (& $x.ad.GetItem 1) ('restarted <!-- nkda-move {"to":"Building","restart":true,"at":"2026-01-02T00:00:00Z"} -->')
         $r2 = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root -Now ([datetime]'2027-06-01T00:00:00Z')
         ($r2.attention | Where-Object kind -eq 'hung').id | Should -Be 1
     }
@@ -257,7 +256,7 @@ Describe 'Adoption: reconcile dry run and apply' {
         $p2.mapped | Should -Be 'Building'
         $p2.new | Should -Be 'Specifying'
         ($p2.missing -join ' ') | Should -Match "Outcome checks"
-        ($plan | Where-Object id -eq 3).new | Should -Be 'Proposed'
+        ($plan | Where-Object id -eq 3).new | Should -Be 'Approved'   # it was in review: approved before; it waits for a WKR
         Format-AdoptionPlan $plan | Should -Match '\| #2 item 2 \| Bug \| state:fixing \| Building \| \*\*Specifying\*\* \|'
     }
     It 'applies the approved plan, records "adopted from", and removes the old labels' {

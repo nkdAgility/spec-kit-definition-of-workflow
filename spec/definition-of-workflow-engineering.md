@@ -40,7 +40,7 @@ Each state has its own WIP limit. A wait column holds items until the next state
 
 | # | Category | State | Kind | Policy to leave |
 |---|---|---|---|---|
-| 1 | Proposed | **Proposed** | wait (Martin) | **Decided:** Martin approves spending effort on refining it, in his words. Where Package is used, the grouping is agreed here. If he says no, the item goes to Removed with a reason. |
+| 1 | Proposed | **Proposed** | wait (Martin) | **Decided:** the item is in Approved. Martin moves it, or tells an agent to move it; that is the approval. Nothing is written on the issue. Where Package is used, the grouping is agreed here. If he says no, the item goes to Removed with a reason. |
 | 2 | Proposed | **Approved** | wait | **Assigned:** when Refining has a free slot, the oldest candidate is pulled (an `Expedite` one first) and given a WKR, a new one or the one it names. |
 | 3 | Proposed | **Refining** | work | **Understood:** the right things are gathered. The source-of-truth docs for the area have been read, and the paths and scope are known. A Bug is reproduced on `main`. |
 | 4 | Proposed | **Refined** | wait | **Pulled:** when Specifying has a free slot, the item is pulled, and "started" is recorded. |

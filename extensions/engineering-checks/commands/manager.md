@@ -30,7 +30,7 @@ Run a pass when Martin asks, when a worker reports or is blocked, and when an it
 
 ## New work from Martin
 
-When Martin describes new work in chat, file it as a GitHub issue of the right type (Product Backlog Item, Bug or Feedback), state Proposed, in his words. When he approves it, record his words on the issue as `Approved: <his words>` and move it to Approved with `move-state.ps1`. The next pass pulls it.
+When Martin describes new work in chat, file it as a GitHub issue of the right type (Product Backlog Item, Bug or Feedback), state Proposed, in his words. When he tells you to approve it, move it to Approved with `move-state.ps1`: the item being in Approved is the approval. Write nothing procedural on the issue or anywhere else: no approval line, no move record, no worker name. The next pass pulls it.
 
 ## Rules you keep
 

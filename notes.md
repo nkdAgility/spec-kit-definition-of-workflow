@@ -32,3 +32,5 @@
 - 2026-11-20: When Auto-fix is on for a pull request, its review comments are dealt with without asking: each is fixed, replied to with the commit that fixed it, and its thread resolved. One that is not fully fixed is replied to saying what is left, and stays open until it is.
 
 - 2026-11-20: Martin never runs anything on the command line. Agents run every command, workflow and gate step; Martin decides and approves in chat, and an agent carries his answer into the run (a gate's verdict input), never answering a gate for him.
+
+- 2026-11-20: The item being in its state is the approval: Martin moves it on the board or tells an agent to move it. Nothing procedural is written on issues, or anywhere else: no approval lines, no move records, no worker names. The workflow keeps its own records in the main checkout's .specify/manager/board-state.json.

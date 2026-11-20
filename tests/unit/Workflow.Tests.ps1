@@ -10,6 +10,8 @@ BeforeAll {
         $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $true }
         $cfg | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root '.specify/memory/workflow.json')
         @{ items = @($Items) } | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root 'board.json')
+        "Outcome: the test product outcome
+Words: the test words" | Set-Content (Join-Path $root '.specify/memory/product-outcome.md')
         $root
     }
     function Item($id, $state, $body = '', $type = 'Product Backlog Item', $tags = @(), $created = '2026-11-01T00:00:00Z') {
@@ -393,5 +395,58 @@ Describe 'Second review round' {
         pwsh -NoProfile -File "$common/approval-apply.ps1" -Staged "$d/stage/rules.md" -Target "$d/out" -Record "$d/rec.json" | Out-Null
         $LASTEXITCODE | Should -Be 0
         Test-Path "$d/out/rules.md" | Should -BeTrue
+    }
+}
+
+Describe 'Product outcome and worker outcome gates' {
+    It 'refuses Refined -> Specifying without a product outcome, allows it with one' {
+        $x = Ctx (New-Board @(Item 5 'Refined'))
+        Remove-Item (Join-Path $x.root '.specify/memory/product-outcome.md')
+        (Step-Item $x 5 'Specifying').failures | Should -Match 'no product outcome'
+        "Outcome: engagements work end to end`nWords: The next focus is engagements" | Set-Content (Join-Path $x.root '.specify/memory/product-outcome.md')
+        (Step-Item $x 5 'Specifying').ok | Should -BeTrue
+    }
+    It 'refuses Specified -> Building without purpose and paths in the WKR front matter' {
+        $x = Ctx (New-Board @(Item 6 'Specified'))
+        New-Item -ItemType Directory -Force (Join-Path $x.root '.specify/wkr') | Out-Null
+        "# WKR-6`nSpec agreed: yes ship the spec as written" | Set-Content (Join-Path $x.root '.specify/wkr/6.md')
+        $f = (Step-Item $x 6 'Building').failures
+        $f | Should -Contain "no worker outcome: the WKR file's front matter needs 'purpose:' (the one outcome this worker delivers)"
+        $f | Should -Contain "no paths: the WKR file's front matter needs 'paths:' (what this item may edit)"
+        "---`npurpose: fix the field map crash`npaths:`n  - src/MigrationTools/**`n---`n# WKR-6`nSpec agreed: yes ship the spec as written" | Set-Content (Join-Path $x.root '.specify/wkr/6.md')
+        $f = (Step-Item $x 6 'Building').failures
+        $f | Should -Not -Match 'worker outcome|no paths'
+    }
+}
+
+Describe 'guard: the Purpose decides scope' {
+    BeforeAll {
+        $script:sr = Join-Path ([IO.Path]::GetTempPath()) "scope-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force (Join-Path $sr '.specify/items'), (Join-Path $sr '.specify/wkr'), (Join-Path $sr 'src/A'), (Join-Path $sr 'docs') | Out-Null
+        git -C $sr init -q
+        '{"number":7}' | Set-Content (Join-Path $sr '.specify/items/current.json')
+        "---`npurpose: tidy the docs`npaths:`n  - docs/**`n---`n# WKR-7" | Set-Content (Join-Path $sr '.specify/wkr/7.md')
+        function Invoke-Guard($o) { $o | ConvertTo-Json -Compress -Depth 5 | pwsh -NoProfile -File $guard }
+    }
+    AfterAll { Remove-Item $sr -Recurse -Force }
+    It 'asks before an edit outside the paths' {
+        $out = Invoke-Guard @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $sr 'src/A/x.cs') } }
+        $LASTEXITCODE | Should -Be 0
+        ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecision | Should -Be 'ask'
+    }
+    It 'allows an edit inside the paths and to the workflow''s own files' {
+        foreach ($p in 'docs/a.md', '.specify/wkr/7.md') {
+            $out = Invoke-Guard @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $sr $p) } }
+            $LASTEXITCODE | Should -Be 0
+            $out | Should -BeNullOrEmpty
+        }
+    }
+    It 'asks before a build when the paths include no product code' {
+        $out = Invoke-Guard @{ tool_name = 'PowerShell'; tool_input = @{ command = 'dotnet build X.sln' }; cwd = $sr }
+        ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecision | Should -Be 'ask'
+    }
+    It 'blocks when the call cannot be read' {
+        'not json' | pwsh -NoProfile -File $guard 2>$null
+        $LASTEXITCODE | Should -Be 2
     }
 }

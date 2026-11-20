@@ -104,6 +104,21 @@ A gate passes when all of its automated checks pass and its manual validation re
 
 For Output Done, the automated checks are the build, the tests and the docs check, and the manual validation includes the reviews. For Outcome Done, the automated checks are the scripted outcome checks, and the manual validation includes runs on the real system that the WKR inspects itself.
 
+## Product outcome and worker outcome
+
+- **Product outcome:** what the product is being improved towards now, in Martin's words. It decides which work is selected. It is recorded in `.specify/memory/product-outcome.md` as `Outcome: <what>` and `Words: <what Martin said>`. No spec is started without one: Refined to Specifying fails until it is there.
+- **Worker outcome (the Purpose):** the one outcome a worker exists to deliver. It governs the worker's focus. A worker is not Ready without it: Specified to Building fails unless the WKR file's front matter has `purpose:` and `paths:`.
+
+## The worker's Purpose decides scope
+
+A worker delivers one outcome, its Purpose. The item's WKR file opens with it, in one or two sentences, and with the `paths` the item may edit. Refining writes both, and Martin agrees them at Ready.
+
+- Asked for something outside it, the worker answers: "This worker is working on {Purpose}; {the ask} is outside it. Do you want to add it to my scope?" It acts only on a yes, then adds it to the Purpose.
+- It hands back only what is outside the Purpose or an extra it can finish without. That goes on the item as a proposed follow-up.
+- A bug or a required refactor is never handed back: the Definition of Done places it.
+
+The guard enforces it. An edit outside the `paths`, or a build, test or end-to-end run when the `paths` include no product code (`productPaths` in `.specify/memory/workflow.json`), asks Martin. The guard fails closed: if it errors, the call is blocked.
+
 ## Draft until ready
 
 A pull request is a draft while anything it needs is not in it: an uncommitted or unpushed change on its branch, a shared file not yet copied in, or an open check or rule. It is marked ready only when all of these are done. Any agent that edits a file on a branch with a pull request marks that pull request draft first.

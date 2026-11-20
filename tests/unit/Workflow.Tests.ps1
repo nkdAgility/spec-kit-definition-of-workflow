@@ -161,12 +161,26 @@ Describe 'Passing Output Done and Outcome Done' {
         $t.ok | Should -BeFalse
         $t.skipped | Should -Contain 'the done checks (build, tests, proof) did not pass'
     }
-    It 'refuses Outcome Done unless the automated outcome checks all passed' {
-        $body = "## Outcome done`n`nConfidence: 90%`nReasons:`n- e2e run inspected`n"
-        $x = Ctx (New-Board @(Item 1 'Validating' $body))
-        (Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'In review' -Adapter $x.ad -Root $x.root).failures | Should -Contain 'the automated outcome checks have not all passed'
-        $x2 = Ctx (New-Board @(Item 1 'Validating' ("## Outcome done`n`nAutomated outcome checks (all passed) at 0123456789abcdef0123456789abcdef01234567:`n- a: ``x`` exit 0`nConfidence: 90%`nReasons:`n- e2e run inspected`n")))
-        (Test-Move -Config $x2.cfg -Item (& $x2.ad.GetItem 1) -To 'In review' -Adapter $x2.ad -Root $x2.root).ok | Should -BeTrue
+    It 'refuses Outcome Done unless the outcome checks passed for this item, on this commit, in its latest attempt' -ForEach @(
+        @{ name = 'no result'; marks = ''; ok = $false },
+        @{ name = 'a pass at HEAD'; marks = 'PASS 1 HEAD a1'; ok = $true },
+        @{ name = 'a pass for another item at the same HEAD'; marks = 'PASS 2 HEAD a1'; ok = $false },
+        @{ name = 'a pass at an older commit'; marks = 'PASS 1 OLD a1'; ok = $false },
+        @{ name = 'a pass followed by a failed attempt'; marks = "PASS 1 HEAD a1`nFAIL 1 HEAD a2"; ok = $false },
+        @{ name = 'a failed attempt followed by a pass'; marks = "FAIL 1 HEAD a1`nPASS 1 HEAD a2"; ok = $true }
+    ) {
+        $x = Ctx (New-Board @(Item 1 'Validating'))
+        git -C $x.root init -q; git -C $x.root -c user.email=t@t -c user.name=t commit -q --allow-empty -m one
+        $head = git -C $x.root rev-parse HEAD; $old = '0123456789abcdef0123456789abcdef01234567'
+        $lines = foreach ($m in ($marks -split "`n" | Where-Object { $_ })) {
+            $k, $id, $s, $a = $m -split ' '; $sha = if ($s -eq 'HEAD') { $head } else { $old }
+            if ($k -eq 'PASS') { "Automated outcome checks (all passed) for #$id at $sha attempt ${a}:`n- a: ``x`` exit 0" } else { "Outcome checks failed for #$id at $sha attempt ${a}: a failed" }
+        }
+        New-Item -ItemType Directory -Force (Join-Path $x.root '.specify/wkr') | Out-Null
+        "# WKR-1`n`n## Outcome done`n`n$($lines -join "`n")`nConfidence: 90%`nReasons:`n- e2e run inspected`n" | Set-Content (Join-Path $x.root '.specify/wkr/1.md')
+        $t = Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'In review' -Adapter $x.ad -Root $x.root
+        $hit = $t.failures -contains 'the automated outcome checks have not all passed for this item, on this commit, in its latest attempt'
+        $hit | Should -Be (-not $ok)
     }
 }
 

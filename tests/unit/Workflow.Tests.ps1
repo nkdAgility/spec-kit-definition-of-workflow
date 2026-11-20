@@ -450,3 +450,26 @@ Describe 'guard: the Purpose decides scope' {
         $LASTEXITCODE | Should -Be 2
     }
 }
+
+Describe 'Review fixes: Spec agreed and the Red team footer' {
+    It 'Get-SpecAgreed uses the last line and rejects the stock phrase in any case' {
+        Get-SpecAgreed "Spec agreed: Approved by Martin at the review gate" | Should -BeNullOrEmpty
+        Get-SpecAgreed "Spec agreed: yes build it`nSpec agreed: approved by martin at the review gate" | Should -BeNullOrEmpty
+        Get-SpecAgreed "Spec agreed: x`nSpec agreed: yes build it as written" | Should -Be 'yes build it as written'
+        Get-SpecAgreed "Spec agreed:`nnext line text" | Should -BeNullOrEmpty
+    }
+    It 'a section ending "Open findings: 0" is not open; "Open findings: 2" is' {
+        $ok = Test-Check -Check @{ type = 'section'; name = 'Red team'; message = 'm' } -Item @{ id = 1 } -Evidence "## Red team`n### F1 thing`nSettled.`nOpen findings: 0"
+        $ok | Should -BeNullOrEmpty
+        $bad = Test-Check -Check @{ type = 'section'; name = 'Red team'; message = 'm' } -Item @{ id = 1 } -Evidence "## Red team`n### F1 thing`nOpen findings: 2"
+        $bad.message | Should -Be 'm'
+    }
+    It 'Get-SkillText reproduces a generated skill and quotes only when needed' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "sk-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $d | Out-Null
+        "---`ndescription: ""Plain words""`n---`n`n# X`nbody`n" | Set-Content "$d/x.md" -NoNewline
+        Get-SkillText 'ext' "$d/x.md" | Should -Match "(?m)^description: Plain words$"
+        "---`ndescription: ""Adoption: it's""`n---`nbody" | Set-Content "$d/y.md" -NoNewline
+        Get-SkillText 'ext' "$d/y.md" | Should -Match "(?m)^description: 'Adoption: it''s'$"
+        Remove-Item $d -Recurse -Force
+    }
+}

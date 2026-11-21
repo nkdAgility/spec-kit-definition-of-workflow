@@ -308,8 +308,8 @@ Describe 'docs-check: the docs are reconciled into docs/specs/' {
     It 'matches a system by its folder, not by a shared name prefix' {
         $r = New-Repo; New-Item -ItemType Directory -Force "$r/src/conn.other" | Out-Null; 'x' | Set-Content "$r/src/conn.other/b.cs"; Run $r | Should -Be 0
     }
-    It 'fails while the working spec is still in specs/' {
-        $r = New-Repo; New-Item -ItemType Directory -Force "$r/specs/001-x" | Out-Null; 's' | Set-Content "$r/specs/001-x/spec.md"; Run $r | Should -Be 1
+    It 'leaves the item''s spec folder for pr-ready: Output Done does not require it deleted' {
+        $r = New-Repo; New-Item -ItemType Directory -Force "$r/specs/001-x" | Out-Null; 's' | Set-Content "$r/specs/001-x/spec.md"; Run $r | Should -Be 0
     }
 }
 
@@ -896,5 +896,27 @@ Describe 'Stuck items keep their state: blocked plus a reason' {
         $x = Ctx (New-Board @(Item 5 'Building' '' 'Bug' @('blocked', 'outcome-check-failed')))
         Sync-ItemWatch -Config $x.cfg -Id 5 -Adapter $x.ad -Root $x.root | Out-Null
         @((& $x.ad.GetItem 5).tags) | Should -Contain 'blocked'
+    }
+}
+
+Describe 'The item record lives in specs/<issue>-<name>/' {
+    It 'New-ItemFolder creates the folder from the title and moves an older record into it' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "ir-$([guid]::NewGuid().ToString('N').Substring(0,6))"; New-Item -ItemType Directory -Force "$d/.specify/wkr" | Out-Null
+        'old record' | Set-Content "$d/.specify/wkr/42.md"
+        $folder = New-ItemFolder $d 42 "Pipeline repo not remapped: it's broken"
+        Split-Path $folder -Leaf | Should -Be '42-pipeline-repo-not-remapped-it-s-broken'
+        Get-Content (Join-Path $folder 'item.md') -Raw | Should -Match 'old record'
+        Test-Path "$d/.specify/wkr/42.md" | Should -BeFalse
+        Get-ItemRecordPath $d 42 | Should -Be (Join-Path $folder 'item.md')
+        Remove-Item $d -Recurse -Force
+    }
+    It 'the guard reads the Purpose and paths from specs/<issue>-<name>/item.md' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "ig-$([guid]::NewGuid().ToString('N').Substring(0,6))"
+        New-Item -ItemType Directory -Force "$d/.specify/items", "$d/specs/7-tidy-docs" | Out-Null; git -C $d init -q
+        '{"number":7}' | Set-Content "$d/.specify/items/current.json"
+        "---`npurpose: tidy the docs`npaths:`n  - docs/**`n---" | Set-Content "$d/specs/7-tidy-docs/item.md"
+        $out = @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $d 'src/a.cs') } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard
+        ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecision | Should -Be 'ask'
+        Remove-Item $d -Recurse -Force
     }
 }

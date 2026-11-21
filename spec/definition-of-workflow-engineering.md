@@ -4,7 +4,7 @@
 
 - **WKR:** the chat that manages one or more WPs. A WP is given a WKR when it is pulled into Refining: either a new one, or the WKR it names, when it belongs with that WKR's other WPs. The WKR stays with each WP until it is Closed or Removed.
 - **WP (Work Package):** one item on the board (a Product Backlog Item, Bug, Feedback or Package) that a WKR carries out. Each WP moves through the states itself and has its own PR.
-- **Spec:** the Spec Kit working spec. It is temporary and is deleted once it has been reconciled into the docs.
+- **Spec:** the Spec Kit working spec. Each item has one folder, `specs/<issue>-<name>/`, holding its record (`item.md`: Purpose, paths, decisions and Martin's approval) and Spec Kit's `spec.md`, `plan.md` and `tasks.md`. Specs are not kept: once the outcome checks have passed, what was decided and built is reconciled into the docs and the folder is deleted in the same pull request, before it is marked ready.
 - **Source of truth:** the repo's documentation, kept up to date as each item is built.
 
 ## Types
@@ -117,7 +117,7 @@ For Output Done, the automated checks are the build, the tests and the docs chec
 
 ## The worker's Purpose decides scope
 
-A worker delivers one outcome, its Purpose. The item's WKR file opens with it, in one or two sentences, and with the `paths` the item may edit. Refining writes both, and Martin agrees them at Ready.
+A worker delivers one outcome, its Purpose. The item's record, `specs/<issue>-<name>/item.md`, opens with it, in one or two sentences, and with the `paths` the item may edit. Refining writes both, and Martin agrees them at Ready.
 
 - Asked for something outside it, the worker answers: "This worker is working on {Purpose}; {the ask} is outside it. Do you want to add it to my scope?" It acts only on a yes, then adds it to the Purpose.
 - It hands back only what is outside the Purpose or an extra it can finish without. That goes on the item as a proposed follow-up.

@@ -235,8 +235,16 @@ Describe 'Delivering: a parent waits while its WPs flow' {
         StateOf $x 3 | Should -Be 'Specifying'
         $b = Get-Content (Join-Path $x.root 'board.json') -Raw | ConvertFrom-Json -AsHashtable
         ($b.items | Where-Object id -eq 3).state = 'Removed'; $b | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $x.root 'board.json')
-        Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root | Out-Null
-        StateOf $x 1 | Should -Be 'Closed'
+        # It cannot close until its retrospective note exists.
+        $src = Join-Path ([IO.Path]::GetTempPath()) "src-$([guid]::NewGuid().ToString('N').Substring(0,6))"; New-Item -ItemType Directory -Force "$src/feedback" | Out-Null
+        $env:NKDA_SPECKIT_SOURCE = $src
+        try {
+            Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root | Out-Null
+            StateOf $x 1 | Should -Be 'Delivering'
+            'Retrospective: test #1' | Set-Content "$src/feedback/2026-11-21-test-1.md"
+            Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root | Out-Null
+            StateOf $x 1 | Should -Be 'Closed'
+        } finally { Remove-Item Env:NKDA_SPECKIT_SOURCE; Remove-Item $src -Recurse -Force }
     }
     It 'lists a parent waiting for its split to be approved as a decision for Martin' {
         $p = Item 1 'Refined' '' 'Package'; $p.children = @()

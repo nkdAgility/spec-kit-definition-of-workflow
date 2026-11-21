@@ -74,9 +74,10 @@ Describe 'Move-WorkItem: the policy decides' {
         $x = Ctx (New-Board @(Item 1 'Specified' $body))
         (Step-Item $x 1 'Building').failures | Should -Contain 'an open question (Q-n) is still waiting for an answer'
     }
-    It 'allows the declared back move from Validating to Building' {
+    It 'never moves an item back: Validating cannot return to Building' {
         $x = Ctx (New-Board @(Item 1 'Validating'))
-        (Step-Item $x 1 'Building' 'outcome check 2 failed').ok | Should -BeTrue
+        (Step-Item $x 1 'Building' 'outcome check 2 failed').ok | Should -BeFalse
+        StateOf $x 1 | Should -Be 'Validating'
     }
     It 'follows the per-repo order: Validating after merge when the repo says so' {
         $root = New-Board @(Item 1 'Building' "## Output done evidence`n`nok")
@@ -866,5 +867,26 @@ Describe 'guard: the workflow''s own files and here-strings, and intake text wit
         $code | Should -Be 0
         (Get-Content "$d/.specify/items/current.json" -Raw | ConvertFrom-Json).number | Should -Be 3312
         Remove-Item $d -Recurse -Force
+    }
+}
+
+Describe 'Stuck items keep their state: blocked plus a reason' {
+    It 'set-blocked tags an item blocked and the reason, keeps its state, and clears both' {
+        $x = Ctx (New-Board @(Item 4 'Building'))
+        $sb = Join-Path $repo 'extensions\engineering-checks\scripts\set-blocked.ps1'
+        Push-Location $x.root; try { pwsh -NoProfile -File $sb -Why spec-reconcile-required -Id 4 | Out-Null } finally { Pop-Location }
+        $i = & $x.ad.GetItem 4
+        $i.state | Should -Be 'Building'
+        @($i.tags) | Should -Contain 'blocked'
+        @($i.tags) | Should -Contain 'spec-reconcile-required'
+        Push-Location $x.root; try { pwsh -NoProfile -File $sb -Why spec-reconcile-required -Clear -Id 4 | Out-Null } finally { Pop-Location }
+        $i = & $x.ad.GetItem 4
+        @($i.tags) | Should -Not -Contain 'blocked'
+        @($i.tags) | Should -Not -Contain 'spec-reconcile-required'
+    }
+    It 'the watch keeps blocked while a reason tag is on, even with no open question' {
+        $x = Ctx (New-Board @(Item 5 'Building' '' 'Bug' @('blocked', 'outcome-check-failed')))
+        Sync-ItemWatch -Config $x.cfg -Id 5 -Adapter $x.ad -Root $x.root | Out-Null
+        @((& $x.ad.GetItem 5).tags) | Should -Contain 'blocked'
     }
 }

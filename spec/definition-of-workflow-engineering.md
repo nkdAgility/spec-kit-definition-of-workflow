@@ -47,7 +47,7 @@ Each state has its own WIP limit. A wait column holds items until the next state
 | 5 | In Progress | **Specifying** | work | The spec meets its type's bar (below). Each outcome check is defined so a machine can run it: the system, the command, and what a pass looks like. |
 | 6 | In Progress | **Specified** | wait (Martin) | **Definition of Ready:** a "Spec agreed:" line in Martin's words, and no open "Decisions for Martin". |
 | 7 | In Progress | **Building** | work | **Output Done** (below). |
-| 8 | In Progress | **Validating** | work (automated) | **Outcome Done** (below). If a check fails, the item goes back to Building. |
+| 8 | In Progress | **Validating** | work (automated) | **Outcome Done** (below). If a check fails, the item stays in Validating, tagged `blocked` and `outcome-check-failed`, and the worker fixes the code there. |
 | 9 | In Progress | **In review** | work | **Merged:** the PR names the item, passes CI, and merges through the merge queue. |
 | P | In Progress | **Delivering** | wait (WPs) | Parents only, entered from Refined once Martin has approved the split into WPs and every WP exists on the board as a child; "started" is recorded. **Delivered:** every WP is Closed or Removed and at least one is Closed, then the parent moves to Closed. If every WP is Removed, the parent goes to Removed. |
 | 10 | Completed | **Closed** | | "Finished" is recorded. |
@@ -58,6 +58,8 @@ Each state has its own WIP limit. A wait column holds items until the next state
 **Pull order:** oldest first. An item tagged `Expedite` goes first.
 
 **Moving forward.** An item moves to the next state as soon as the policy to leave its current one passes; nobody has to move it. Checks that a script can run are run automatically. A decision of Martin's pauses the item until he gives it. A pull from a wait column happens as soon as the next state has a free slot, in the pull order. Every move records its reason. The policy is checked whenever the item's evidence changes (the `auto-advance` hook, after each write to the item's record or reviews), on every manager pass, and on the watch timer while the item waits; a worker never says a stage is done unless the move has succeeded.
+
+**Items never move back.** An item only ever moves forward, or to Removed. When it is stuck, it keeps its state and is tagged `blocked` plus one tag saying why, so the manager and the worker know what needs doing: `spec-reconcile-required` (the agreed spec cannot be met as written), `outcome-check-failed` (an outcome check failed in Validating) or `more-information-needed` (an answer the worker cannot find itself). With `spec-reconcile-required`, the worker revises the spec, records what it found, and asks Martin to approve the new version; product code is not changed while the tag is on. When the cause is settled the tags are removed (`set-blocked.ps1 -Clear`) and the work carries on. If Martin does not approve a revised spec, the item stays tagged until he decides.
 
 **Watching.** Each WKR watches its item, and the Package's children, for changes and acts on them. A manager runs a watchdog: it pulls work only within the WIP limits, checks every In Progress item is either moving or waiting for a known reason, restarts a hung step once, and brings anything it cannot resolve to Martin's attention.
 
@@ -145,6 +147,9 @@ The guard enforces this. Before an edit, or a shell command that writes, on a br
 | Tag | Meaning |
 |---|---|
 | `Expedite` | Pulled first. |
-| `blocked` | Waiting on Martin's answer. The item keeps its state. |
+| `blocked` | Stuck; it keeps its state. A second tag says why. |
+| `spec-reconcile-required` | The agreed spec cannot be met as written; a revised spec waits for Martin's approval. Product code is locked. |
+| `outcome-check-failed` | An outcome check failed in Validating; the worker fixes the code there. |
+| `more-information-needed` | Waiting for an answer the worker cannot find itself. |
 | `class-c-approved` | A recorded exception Martin granted. |
 | `evidence-waived` | A recorded exception Martin granted. |

@@ -675,7 +675,7 @@ Describe 'Spec approval is bound to the spec Martin saw' {
         $root = Join-Path ([IO.Path]::GetTempPath()) "sa-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$root/specs/001-x" | Out-Null
         'the spec as approved' | Set-Content "$root/specs/001-x/spec.md"
-        $h = (Get-FileHash "$root/specs/001-x/spec.md" -Algorithm SHA256).Hash.ToLower()
+        $h = (Get-TextHash "$root/specs/001-x/spec.md")
         $text = "Working spec: ``specs/001-x/spec.md```nSpec presented: specs/001-x/spec.md sha256 $h`nSpec agreed: yes build it as written`nSpec version: specs/001-x/spec.md sha256 $h"
         Get-SpecApprovalProblem $text $root | Should -BeNullOrEmpty
         'the spec changed afterwards' | Set-Content "$root/specs/001-x/spec.md"
@@ -693,7 +693,7 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
             New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/wkr", "$d/specs/001-x" | Out-Null
             '{"number":1}' | Set-Content "$d/.specify/items/current.json"
             'the spec as presented' | Set-Content "$d/specs/001-x/spec.md"
-            $h = (Get-FileHash "$d/specs/001-x/spec.md" -Algorithm SHA256).Hash.ToLower()
+            $h = (Get-TextHash "$d/specs/001-x/spec.md")
             "# WKR-1`nWorking spec: ``specs/001-x/spec.md```nSpec presented: specs/001-x/spec.md sha256 $h`nSpec agreed: yes build it as written" | Set-Content "$d/.specify/wkr/1.md"
             $d
         }
@@ -712,7 +712,7 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
     It 'refuses to rebind after a change when rerun without a new approval' {
         $d = New-SaRepo; Invoke-Sa $d | Should -Be 0
         'changed after binding' | Set-Content "$d/specs/001-x/spec.md"
-        $h2 = (Get-FileHash "$d/specs/001-x/spec.md" -Algorithm SHA256).Hash.ToLower()
+        $h2 = (Get-TextHash "$d/specs/001-x/spec.md")
         Add-Content "$d/.specify/wkr/1.md" "Spec presented: specs/001-x/spec.md sha256 $h2"
         Invoke-Sa $d | Should -Be 1   # the old approval predates the new presentation
         $t = (Get-Content "$d/.specify/wkr/1.md" -Raw) -replace "`r`n", "`n"
@@ -917,6 +917,17 @@ Describe 'The item record lives in specs/<issue>-<name>/' {
         "---`npurpose: tidy the docs`npaths:`n  - docs/**`n---" | Set-Content "$d/specs/7-tidy-docs/item.md"
         $out = @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $d 'src/a.cs') } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard
         ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecision | Should -Be 'ask'
+        Remove-Item $d -Recurse -Force
+    }
+}
+
+Describe 'Spec fingerprints ignore line endings' {
+    It 'gives the same fingerprint for LF and CRLF copies of a spec' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "eol-$([guid]::NewGuid().ToString('N').Substring(0,6))"; New-Item -ItemType Directory $d | Out-Null
+        [IO.File]::WriteAllText("$d/lf.md", "# Spec`nline one`nline two`n"); [IO.File]::WriteAllText("$d/crlf.md", "# Spec`r`nline one`r`nline two`r`n")
+        Get-TextHash "$d/lf.md" | Should -Be (Get-TextHash "$d/crlf.md")
+        [IO.File]::WriteAllText("$d/other.md", "# Spec`nline one`nline 2`n")
+        Get-TextHash "$d/other.md" | Should -Not -Be (Get-TextHash "$d/lf.md")
         Remove-Item $d -Recurse -Force
     }
 }

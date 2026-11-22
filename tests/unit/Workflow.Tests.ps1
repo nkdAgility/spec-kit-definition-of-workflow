@@ -931,3 +931,15 @@ Describe 'Spec fingerprints ignore line endings' {
         Remove-Item $d -Recurse -Force
     }
 }
+
+Describe 'An approval bound before the line-ending change stays valid' {
+    It 'accepts a fingerprint recorded over the raw bytes while the file is unchanged' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "lg-$([guid]::NewGuid().ToString('N').Substring(0,6))"; New-Item -ItemType Directory $d | Out-Null
+        [IO.File]::WriteAllText("$d/spec.md", "# Spec`r`nline one`r`n")
+        $old = (Get-FileHash "$d/spec.md" -Algorithm SHA256).Hash.ToLower()
+        Test-TextHash "$d/spec.md" $old | Should -BeTrue
+        [IO.File]::WriteAllText("$d/spec.md", "# Spec`r`nline two`r`n")
+        Test-TextHash "$d/spec.md" $old | Should -BeFalse
+        Remove-Item $d -Recurse -Force
+    }
+}

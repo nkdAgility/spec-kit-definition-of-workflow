@@ -496,9 +496,9 @@ Describe 'guard: the Purpose decides scope' {
 }
 
 Describe 'Review fixes: Spec agreed and the Red team footer' {
-    It 'Get-SpecAgreed uses the last line and rejects the stock phrase in any case' {
-        Get-SpecAgreed "Spec agreed: Approved by Martin at the review gate" | Should -BeNullOrEmpty
-        Get-SpecAgreed "Spec agreed: yes build it`nSpec agreed: approved by martin at the review gate" | Should -BeNullOrEmpty
+    It 'Get-SpecAgreed uses the last line and accepts the words of a clicked answer' {
+        Get-SpecAgreed "Spec agreed: Approved by Martin at the review gate" | Should -Be 'Approved by Martin at the review gate'
+        Get-SpecAgreed "Spec agreed: yes build it`nSpec agreed: ok" | Should -BeNullOrEmpty
         Get-SpecAgreed "Spec agreed: x`nSpec agreed: yes build it as written" | Should -Be 'yes build it as written'
         Get-SpecAgreed "Spec agreed:`nnext line text" | Should -BeNullOrEmpty
     }
@@ -696,6 +696,17 @@ Describe 'Spec approval is bound to the spec Martin saw' {
         'the spec changed afterwards' | Set-Content "$root/specs/001-x/spec.md"
         Get-SpecApprovalProblem $text $root | Should -Match 'changed after Martin approved it'
         Get-SpecApprovalProblem "Spec agreed: yes build it as written" $root | Should -Match 'not bound'
+        Remove-Item $root -Recurse -Force
+    }
+    It 'still stands when the same text is presented again after approval, from a new place' {
+        $root = Join-Path ([IO.Path]::GetTempPath()) "sa-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$root/specs/001-x" | Out-Null
+        'the spec as approved' | Set-Content "$root/specs/001-x/assessment.md"
+        $h = (Get-TextHash "$root/specs/001-x/assessment.md")
+        $text = "Spec presented: .specify/bugs/s/assessment.md sha256 $h`nSpec agreed: yes fix it`nSpec version: .specify/bugs/s/assessment.md sha256 $h`nSpec presented: specs/001-x/assessment.md sha256 $h"
+        Get-SpecApprovalProblem $text $root | Should -BeNullOrEmpty
+        $text2 = $text + "`nSpec presented: specs/001-x/assessment.md sha256 $('0' * 64)"
+        Get-SpecApprovalProblem $text2 $root | Should -Match 'not approved the version last presented'
         Remove-Item $root -Recurse -Force
     }
 }

@@ -36,3 +36,5 @@
 - 2026-11-20: The item being in its state is the approval: Martin moves it on the board or tells an agent to move it. Nothing procedural is written on issues, or anywhere else: no approval lines, no move records, no worker names. The workflow keeps its own records in the main checkout's .specify/manager/board-state.json.
 
 - 2026-11-21: Specs are not kept (Martin). Each item has one folder, specs/<issue>-<name>/, holding its record (item.md) and Spec Kit's spec, plan and tasks, committed on the item's branch so it shows in the PR. Once the outcome checks pass, what was decided and built is written into the docs (specRoot) and the folder is deleted in the same PR, before it is marked ready.
+
+- 2026-11-23: Doing things properly beats doing things fast (Martin). An option that saves time by cutting a corner is not valid while a proper option exists.

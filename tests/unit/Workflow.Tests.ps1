@@ -1026,3 +1026,18 @@ Describe 'An approved assessment moved into the item''s folder keeps its approva
         Remove-Item $d -Recurse -Force
     }
 }
+
+Describe 'guard: an item may update the docs of the systems it touches' {
+    BeforeAll {
+        $script:gd2 = Join-Path ([IO.Path]::GetTempPath()) "gd2-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$gd2/.specify/items", "$gd2/.specify/memory", "$gd2/specs/4-x", "$gd2/platform/specs" | Out-Null; git -C $gd2 init -q
+        '{ "specRoot": "platform/specs" }' | Set-Content "$gd2/.specify/memory/workflow.json"
+        "- core: src/Core/`n- hosting: src/Host/" | Set-Content "$gd2/platform/specs/systems.md"
+        '{"number":4}' | Set-Content "$gd2/.specify/items/current.json"
+        "---`npurpose: fix core`npaths:`n  - src/Core/**`n---" | Set-Content "$gd2/specs/4-x/item.md"
+        function AskD($file) { $out = @{ tool_name = 'Write'; tool_input = @{ file_path = (Join-Path $gd2 $file) } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard; [bool]($out -and ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecision -eq 'ask') }
+    }
+    AfterAll { Remove-Item $gd2 -Recurse -Force }
+    It 'allows the docs of a system its paths touch' { AskD 'platform/specs/core/README.md' | Should -BeFalse }
+    It 'asks for the docs of a system it does not touch' { AskD 'platform/specs/hosting/README.md' | Should -BeTrue }
+}

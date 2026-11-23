@@ -88,9 +88,10 @@ Every item goes through every stage and writes every section its type asks for. 
 2. A fresh full build passes.
 3. The full test suite passes.
 4. The docs are reconciled:
-   - every area the docs map names for this change is updated, or marked unchanged with a reason;
-   - every discrepancy is Resolved or N/A;
-   - the spec folder is deleted in the same change.
+   - every system the change touches has its docs updated to describe what the item added, named on the item under `## Docs updated` with a phrase the doc contains; or it is marked unchanged with a reason that was in the spec Martin approved;
+   - every discrepancy is Resolved or N/A.
+
+   Before the pull request is marked ready, the item's folder and every temporary workflow file (`.specify/bugs/`, `.specify/assessments/`, `.specify/reviews/`, `.specify/wkr/`) are removed in the same change, so nothing temporary reaches `main`.
 5. The architecture check has no open findings.
 6. The blind review has no open findings. The reviewer sees only the diff, the item and the rules.
 7. The completion report says what was done, how it was tested, and what was not done.

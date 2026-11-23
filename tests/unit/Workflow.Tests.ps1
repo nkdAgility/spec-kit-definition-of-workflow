@@ -300,10 +300,11 @@ Describe 'docs-check: the docs are reconciled into docs/specs/' {
         $r = New-Repo; 'b' | Set-Content "$r/src/conn/a.cs"; Run $r | Should -Be 1
     }
     It 'passes when the system''s docs changed too' {
-        $r = New-Repo; 'b' | Set-Content "$r/src/conn/a.cs"; 'doc 2' | Set-Content "$r/docs/specs/connectors/behaviour.md"; Run $r | Should -Be 0
+        $r = New-Repo; 'b' | Set-Content "$r/src/conn/a.cs"; 'doc 2: the new connector option' | Set-Content "$r/docs/specs/connectors/behaviour.md"
+        Add-Content "$r/.specify/wkr/1.md" "## Docs updated`n- connectors: ``docs/specs/connectors/behaviour.md``: the new connector option"; Run $r | Should -Be 0
     }
     It 'passes when the item says the docs are unchanged, with a reason' {
-        $r = New-Repo; 'b' | Set-Content "$r/src/conn/a.cs"; Add-Content "$r/.specify/wkr/1.md" 'Docs unchanged: connectors: internal rename only'; Run $r | Should -Be 0
+        $r = New-Repo; 'b' | Set-Content "$r/src/conn/a.cs"; Add-Content "$r/.specify/wkr/1.md" "Docs unchanged: connectors: internal rename only`nSpec agreed: yes do it"; Run $r | Should -Be 0
     }
     It 'matches a system by its folder, not by a shared name prefix' {
         $r = New-Repo; New-Item -ItemType Directory -Force "$r/src/conn.other" | Out-Null; 'x' | Set-Content "$r/src/conn.other/b.cs"; Run $r | Should -Be 0
@@ -958,4 +959,52 @@ Describe 'guard: only what a command writes, comments in paths, and folder/**' {
     It 'still asks when a copy writes outside the paths' { AskX 'Copy-Item tools/e2e/scenarios/t9/a.ps1 src/Other/b.cs' | Should -BeTrue }
     It 'reads a path with a trailing comment' { AskX 'Set-Content src/Lib/Core/ReviewLog.cs x' | Should -BeFalse }
     It 'matches a folder against its own folder/** path' { AskX 'Remove-Item -Recurse tools/e2e/scenarios/t9' | Should -BeFalse }
+}
+
+Describe 'Docs say what the item added, and no temporary file reaches main' {
+    BeforeAll {
+        $script:dk = Join-Path $repo 'extensions\engineering-checks\scripts\docs-check.ps1'
+        function New-DocsRepo([string]$record) {
+            $d = Join-Path ([IO.Path]::GetTempPath()) "dk-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/memory", "$d/.specify/extensions/engineering-checks/workflow", "$d/platform/specs/core", "$d/src/core", "$d/specs/5-x" | Out-Null
+            Copy-Item (Join-Path $repo 'extensions/engineering-checks/workflow/*') "$d/.specify/extensions/engineering-checks/workflow/"
+            '{ "specRoot": "platform/specs" }' | Set-Content "$d/.specify/memory/workflow.json"
+            "- core: src/core/" | Set-Content "$d/platform/specs/systems.md"; 'old' | Set-Content "$d/platform/specs/core/README.md"
+            '{"number":5}' | Set-Content "$d/.specify/items/current.json"
+            git -C $d init -q -b main; git -C $d add -A; git -C $d -c user.email=t@t -c user.name=t commit -q -m base; git -C $d checkout -q -b topic
+            'x' | Set-Content "$d/src/core/a.cs"
+            $record | Set-Content "$d/specs/5-x/item.md"
+            $d
+        }
+        function Run-Dk($d) { git -C $d add -A; Push-Location $d; try { pwsh -NoProfile -File $dk -Base main 2>$null | Out-Null; $LASTEXITCODE } finally { Pop-Location } }
+    }
+    It 'fails when a touched system''s docs are not named under Docs updated' {
+        $d = New-DocsRepo "# 5"; 'The new review log.' | Set-Content "$d/platform/specs/core/README.md"
+        Run-Dk $d | Should -Be 1; Remove-Item $d -Recurse -Force
+    }
+    It 'passes when the named doc changed and contains the phrase' {
+        $d = New-DocsRepo "# 5`n## Docs updated`n- core: ``platform/specs/core/README.md``: review log"; 'The new review log.' | Set-Content "$d/platform/specs/core/README.md"
+        Run-Dk $d | Should -Be 0; Remove-Item $d -Recurse -Force
+    }
+    It 'fails when the named doc does not contain the phrase' {
+        $d = New-DocsRepo "# 5`n## Docs updated`n- core: ``platform/specs/core/README.md``: review log"; 'Something else.' | Set-Content "$d/platform/specs/core/README.md"
+        Run-Dk $d | Should -Be 1; Remove-Item $d -Recurse -Force
+    }
+    It 'accepts a Docs unchanged reason only if it came before Martin''s approval' {
+        $d = New-DocsRepo "# 5`nDocs unchanged: core: internal rename only`nSpec agreed: yes do it"; Run-Dk $d | Should -Be 0; Remove-Item $d -Recurse -Force
+        $d = New-DocsRepo "# 5`nSpec agreed: yes do it`nDocs unchanged: core: internal rename only"; Run-Dk $d | Should -Be 1; Remove-Item $d -Recurse -Force
+    }
+    It 'bug-to-item moves the stock assessment into the item''s folder' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "bt-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/bugs/slug", "$d/specs/6-thing" | Out-Null
+        '{"number":6}' | Set-Content "$d/.specify/items/current.json"; '# 6' | Set-Content "$d/specs/6-thing/item.md"
+        "## Reproduction`nfails`n## Root Cause Hypothesis`ncause`n## Proposed Remediation`nfix" | Set-Content "$d/.specify/bugs/slug/assessment.md"
+        $bt = Join-Path $repo 'extensions\engineering-checks\scripts\bug-to-item.ps1'
+        Push-Location $d; try { pwsh -NoProfile -File $bt 2>$null | Out-Null; $code = $LASTEXITCODE } finally { Pop-Location }
+        $code | Should -Be 0
+        Test-Path "$d/specs/6-thing/assessment.md" | Should -BeTrue
+        Test-Path "$d/.specify/bugs" | Should -BeFalse
+        (Get-Content "$d/specs/6-thing/item.md" -Raw) | Should -Match 'Working spec: `specs/6-thing/assessment.md`'
+        Remove-Item $d -Recurse -Force
+    }
 }

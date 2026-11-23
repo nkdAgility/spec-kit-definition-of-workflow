@@ -1041,3 +1041,24 @@ Describe 'guard: an item may update the docs of the systems it touches' {
     It 'allows the docs of a system its paths touch' { AskD 'platform/specs/core/README.md' | Should -BeFalse }
     It 'asks for the docs of a system it does not touch' { AskD 'platform/specs/hosting/README.md' | Should -BeTrue }
 }
+
+Describe 'docs-check reads a Docs unchanged reason from the approved spec' {
+    It 'accepts a waiver written in the approved assessment, and not one in an unapproved one' {
+        $dk2 = Join-Path $repo 'extensions\engineering-checks\scripts\docs-check.ps1'
+        $d = Join-Path ([IO.Path]::GetTempPath()) "wv-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/memory", "$d/.specify/extensions/engineering-checks/workflow", "$d/platform/specs/core", "$d/src/core", "$d/specs/7-x" | Out-Null
+        Copy-Item (Join-Path $repo 'extensions/engineering-checks/workflow/*') "$d/.specify/extensions/engineering-checks/workflow/"
+        '{ "specRoot": "platform/specs" }' | Set-Content "$d/.specify/memory/workflow.json"
+        "- core: src/core/" | Set-Content "$d/platform/specs/systems.md"; '{"number":7}' | Set-Content "$d/.specify/items/current.json"
+        git -C $d init -q -b main; git -C $d add -A; git -C $d -c user.email=t@t -c user.name=t commit -q -m base; git -C $d checkout -q -b topic
+        'x' | Set-Content "$d/src/core/a.cs"
+        "## Proposed Remediation`nfix`n- Docs unchanged: core: internal fix only" | Set-Content "$d/specs/7-x/assessment.md"
+        $h = Get-TextHash "$d/specs/7-x/assessment.md"
+        "# 7`nSpec presented: specs/7-x/assessment.md sha256 $h`nSpec agreed: yes fix it`nSpec version: specs/7-x/assessment.md sha256 $h" | Set-Content "$d/specs/7-x/item.md"
+        git -C $d add -A
+        Push-Location $d; try { pwsh -NoProfile -File $dk2 -Base main 2>$null | Out-Null; $LASTEXITCODE | Should -Be 0 } finally { Pop-Location }
+        'changed after approval' | Add-Content "$d/specs/7-x/assessment.md"; git -C $d add -A
+        Push-Location $d; try { pwsh -NoProfile -File $dk2 -Base main 2>$null | Out-Null; $LASTEXITCODE | Should -Be 1 } finally { Pop-Location }
+        Remove-Item $d -Recurse -Force
+    }
+}

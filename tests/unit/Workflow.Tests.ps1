@@ -943,3 +943,19 @@ Describe 'An approval bound before the line-ending change stays valid' {
         Remove-Item $d -Recurse -Force
     }
 }
+
+Describe 'guard: only what a command writes, comments in paths, and folder/**' {
+    BeforeAll {
+        $script:gx = Join-Path ([IO.Path]::GetTempPath()) "gx-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$gx/.specify/items", "$gx/specs/9-x", "$gx/tools/e2e/scenarios/t9" | Out-Null; git -C $gx init -q
+        '{"number":9}' | Set-Content "$gx/.specify/items/current.json"
+        "---`npurpose: fix it`npaths:`n  - src/Lib/**/Review*.cs   # the new review category`n  - tools/e2e/scenarios/t9/**`n---" | Set-Content "$gx/specs/9-x/item.md"
+        function AskX($cmd) { $out = @{ tool_name = 'PowerShell'; tool_input = @{ command = $cmd }; cwd = $gx } | ConvertTo-Json -Compress -Depth 5 | pwsh -NoProfile -File $guard; [bool]($out -and ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecision -eq 'ask') }
+    }
+    AfterAll { Remove-Item $gx -Recurse -Force }
+    It 'does not take the text being written for a file' { AskX '$f = ''specs/9-x/item.md''; Add-Content $f "`nSpec agreed: Spec agreed"' | Should -BeFalse }
+    It 'does not take the source of a copy for a file being written' { AskX 'Copy-Item -Recurse src/Other/thing.cs "$env:TEMP/x/"' | Should -BeFalse }
+    It 'still asks when a copy writes outside the paths' { AskX 'Copy-Item tools/e2e/scenarios/t9/a.ps1 src/Other/b.cs' | Should -BeTrue }
+    It 'reads a path with a trailing comment' { AskX 'Set-Content src/Lib/Core/ReviewLog.cs x' | Should -BeFalse }
+    It 'matches a folder against its own folder/** path' { AskX 'Remove-Item -Recurse tools/e2e/scenarios/t9' | Should -BeFalse }
+}

@@ -734,6 +734,10 @@ Describe 'Spec approval is bound to the spec Martin saw' {
         Get-SpecApprovalProblem $base $root | Should -Match 'changed after Martin approved it'
         Get-SpecApprovalProblem "$base`nSpec fix: specs/001-x/spec.md sha256 $h -> ${h2}: typo" $root | Should -BeNullOrEmpty
         Get-SpecApprovalProblem "$base`nSpec fix: specs/001-x/spec.md sha256 $('1' * 64) -> ${h2}: typo" $root | Should -Match 'did not approve'
+        # An in-between version presented after approval, then replaced by a recorded fix (#3258).
+        $mid = "$base`nSpec presented: specs/001-x/spec.md sha256 $('2' * 64)"
+        Get-SpecApprovalProblem $mid $root | Should -Match 'not approved the version last presented'
+        Get-SpecApprovalProblem "$mid`nSpec fix: specs/001-x/spec.md sha256 $h -> ${h2}: typo" $root | Should -BeNullOrEmpty
         Remove-Item $root -Recurse -Force
     }
     It 'still stands when the same text is presented again after approval, from a new place' {

@@ -723,6 +723,19 @@ Describe 'Spec approval is bound to the spec Martin saw' {
         Get-SpecApprovalProblem "Spec agreed: yes build it as written" $root | Should -Match 'not bound'
         Remove-Item $root -Recurse -Force
     }
+    It 'still stands after a recorded small fix, and not after an unrecorded change' {
+        $root = Join-Path ([IO.Path]::GetTempPath()) "sa-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$root/specs/001-x" | Out-Null
+        'the spec as approved' | Set-Content "$root/specs/001-x/spec.md"
+        $h = (Get-TextHash "$root/specs/001-x/spec.md")
+        'the spec as approved, typo fixed' | Set-Content "$root/specs/001-x/spec.md"
+        $h2 = (Get-TextHash "$root/specs/001-x/spec.md")
+        $base = "Spec presented: specs/001-x/spec.md sha256 $h`nSpec agreed: yes build it`nSpec version: specs/001-x/spec.md sha256 $h"
+        Get-SpecApprovalProblem $base $root | Should -Match 'changed after Martin approved it'
+        Get-SpecApprovalProblem "$base`nSpec fix: specs/001-x/spec.md sha256 $h -> ${h2}: typo" $root | Should -BeNullOrEmpty
+        Get-SpecApprovalProblem "$base`nSpec fix: specs/001-x/spec.md sha256 $('1' * 64) -> ${h2}: typo" $root | Should -Match 'did not approve'
+        Remove-Item $root -Recurse -Force
+    }
     It 'still stands when the same text is presented again after approval, from a new place' {
         $root = Join-Path ([IO.Path]::GetTempPath()) "sa-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$root/specs/001-x" | Out-Null
@@ -733,6 +746,40 @@ Describe 'Spec approval is bound to the spec Martin saw' {
         $text2 = $text + "`nSpec presented: specs/001-x/assessment.md sha256 $('0' * 64)"
         Get-SpecApprovalProblem $text2 $root | Should -Match 'not approved the version last presented'
         Remove-Item $root -Recurse -Force
+    }
+}
+
+Describe 'spec-fix.ps1 keeps the approval for a small fix only' {
+    BeforeAll {
+        $script:sf = Join-Path $repo 'extensions\engineering-checks\scripts\spec-fix.ps1'
+        function New-SfRepo {
+            $d = Join-Path ([IO.Path]::GetTempPath()) "sf-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force "$d/.specify/items", "$d/specs/1-x" | Out-Null
+            git -C $d init -q 2>$null; git -C $d config user.email t@t; git -C $d config user.name t
+            '{"number":1}' | Set-Content "$d/.specify/items/current.json"
+            (1..20 | ForEach-Object { "line $_ of the approved spec" }) -join "`n" | Set-Content "$d/specs/1-x/spec.md"
+            git -C $d add -A; git -C $d commit -q -m approved
+            $h = Get-TextHash "$d/specs/1-x/spec.md"
+            "# 1`nSpec presented: specs/1-x/spec.md sha256 $h`nSpec agreed: yes build it`nSpec version: specs/1-x/spec.md sha256 $h" | Set-Content "$d/specs/1-x/item.md"
+            $d
+        }
+        function Invoke-Sf($d, $why = 'fixed a typing mistake') { Push-Location $d; try { pwsh -NoProfile -File $sf -Reason $why 2>$null | Out-Null; $LASTEXITCODE } finally { Pop-Location } }
+    }
+    It 'records a small fix, and the approval then stands' {
+        $d = New-SfRepo
+        $t = Get-Content "$d/specs/1-x/spec.md"; $t[3] = 'line 4 of the approved spec, corrected'; $t | Set-Content "$d/specs/1-x/spec.md"
+        Invoke-Sf $d | Should -Be 0
+        $rec = (Get-Content "$d/specs/1-x/item.md" -Raw) -replace "`r`n", "`n"
+        $rec | Should -Match '(?m)^Spec fix: specs/1-x/spec.md sha256 [0-9a-f]{64} -> [0-9a-f]{64}: fixed a typing mistake'
+        Get-SpecApprovalProblem $rec $d | Should -BeNullOrEmpty
+        Remove-Item $d -Recurse -Force
+    }
+    It 'refuses a large change' {
+        $d = New-SfRepo
+        (1..20 | ForEach-Object { "a rewritten line $_" }) -join "`n" | Set-Content "$d/specs/1-x/spec.md"
+        Invoke-Sf $d | Should -Be 1
+        (Get-Content "$d/specs/1-x/item.md" -Raw) | Should -Not -Match 'Spec fix:'
+        Remove-Item $d -Recurse -Force
     }
 }
 

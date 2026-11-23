@@ -103,6 +103,20 @@ Describe 'Invoke-WorkflowManager' {
         StateOf $x 2 | Should -Be 'Approved'
         ($r.actions | Where-Object { $_.action -eq 'start-wkr' }).id | Should -Be 3
     }
+    It 'puts back a built-in Status that no longer matches the state, and leaves matching ones' {
+        $x = Ctx (New-Board @((Item 1 'In review'), (Item 2 'Approved')))
+        $set = [Collections.Generic.List[object]]::new()
+        $inner = $x.ad
+        $ad = @{} + $inner
+        $ad.GetItems = { @(& $inner.GetItems) | ForEach-Object { $_.stateSet = $true; $_.status = if ($_.id -eq 1) { 'In progress' } else { 'Todo' }; $_ } }.GetNewClosure()
+        $ad.StatusFor = { param($s) @{ 'In review' = 'In review'; 'Approved' = 'Todo' }[$s] }
+        $ad.SetState = { param($i, $s) $set.Add(@($i.id, $s)); & $inner.SetState $i $s }.GetNewClosure()
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $ad -Root $x.root
+        @($r.statusFixed).Count | Should -Be 1
+        $r.statusFixed[0].id | Should -Be 1
+        $r.statusFixed[0].now | Should -Be 'In review'
+        ($set | Where-Object { $_[0] -eq 1 -and $_[1] -eq 'In review' }) | Should -Not -BeNullOrEmpty
+    }
     It 'never pulls past the WIP limit' {
         $x = Ctx (New-Board @((Item 1 'Refined'), (Item 2 'Refined'), (Item 3 'Refined')))
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root

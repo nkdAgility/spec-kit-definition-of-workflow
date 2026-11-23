@@ -749,6 +749,18 @@ Describe 'Spec approval is bound to the spec Martin saw' {
     }
 }
 
+Describe 'a failing script check says what failed' {
+    It 'keeps the output and quotes its end in the refusal' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "sc-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force $d | Out-Null
+        $r = Test-Check -Check @{ type = 'script'; run = "Write-Output 'the build broke here'; exit 3"; message = 'done checks did not pass' } -Item @{ id = 1 } -Root $d
+        $r.message | Should -Match 'done checks did not pass'
+        $r.message | Should -Match 'the build broke here'
+        Test-Path "$d/.specify/reviews/check-script.log" | Should -BeTrue
+        Remove-Item $d -Recurse -Force
+    }
+}
+
 Describe 'spec-fix.ps1 keeps the approval for a small fix only' {
     BeforeAll {
         $script:sf = Join-Path $repo 'extensions\engineering-checks\scripts\spec-fix.ps1'

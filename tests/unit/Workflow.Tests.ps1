@@ -1008,3 +1008,21 @@ Describe 'Docs say what the item added, and no temporary file reaches main' {
         Remove-Item $d -Recurse -Force
     }
 }
+
+Describe 'An approved assessment moved into the item''s folder keeps its approval' {
+    It 'the Ready check and bug-to-item accept the moved, unchanged assessment without a new presentation' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "mv-$([guid]::NewGuid().ToString('N').Substring(0,6))"
+        New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/bugs/slug", "$d/specs/8-thing" | Out-Null
+        '{"number":8}' | Set-Content "$d/.specify/items/current.json"
+        $a = "## Reproduction`nfails`n## Root Cause Hypothesis`ncause`n## Proposed Remediation`nfix"; $a | Set-Content "$d/.specify/bugs/slug/assessment.md"
+        $h = Get-TextHash "$d/.specify/bugs/slug/assessment.md"
+        "# 8`nWorking spec: ``.specify/bugs/slug/assessment.md```nSpec presented: .specify/bugs/slug/assessment.md sha256 $h`nSpec agreed: yes fix it`nSpec version: .specify/bugs/slug/assessment.md sha256 $h" | Set-Content "$d/specs/8-thing/item.md"
+        $bt = Join-Path $repo 'extensions\engineering-checks\scripts\bug-to-item.ps1'
+        Push-Location $d; try { pwsh -NoProfile -File $bt 2>$null | Out-Null } finally { Pop-Location }
+        Test-Path "$d/specs/8-thing/assessment.md" | Should -BeTrue
+        $t = (Get-Content "$d/specs/8-thing/item.md" -Raw) -replace "`r`n", "`n"
+        @([regex]::Matches($t, '(?m)^Spec presented:')).Count | Should -Be 1
+        Push-Location $d; try { Get-SpecApprovalProblem $t '.' | Should -BeNullOrEmpty } finally { Pop-Location }
+        Remove-Item $d -Recurse -Force
+    }
+}

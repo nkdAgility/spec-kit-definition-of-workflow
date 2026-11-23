@@ -346,6 +346,31 @@ Describe 'guard: board state changes only through the policy' {
     }
 }
 
+Describe 'guard: draft step follows where the write lands' {
+    BeforeAll {
+        $script:gd = Join-Path ([IO.Path]::GetTempPath()) "gd-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$gd/repo", "$gd/bin", "$gd/elsewhere" | Out-Null
+        git -C "$gd/repo" init -q 2>$null
+        # A stand-in gh: says the branch has a ready pull request, and logs every call.
+        "@echo off`r`necho %* >> `"$gd\gh.log`"`r`nif `"%1 %2`"==`"pr view`" echo {`"number`":7,`"isDraft`":false,`"state`":`"OPEN`"}`r`nexit /b 0" | Set-Content "$gd/bin/gh.cmd"
+        function Invoke-G($cmd) {
+            Remove-Item "$gd/gh.log" -ErrorAction SilentlyContinue
+            $old = $env:PATH; $env:PATH = "$gd\bin;$old"
+            try { @{ tool_name = 'PowerShell'; cwd = "$gd\repo"; tool_input = @{ command = $cmd } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null | Out-Null }
+            finally { $env:PATH = $old }
+            if (Test-Path "$gd/gh.log") { Get-Content "$gd/gh.log" -Raw } else { '' }
+        }
+    }
+    AfterAll { Remove-Item $gd -Recurse -Force -ErrorAction SilentlyContinue }
+    It 'leaves the pull request alone for a write outside the repo' -Skip:(-not $IsWindows) {
+        Invoke-G "Remove-Item '$gd\elsewhere\x.txt'" | Should -Not -Match 'ready 7 --undo'
+    }
+    It 'marks it draft for a write inside the repo, and for git' -Skip:(-not $IsWindows) {
+        Invoke-G "Set-Content '$gd\repo\a.txt' 'x'" | Should -Match 'ready 7 --undo'
+        Invoke-G 'git commit -m x' | Should -Match 'ready 7 --undo'
+    }
+}
+
 Describe 'guard: pushes to main and force pushes' {
     It 'blocks <cmd>' -ForEach @(
         @{ cmd = 'git push origin main' }, @{ cmd = 'git -C . push origin main' }, @{ cmd = 'git push -f origin feature' },

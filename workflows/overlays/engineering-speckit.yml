@@ -7,7 +7,7 @@ edits:
     step:
       id: nkda-intake
       type: shell
-      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/intake.ps1 -Text '{{ inputs.spec }}'"
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/intake.ps1 -Text \"{{ inputs.spec }}\""
   - insert_after: specify
     step:
       id: nkda-challenge
@@ -68,7 +68,7 @@ edits:
     step:
       id: nkda-specified
       type: shell
-      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -To Specified -Reason 'spec and plan written, challenged and architecture-checked'"
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -To Specified -Reason \"spec and plan written, challenged and architecture-checked\""
   - insert_before: tasks
     step:
       id: nkda-spec-agreed
@@ -78,7 +78,7 @@ edits:
     step:
       id: nkda-ready
       type: shell
-      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -To Building -Reason 'Definition of Ready: spec agreed by Martin'"
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -To Building -Reason \"Definition of Ready: spec agreed by Martin\""
   - insert_after: implement
     step:
       id: nkda-done-checks

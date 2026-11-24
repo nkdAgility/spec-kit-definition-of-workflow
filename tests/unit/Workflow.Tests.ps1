@@ -51,6 +51,11 @@ Describe 'Move-WorkItem: the policy decides' {
         $r.ok | Should -BeFalse
         ($r.failures -join ' ') | Should -Match 'Refining is full \(2 of 2\)'
     }
+    It 'lets an Expedite item enter a full state' {
+        $x = Ctx (New-Board @((Item 1 'Refining'), (Item 2 'Refining'), (Item 3 'Approved' "WKR: WKR-3" -tags @('Expedite'))))
+        $r = Step-Item $x 3 'Refining'
+        ($r.failures -join ' ') | Should -Not -Match 'is full'
+    }
     It 'applies type-specific checks only to that type' {
         $body = "## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n"
         $x = Ctx (New-Board @((Item 1 'Refining' $body 'Bug'), (Item 2 'Refining' $body 'Feedback')))

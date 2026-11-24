@@ -55,7 +55,7 @@ Each state has its own WIP limit. A wait column holds items until the next state
 
 **The order of 8 and 9 is set per repo:** either Validating then In review (proven before merge), or In review, merged and deployed, then Validating (proven after deployment).
 
-**Pull order:** oldest first. An item tagged `Expedite` goes first.
+**Pull order:** oldest first. An item tagged `Expedite` goes first, and may enter a state that is full.
 
 **Moving forward.** An item moves to the next state as soon as the policy to leave its current one passes; nobody has to move it. Checks that a script can run are run automatically. A decision of Martin's pauses the item until he gives it. A pull from a wait column happens as soon as the next state has a free slot, in the pull order. Every move records its reason. The policy is checked whenever the item's evidence changes (the `auto-advance` hook, after each write to the item's record or reviews), on every manager pass, and on the watch timer while the item waits; a worker never says a stage is done unless the move has succeeded.
 
@@ -149,7 +149,7 @@ The guard enforces this. Before an edit, or a shell command that writes, on a br
 
 | Tag | Meaning |
 |---|---|
-| `Expedite` | Pulled first. |
+| `Expedite` | Pulled first; not held by a WIP limit. |
 | `blocked` | Stuck; it keeps its state. A second tag says why. |
 | `spec-reconcile-required` | The agreed spec cannot be met as written; a revised spec waits for Martin's approval. Product code is locked. |
 | `outcome-check-failed` | An outcome check failed in Validating; the worker fixes the code there. |

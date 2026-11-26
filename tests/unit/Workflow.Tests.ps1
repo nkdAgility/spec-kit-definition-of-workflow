@@ -22,6 +22,57 @@ Words: the test words" | Set-Content (Join-Path $root '.specify/memory/product-o
     function StateOf($x, $id) { (& $x.ad.GetItem $id).state }
 }
 
+Describe 'States are the repo''s own; only the four categories are core' {
+    BeforeAll {
+        # A made-up repo with four states of its own and no Spec Kit stages.
+        function New-SmallBoard($states, $order, [object[]]$Items) {
+            $root = Join-Path ([IO.Path]::GetTempPath()) "sm-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force (Join-Path $root '.specify/memory') | Out-Null
+            $cfg = Get-Content (Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+            $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
+            $cfg.states = $states; $cfg.orderBeforeMerge = $order; $cfg.orderAfterMerge = $order; $cfg.Remove('parentOrder')
+            $cfg.shifts = @{ 'Proposed>Doing' = @{ name = 'Start'; checks = @() }; 'Doing>Done' = @{ name = 'Finish'; checks = @() }; '*>Removed' = @{ name = 'Remove'; checks = @() } }
+            $cfg | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root '.specify/memory/workflow.json')
+            @{ items = @($Items) } | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root 'board.json')
+            $root
+        }
+        $script:four = @(
+            @{ name = 'Proposed'; category = 'Proposed'; kind = 'wait'; wipLimit = $null },
+            @{ name = 'Doing'; category = 'In Progress'; kind = 'work'; wipLimit = 1; editsCode = $true },
+            @{ name = 'Done'; category = 'Completed'; kind = 'end'; wipLimit = $null },
+            @{ name = 'Dropped'; category = 'Removed'; kind = 'end'; wipLimit = $null })
+    }
+    It 'runs a repo with only four states of its own' {
+        $x = Ctx (New-SmallBoard $four @('Proposed', 'Doing', 'Done') @((Item 1 'Proposed'), (Item 2 'Proposed')))
+        (Step-Item $x 1 'Doing').ok | Should -BeTrue
+        (Step-Item $x 2 'Doing').ok | Should -BeFalse     # Doing is full (1 of 1)
+        (Step-Item $x 1 'Done').ok | Should -BeTrue
+        (Step-Item $x 2 'Dropped').ok | Should -BeTrue    # the Removed category's state, whatever it is called
+        Get-EntryState $x.cfg | Should -Be 'Proposed'
+        Get-CategoryState $x.cfg 'Completed' | Should -Be 'Done'
+        @(Get-ItemMoves (& $x.ad.GetItem 1))[-1].records | Should -Be 'finished'
+    }
+    It 'refuses a workflow <name>' -ForEach @(
+        @{ name = 'missing a category'; drop = 'Doing'; msg = 'no state is in the In Progress category' },
+        @{ name = 'with two Completed states'; extra = @{ name = 'Shipped'; category = 'Completed'; kind = 'end' }; msg = 'Completed category has 2 states' },
+        @{ name = 'with a state of no category'; extra = @{ name = 'Odd'; category = 'Later'; kind = 'wait' }; msg = "state 'Odd' has no category" }
+    ) {
+        $s = @($four | Where-Object { $_.name -ne $drop }); if ($extra) { $s += $extra }
+        $order = @($s | Where-Object { $_.kind -ne 'end' -or $_.category -eq 'Completed' } | ForEach-Object { $_.name })
+        $root = New-SmallBoard $s $order @()
+        { Get-WorkflowConfig -Root $root } | Should -Throw "*$msg*"
+    }
+    It 'keeps the template working as before: the first work state gives out the worker, Refined holds parents' {
+        $c = Get-WorkflowConfig -Root (New-Board @())
+        Get-EntryState $c | Should -Be 'Proposed'
+        Get-CategoryState $c 'Completed' | Should -Be 'Closed'
+        Get-CategoryState $c 'Removed' | Should -Be 'Removed'
+        Test-StateFlag $c 'Refined' 'parentsSplit' | Should -BeTrue
+        @('Building', 'Validating', 'In review' | Where-Object { Test-StateFlag $c $_ 'editsCode' }).Count | Should -Be 3
+        Test-StateFlag $c 'Specified' 'editsCode' | Should -BeFalse
+    }
+}
+
 Describe 'Move-WorkItem: the policy decides' {
     It 'moves Proposed -> Approved with no approval line, and writes nothing on the item' {
         $x = Ctx (New-Board @(Item 1 'Proposed'))

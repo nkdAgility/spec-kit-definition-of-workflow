@@ -36,7 +36,7 @@ Every state belongs to one category, and the category says whether work on the i
 
 ## States
 
-Each state has its own WIP limit. A wait column holds items until the next state has a free slot, or until Martin decides.
+The four categories are the core: **Proposed** (not started), **In Progress** (started), **Completed** and **Removed** (finished). Every repo has at least one state in each, and exactly one in Completed and one in Removed. A repo chooses its own states in its `workflow.json`: the states below are the template it starts from, and it may rename, remove or add states. Each state has its own WIP limit. A wait column holds items until the next state has a free slot, or until Martin decides.
 
 | # | Category | State | Kind | Policy to leave |
 |---|---|---|---|---|

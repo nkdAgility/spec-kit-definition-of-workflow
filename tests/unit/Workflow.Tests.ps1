@@ -87,6 +87,18 @@ exit 0
         Remove-Item -Recurse -Force "$r/specs"
         Get-ItemEvidence @{ id = 7; body = ''; comments = @() } $r | Should -Match 'Spec agreed: yes'
     }
+    It 'publish-item-docs.ps1 publishes the current item, and does nothing with files' {
+        $s = Join-Path $repo 'extensions\engineering-checks\scripts\publish-item-docs.ps1'
+        foreach ($mode in 'artifacts', $null) {
+            $r = New-DocsRepo $mode
+            New-Item -ItemType Directory -Force "$r/.specify/items" | Out-Null
+            '{ "number": 7 }' | Set-Content "$r/.specify/items/current.json"
+            Push-Location $r
+            try { $out = pwsh -NoProfile -File $s 2>&1 | Out-String; $LASTEXITCODE | Should -Be 0 } finally { Pop-Location }
+            if ($mode) { $out | Should -Match 'published to #7'; @(Get-ItemDocsDrift $r 7).Count | Should -Be 0 }
+            else { $out | Should -Match 'nothing to publish' }
+        }
+    }
     It 'names artifacts without the characters GitHub refuses' {
         Get-ArtifactName 'reviews/plan (1)!.md' | Should -Be 'reviews_plan -1--.md'
     }

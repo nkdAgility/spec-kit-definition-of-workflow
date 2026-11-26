@@ -484,6 +484,18 @@ Describe 'guard: board state changes only through the policy' {
     }
 }
 
+Describe 'Workflow steps name no state; state names match in any case' {
+    It 'no workflow or overlay moves an item to a named state' {
+        $hits = @(Get-ChildItem (Join-Path $repo 'workflows') -Recurse -Filter *.yml | Select-String -Pattern 'advance\.ps1[^"]*-To\s')
+        $hits.Count | Should -Be 0
+    }
+    It 'finds a state whatever the case of its name' {
+        Get-StateIndex @('Refined', 'Building', 'Closed') 'building' | Should -Be 1
+        Get-StateIndex @('refined', 'building') 'Refined' | Should -Be 0
+        Get-StateIndex @('Refined') 'Validating' | Should -Be -1
+    }
+}
+
 Describe 'operatorOnly: commands reserved for the operator' {
     BeforeAll {
         $script:op = Join-Path ([IO.Path]::GetTempPath()) "op-$([guid]::NewGuid().ToString('N').Substring(0,8))"

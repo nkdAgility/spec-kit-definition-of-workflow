@@ -64,6 +64,22 @@ if ($settingsPath) {
     if ($changed) { $settings | ConvertTo-Json -Depth 10 | Set-Content $settingsPath -Encoding utf8 }
 }
 
+# Installed workflows and overlays: each one already installed in the target is replaced by its shared copy, so a
+# change to a workflow step reaches the repo without a reinstall. A workflow goes to .specify/workflows/<its id>/, an
+# overlay to .specify/workflows/overlays/<the workflow it extends>/.
+$wfRoot = Join-Path $Target '.specify/workflows'
+foreach ($w in Get-ChildItem (Join-Path $src 'workflows') -Recurse -Filter *.yml -ErrorAction SilentlyContinue) {
+    $yml = Get-Content $w.FullName -Raw
+    $dest = if ($w.Directory.Name -eq 'overlays') {
+        $ext = [regex]::Match($yml, '(?m)^extends:\s*"?([\w-]+)"?').Groups[1].Value
+        if ($ext) { Join-Path $wfRoot "overlays/$ext/$($w.Name)" }
+    } else {
+        $id = [regex]::Match($yml, '(?m)^\s+id:\s*"?([\w-]+)"?').Groups[1].Value
+        if ($id) { Join-Path $wfRoot "$id/workflow.yml" }
+    }
+    if ($dest -and (Test-Path $dest) -and (Get-Content $dest -Raw) -ne $yml) { [IO.File]::WriteAllText($dest, $yml); "updated $($dest.Substring($Target.Length + 1))" }
+}
+
 $drift = Get-SharedDrift $src $Target
 if ($drift.Count) { $drift | ForEach-Object { Write-Error "still differs: $_" -ErrorAction Continue }; exit 1 }
 "shared files in step with $src"

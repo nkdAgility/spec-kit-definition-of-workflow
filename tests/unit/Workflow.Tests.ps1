@@ -591,6 +591,33 @@ Describe 'guard: direct pushes to main follow the repo''s directToMain setting' 
         Invoke-Push $r 'git push --tags' | Should -Be 2
         Invoke-Push $r 'git push --force' | Should -Be 2
     }
+    Context 'several kinds, each with its own paths' {
+        BeforeAll {
+            $script:kindSetting = @{ allowed = $true; never = @('specs/**'); kinds = @(
+                @{ name = 'fix'; prefix = 'fix'; paths = @('system/**') },
+                @{ name = 'control'; prefix = 'control'; paths = @('.claude/**', 'platform/agents.md') },
+                @{ name = 'content'; prefix = 'content'; paths = @('content/**', 'work/ideas/**') }) }
+        }
+        It 'allows <msg> on <file>' -ForEach @(
+            @{ file = 'system/a.cs'; msg = 'fix(app): a bug' },
+            @{ file = '.claude/hooks/x.ps1'; msg = 'control: hook' },
+            @{ file = 'work/ideas/x/index.md'; msg = 'content: idea' }
+        ) {
+            $r = New-DmRepo "k-$([guid]::NewGuid().ToString('N').Substring(0,6))" $kindSetting
+            Add-Commit $r $file $msg
+            Invoke-Push $r 'git push' | Should -Be 0
+        }
+        It 'refuses <name>' -ForEach @(
+            @{ name = 'a content commit on product code'; file = 'system/a.cs'; msg = 'content: sneaky' },
+            @{ name = 'a fix on content'; file = 'content/a.md'; msg = 'fix: typo' },
+            @{ name = 'an unlisted kind'; file = 'system/a.cs'; msg = 'feat: new' },
+            @{ name = 'a listed kind on a never path'; file = 'specs/1-x/spec.md'; msg = 'control: spec' }
+        ) {
+            $r = New-DmRepo "k-$([guid]::NewGuid().ToString('N').Substring(0,6))" $kindSetting
+            Add-Commit $r $file $msg
+            Invoke-Push $r 'git push' | Should -Be 2
+        }
+    }
 }
 
 Describe 'guard: draft step follows where the write lands' {

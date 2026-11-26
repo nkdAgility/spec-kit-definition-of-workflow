@@ -134,7 +134,7 @@ The guard enforces it. An edit outside the `paths`, or a build, test or end-to-e
 
 A pull request is a draft while anything it needs is not in it: an uncommitted or unpushed change on its branch, a shared file not yet copied in, or an open check or rule. It is marked ready only when all of these are done. Any agent that edits a file on a branch with a pull request marks that pull request draft first.
 
-Changes reach `main` by pull request. A repo whose `workflow.json` sets `directToMain` may also push to `main` directly, but only `fix` commits that touch only the paths it names.
+Changes reach `main` by pull request. A repo whose `workflow.json` sets `directToMain` may also push to `main` directly, but only commits of the kinds it lists, each touching only that kind's paths.
 
 `operatorOnly`: commands only the operator runs. An agent that needs one gives it to the operator.
 

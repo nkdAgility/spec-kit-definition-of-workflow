@@ -22,6 +22,76 @@ Words: the test words" | Set-Content (Join-Path $root '.specify/memory/product-o
     function StateOf($x, $id) { (& $x.ad.GetItem $id).state }
 }
 
+Describe 'Item documents: files (the default) or issue artifacts, the repo''s choice' {
+    BeforeAll {
+        $script:ar = Join-Path ([IO.Path]::GetTempPath()) "ar-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$ar/bin" | Out-Null
+        # A stand-in gh that keeps issue artifacts, with their versions, in a JSON file.
+        @'
+$store = Join-Path $PSScriptRoot 'artifacts.json'
+$db = if (Test-Path $store) { Get-Content $store -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
+$a = @($args | Where-Object { $_ -notin '-R' -and $_ -notmatch '^[\w.-]+/[\w.-]+$' })
+function Opt($n) { $i = [array]::IndexOf($a, $n); if ($i -ge 0) { $a[$i + 1] } }
+if ($a[0] -ne 'issue' -or $a[1] -ne 'artifact') { exit 1 }
+$issue = "$($a[3])"; if (-not $db.ContainsKey($issue)) { $db[$issue] = @() }
+$list = @($db[$issue])
+switch ($a[2]) {
+  'list'   { $list | ForEach-Object { @{ number = $_.number; name = $_.name } } | ConvertTo-Json -AsArray -Compress }
+  'create' { $n = $list.Count + 1; $db[$issue] = @($list + @{ number = $n; name = (Opt '--name'); versions = @(@{ version = 1; body = [IO.File]::ReadAllText((Opt '-F')) }) }) }
+  'edit'   { $x = $list | Where-Object { "$($_.number)" -eq "$($a[4])" }; $x.versions = @(@($x.versions) + @{ version = @($x.versions).Count + 1; body = [IO.File]::ReadAllText((Opt '-F')) }) }
+  'view'   { $x = $list | Where-Object { "$($_.number)" -eq "$($a[4])" }; $v = Opt '--version'
+             if ((Opt '--json') -eq 'versions') { @{ versions = @(@($x.versions) | Sort-Object { -[int]$_.version }) } | ConvertTo-Json -Depth 5 -Compress }
+             else { $b = if ($v) { (@($x.versions) | Where-Object { "$($_.version)" -eq $v }).body } else { @($x.versions)[-1].body }; @{ body = $b } | ConvertTo-Json -Compress } }
+}
+$db | ConvertTo-Json -Depth 8 | Set-Content $store
+exit 0
+'@ | Set-Content "$ar/bin/ghstub.ps1"
+        "@pwsh -NoProfile -File `"%~dp0ghstub.ps1`" %*" | Set-Content "$ar/bin/gh.cmd"
+        function New-DocsRepo($mode) {
+            $r = Join-Path $ar "repo-$([guid]::NewGuid().ToString('N').Substring(0,6))"
+            New-Item -ItemType Directory -Force "$r/.specify/memory", "$r/specs/7-thing/checklists" | Out-Null
+            $c = @{ states = @() }; if ($mode) { $c.itemDocs = $mode }
+            $c | ConvertTo-Json | Set-Content "$r/.specify/memory/workflow.json"
+            "# #7 thing`n`nSpec agreed: yes" | Set-Content "$r/specs/7-thing/item.md"
+            "# Spec`n`nversion one" | Set-Content "$r/specs/7-thing/spec.md"
+            "- [x] ok" | Set-Content "$r/specs/7-thing/checklists/requirements.md"
+            $r
+        }
+        $script:oldPath = $env:PATH; $env:PATH = "$ar\bin;$env:PATH"
+    }
+    AfterAll { $env:PATH = $oldPath; Remove-Item -Recurse -Force $ar -ErrorAction SilentlyContinue }
+    BeforeEach { Remove-Item "$ar/bin/artifacts.json" -ErrorAction SilentlyContinue }
+    It 'keeps files in git by default, and publishes nothing' {
+        $r = New-DocsRepo $null
+        Get-ItemDocsMode $r | Should -Be 'files'
+        @(Publish-ItemDocs $r 7).Count | Should -Be 0
+        Test-Path "$ar/bin/artifacts.json" | Should -BeFalse
+    }
+    It 'publishes each file as an artifact, and edits one only when its text changed' {
+        $r = New-DocsRepo 'artifacts'
+        $first = @(Publish-ItemDocs $r 7)
+        $first | Should -Contain 'created item.md'; $first | Should -Contain 'created spec.md'; $first | Should -Contain 'created checklists_requirements.md'
+        @(Publish-ItemDocs $r 7).Count | Should -Be 0
+        "# Spec`n`nversion two" | Set-Content "$r/specs/7-thing/spec.md"
+        @(Get-ItemDocsDrift $r 7) | Should -Be @('spec.md')
+        @(Publish-ItemDocs $r 7) | Should -Be @('updated spec.md')
+        @(Get-ItemDocsDrift $r 7).Count | Should -Be 0
+        $vs = @(Get-ItemArtifactVersions $r 7 'spec.md')
+        $vs.Count | Should -Be 2
+        $vs[0] | Should -Match 'version one'; $vs[1] | Should -Match 'version two'
+        Get-ItemArtifactText $r 7 'spec.md' -Version 1 | Should -Match 'version one'
+    }
+    It 'reads the record from the issue when there is no working copy' {
+        $r = New-DocsRepo 'artifacts'
+        Publish-ItemDocs $r 7 | Out-Null
+        Remove-Item -Recurse -Force "$r/specs"
+        Get-ItemEvidence @{ id = 7; body = ''; comments = @() } $r | Should -Match 'Spec agreed: yes'
+    }
+    It 'names artifacts without the characters GitHub refuses' {
+        Get-ArtifactName 'reviews/plan (1)!.md' | Should -Be 'reviews_plan -1--.md'
+    }
+}
+
 Describe 'States are the repo''s own; only the four categories are core' {
     BeforeAll {
         # A made-up repo with four states of its own and no Spec Kit stages.

@@ -136,6 +136,8 @@ A pull request is a draft while anything it needs is not in it: an uncommitted o
 
 Changes reach `main` by pull request. A repo whose `workflow.json` sets `directToMain` may also push to `main` directly, but only `fix` commits that touch only the paths it names.
 
+`operatorOnly`: commands only the operator runs. An agent that needs one gives it to the operator.
+
 The guard enforces this. Before an edit, or a shell command that writes, on a branch whose pull request is not a draft, it marks the pull request draft, and blocks the edit if it cannot. It refuses `gh pr ready` and the ready-for-review mutation, and any `gh pr create` without `--draft`. A pull request is marked ready only through `pr-ready.ps1`, which first checks that the working tree is clean, the branch matches its remote, the shared copies match their source, and `done-checks.ps1` passes. `open-pr.ps1` opens every pull request as a draft and marks it ready through `pr-ready.ps1`.
 
 ## Feedback

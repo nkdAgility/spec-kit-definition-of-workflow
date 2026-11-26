@@ -38,3 +38,5 @@
 - 2026-11-21: Specs are not kept (Martin). Each item has one folder, specs/<issue>-<name>/, holding its record (item.md) and Spec Kit's spec, plan and tasks, committed on the item's branch so it shows in the PR. Once the outcome checks pass, what was decided and built is written into the docs (specRoot) and the folder is deleted in the same PR, before it is marked ready.
 
 - 2026-11-23: Doing things properly beats doing things fast (Martin). An option that saves time by cutting a corner is not valid while a proper option exists.
+
+- 2026-11-26: The operator runs only the commands the workflow reserves for them (`operatorOnly`); agents run everything else. Replaces the 2026-11-20 note "Martin never runs anything on the command line".

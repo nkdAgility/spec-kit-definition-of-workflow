@@ -484,6 +484,48 @@ Describe 'guard: board state changes only through the policy' {
     }
 }
 
+Describe 'operatorOnly: commands reserved for the operator' {
+    BeforeAll {
+        $script:op = Join-Path ([IO.Path]::GetTempPath()) "op-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        function New-OpRepo($list) {
+            $r = Join-Path $op ([guid]::NewGuid().ToString('N').Substring(0,6))
+            New-Item -ItemType Directory -Force "$r/.specify/memory" | Out-Null
+            git init -q -b main $r 2>$null
+            $cfg = @{ states = @() }; if ($null -ne $list) { $cfg.operatorOnly = $list }
+            $cfg | ConvertTo-Json -Depth 5 | Set-Content "$r/.specify/memory/workflow.json"
+            $r
+        }
+        function Invoke-Op($r, $cmd) {
+            @{ tool_name = 'PowerShell'; cwd = $r; tool_input = @{ command = $cmd } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null | Out-Null
+            $LASTEXITCODE
+        }
+        $script:apply = @(@{ name = 'Apply'; match = @('*release.ps1* -Apply*'); why = 'writes to LIVE' })
+    }
+    AfterAll { Remove-Item -Recurse -Force $op -ErrorAction SilentlyContinue }
+    It 'refuses a reserved command, also inside a chain and in any case' {
+        $r = New-OpRepo $apply
+        Invoke-Op $r 'pwsh ./scripts/release.ps1 -Apply' | Should -Be 2
+        Invoke-Op $r 'cd x; pwsh ./scripts/RELEASE.ps1 -apply -Ring live' | Should -Be 2
+    }
+    It 'allows a command that is not reserved' {
+        $r = New-OpRepo $apply
+        Invoke-Op $r 'pwsh ./scripts/release.ps1 -WhatIf' | Should -Be 0
+    }
+    It 'reserves nothing by default' {
+        $r = New-OpRepo $null
+        Invoke-Op $r 'pwsh ./scripts/release.ps1 -Apply' | Should -Be 0
+    }
+    It 'refuses a workflow whose entry has no name or no match' {
+        $base = @{ states = @(@{ name = 'P'; category = 'Proposed' }, @{ name = 'I'; category = 'In Progress' }, @{ name = 'C'; category = 'Completed' }, @{ name = 'R'; category = 'Removed' }); order = @('P', 'I', 'C') }
+        $c = $base.Clone(); $c.operatorOnly = @(@{ name = 'Apply'; match = @() })
+        (Get-WorkflowConfigProblem $c) | Should -Contain "the operatorOnly entry 'Apply' has no match"
+        $c.operatorOnly = @(@{ match = @('*x*') })
+        (Get-WorkflowConfigProblem $c) | Should -Contain 'an operatorOnly entry has no name'
+        $c.operatorOnly = $apply
+        @(Get-WorkflowConfigProblem $c).Count | Should -Be 0
+    }
+}
+
 Describe 'guard: direct pushes to main follow the repo''s directToMain setting' {
     BeforeAll {
         $script:dm = Join-Path ([IO.Path]::GetTempPath()) "dm-$([guid]::NewGuid().ToString('N').Substring(0,8))"

@@ -1152,6 +1152,27 @@ Describe 'guard: product code only for an item in Building' {
     It 'allows a non-product edit with no item' {
         $d = New-ProdRepo 'Proposed'; Invoke-G $d 'docs/a.md' | Should -Be 0; Remove-Item $d -Recurse -Force
     }
+    Context 'a directToMain change on main, with no item' {
+        BeforeAll {
+            function New-MainRepo($dtm, $branch = 'main') {
+                $d = New-ProdRepo 'Proposed'
+                $cfg = Get-Content "$d/.specify/memory/workflow.json" -Raw | ConvertFrom-Json -AsHashtable
+                if ($dtm) { $cfg.directToMain = $dtm }
+                $cfg | ConvertTo-Json -Depth 20 | Set-Content "$d/.specify/memory/workflow.json"
+                git -C $d checkout -q -b $branch 2>$null; git -C $d -c user.email=t@t -c user.name=t commit -q --allow-empty -m base
+                $d
+            }
+            $script:dtmSet = @{ allowed = $true; never = @('src/Secrets/**'); kinds = @(@{ name = 'fix'; prefix = 'fix'; paths = @('src/App/**') }) }
+        }
+        It 'allows an edit inside a kind''s paths' { $d = New-MainRepo $dtmSet; Invoke-G $d 'src/App/a.cs' | Should -Be 0; Remove-Item $d -Recurse -Force }
+        It 'refuses it on a topic branch' { $d = New-MainRepo $dtmSet 'topic/x'; Invoke-G $d 'src/App/a.cs' | Should -Be 2; Remove-Item $d -Recurse -Force }
+        It 'refuses an edit outside every kind''s paths' { $d = New-MainRepo $dtmSet; Invoke-G $d 'src/Other/a.cs' | Should -Be 2; Remove-Item $d -Recurse -Force }
+        It 'refuses an edit under never' {
+            $s = @{ allowed = $true; never = @('src/App/Secrets/**'); kinds = @(@{ name = 'fix'; prefix = 'fix'; paths = @('src/App/**') }) }
+            $d = New-MainRepo $s; Invoke-G $d 'src/App/Secrets/k.cs' | Should -Be 2; Remove-Item $d -Recurse -Force
+        }
+        It 'refuses it when directToMain is not set' { $d = New-MainRepo $null; Invoke-G $d 'src/App/a.cs' | Should -Be 2; Remove-Item $d -Recurse -Force }
+    }
 }
 
 Describe 'auto-advance: the item moves as soon as its evidence meets the policy' {

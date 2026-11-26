@@ -484,6 +484,24 @@ Describe 'guard: board state changes only through the policy' {
     }
 }
 
+Describe 'Pull order: Expedite, then the current focus, then the oldest' {
+    BeforeAll {
+        function New-I($id, $at, $tags) { @{ id = $id; state = 'Refined'; createdAt = $at; tags = @($tags); comments = @(); body = '' } }
+        $script:items = @(
+            (New-I 1 '2026-11-01T00:00:00Z' @()),
+            (New-I 2 '2026-11-05T00:00:00Z' @('focus-x')),
+            (New-I 3 '2026-11-09T00:00:00Z' @('Expedite')))
+    }
+    It 'pulls Expedite, then focus, then oldest' {
+        $cfg = @{ tags = @{ expedite = 'Expedite'; focus = 'focus-x' } }
+        @(Get-PullOrder $cfg $items | ForEach-Object { $_.id }) | Should -Be @(3, 2, 1)
+    }
+    It 'keeps Expedite then oldest when the repo sets no focus tag' {
+        $cfg = @{ tags = @{ expedite = 'Expedite' } }
+        @(Get-PullOrder $cfg $items | ForEach-Object { $_.id }) | Should -Be @(3, 1, 2)
+    }
+}
+
 Describe 'Workflow steps name no state; state names match in any case' {
     It 'no workflow or overlay moves an item to a named state' {
         $hits = @(Get-ChildItem (Join-Path $repo 'workflows') -Recurse -Filter *.yml | Select-String -Pattern 'advance\.ps1[^"]*-To\s')

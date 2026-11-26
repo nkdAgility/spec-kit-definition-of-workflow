@@ -41,7 +41,7 @@ The four categories are the core: **Proposed** (not started), **In Progress** (s
 | # | Category | State | Kind | Policy to leave |
 |---|---|---|---|---|
 | 1 | Proposed | **Proposed** | wait (Martin) | **Decided:** the item is in Approved. Martin moves it, or tells an agent to move it; that is the approval. Nothing is written on the issue. Where Package is used, the grouping is agreed here. If he says no, the item goes to Removed with a reason. |
-| 2 | Proposed | **Approved** | wait | **Assigned:** when Refining has a free slot, the oldest candidate is pulled (an `Expedite` one first) and given a WKR, a new one or the one it names. |
+| 2 | Proposed | **Approved** | wait | **Assigned:** when Refining has a free slot, the oldest candidate is pulled (in the pull order) and given a WKR, a new one or the one it names. |
 | 3 | Proposed | **Refining** | work | **Understood:** the right things are gathered. The source-of-truth docs for the area have been read, and the paths and scope are known. A Bug is reproduced on `main`. The item has been explained plainly from start to end (rubber duck), and its approach and paths have been checked against the repo's architecture rules with no open findings. |
 | 4 | Proposed | **Refined** | wait | **Pulled:** when Specifying has a free slot, the item is pulled, and "started" is recorded. |
 | 5 | In Progress | **Specifying** | work | The spec meets its type's bar (below). Each outcome check is defined so a machine can run it: the system, the command, and what a pass looks like. |
@@ -55,7 +55,7 @@ The four categories are the core: **Proposed** (not started), **In Progress** (s
 
 **The order of 8 and 9 is set per repo:** either Validating then In review (proven before merge), or In review, merged and deployed, then Validating (proven after deployment).
 
-**Pull order:** oldest first. An item tagged `Expedite` goes first, and may enter a state that is full.
+**Pull order:** an item tagged `Expedite` first, and it may enter a state that is full; then an item in the current focus (the repo's `focus` tag); then the oldest.
 
 **Moving forward.** An item moves to the next state as soon as the policy to leave its current one passes; nobody has to move it. Checks that a script can run are run automatically. A decision of Martin's pauses the item until he gives it. A pull from a wait column happens as soon as the next state has a free slot, in the pull order. Every move records its reason. The policy is checked whenever the item's evidence changes (the `auto-advance` hook, after each write to the item's record or reviews), on every manager pass, and on the watch timer while the item waits; a worker never says a stage is done unless the move has succeeded.
 
@@ -154,6 +154,7 @@ The guard enforces this. Before an edit, or a shell command that writes, on a br
 | Tag | Meaning |
 |---|---|
 | `Expedite` | Pulled first; not held by a WIP limit. |
+| `focus` (the repo's own tag) | Pulled after `Expedite`, before the rest; held by WIP limits. |
 | `blocked` | Stuck; it keeps its state. A second tag says why. |
 | `spec-reconcile-required` | The agreed spec cannot be met as written; a revised spec waits for Martin's approval. Product code is locked. |
 | `outcome-check-failed` | An outcome check failed in Validating; the worker fixes the code there. |

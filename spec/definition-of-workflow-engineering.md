@@ -134,6 +134,8 @@ The guard enforces it. An edit outside the `paths`, or a build, test or end-to-e
 
 A pull request is a draft while anything it needs is not in it: an uncommitted or unpushed change on its branch, a shared file not yet copied in, or an open check or rule. It is marked ready only when all of these are done. Any agent that edits a file on a branch with a pull request marks that pull request draft first.
 
+Changes reach `main` by pull request. A repo whose `workflow.json` sets `directToMain` may also push to `main` directly, but only `fix` commits that touch only the paths it names.
+
 The guard enforces this. Before an edit, or a shell command that writes, on a branch whose pull request is not a draft, it marks the pull request draft, and blocks the edit if it cannot. It refuses `gh pr ready` and the ready-for-review mutation, and any `gh pr create` without `--draft`. A pull request is marked ready only through `pr-ready.ps1`, which first checks that the working tree is clean, the branch matches its remote, the shared copies match their source, and `done-checks.ps1` passes. `open-pr.ps1` opens every pull request as a draft and marks it ready through `pr-ready.ps1`.
 
 ## Feedback

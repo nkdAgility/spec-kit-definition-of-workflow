@@ -351,6 +351,61 @@ Describe 'guard: board state changes only through the policy' {
     }
 }
 
+Describe 'guard: direct pushes to main follow the repo''s directToMain setting' {
+    BeforeAll {
+        $script:dm = Join-Path ([IO.Path]::GetTempPath()) "dm-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        function New-DmRepo($name, $setting) {
+            $o = "$dm/$name.git"; $r = "$dm/$name"
+            git init -q --bare -b main $o 2>$null; git init -q -b main $r 2>$null
+            git -C $r config user.email t@t; git -C $r config user.name t; git -C $r remote add origin $o
+            New-Item -ItemType Directory -Force "$r/.specify/memory" | Out-Null
+            $cfg = @{ states = @() }; if ($setting) { $cfg.directToMain = $setting }
+            $cfg | ConvertTo-Json -Depth 5 | Set-Content "$r/.specify/memory/workflow.json"
+            git -C $r add -A; git -C $r commit -q -m 'chore: start'; git -C $r push -q origin main 2>$null
+            $r
+        }
+        function Add-Commit($r, $file, $msg) {
+            New-Item -ItemType Directory -Force (Split-Path "$r/$file") | Out-Null
+            "x$([guid]::NewGuid())" | Set-Content "$r/$file"; git -C $r add -A; git -C $r commit -q -m $msg
+        }
+        function Invoke-Push($r, $cmd = 'git push') {
+            @{ tool_name = 'PowerShell'; cwd = $r; tool_input = @{ command = $cmd } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null | Out-Null
+            $LASTEXITCODE
+        }
+        $script:hubSetting = @{ allowed = $true; only = 'fix'; paths = @('system/**'); never = @('specs/**', 'platform/development/**', '.specify/**') }
+    }
+    AfterAll { Remove-Item -Recurse -Force $dm -ErrorAction SilentlyContinue }
+    It 'still refuses migration-tools (no setting): a plain push and a named push to main' {
+        $r = New-DmRepo 'admt' $null
+        Add-Commit $r 'system/a.cs' 'fix(core): a bug'
+        Invoke-Push $r 'git push' | Should -Be 2
+        Invoke-Push $r 'git push origin main' | Should -Be 2
+        Invoke-Push $r 'git push -u origin HEAD:refs/heads/topic/1-x' | Should -Be 0
+    }
+    It 'allows the Hub a product fix pushed as local main' {
+        $r = New-DmRepo 'hub1' $hubSetting
+        Add-Commit $r 'system/app/a.cs' 'fix(hub/app): a bug'
+        Invoke-Push $r 'git push' | Should -Be 0
+        Invoke-Push $r 'git push origin main' | Should -Be 0
+    }
+    It 'refuses the Hub <name>' -ForEach @(
+        @{ name = 'a fix touching content outside the paths'; file = 'content/a.md'; msg = 'fix(hub/content): typo' },
+        @{ name = 'a fix touching a spec'; file = 'specs/1-x/spec.md'; msg = 'fix(hub/app): spec' },
+        @{ name = 'a docs commit'; file = 'system/a.md'; msg = 'docs: notes' }
+    ) {
+        $r = New-DmRepo "hub-$([guid]::NewGuid().ToString('N').Substring(0,6))" $hubSetting
+        Add-Commit $r $file $msg
+        Invoke-Push $r 'git push' | Should -Be 2
+    }
+    It 'refuses the Hub a refspec, --tags or a force push to main' {
+        $r = New-DmRepo 'hub2' $hubSetting
+        Add-Commit $r 'system/a.cs' 'fix(hub/app): a bug'
+        Invoke-Push $r 'git push origin HEAD:main' | Should -Be 2
+        Invoke-Push $r 'git push --tags' | Should -Be 2
+        Invoke-Push $r 'git push --force' | Should -Be 2
+    }
+}
+
 Describe 'guard: draft step follows where the write lands' {
     BeforeAll {
         $script:gd = Join-Path ([IO.Path]::GetTempPath()) "gd-$([guid]::NewGuid().ToString('N').Substring(0,8))"

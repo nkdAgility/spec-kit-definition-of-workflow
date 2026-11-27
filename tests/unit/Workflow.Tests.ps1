@@ -484,6 +484,26 @@ Describe 'guard: board state changes only through the policy' {
     }
 }
 
+Describe 'Shared drift is checked against the commit the repo last synced' {
+    BeforeAll {
+        $script:sd = Join-Path ([IO.Path]::GetTempPath()) "sd-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$sd/src/extensions/x/scripts", "$sd/tgt/.specify/extensions/x/scripts" | Out-Null
+        'v1' | Set-Content "$sd/src/extensions/x/scripts/a.ps1"
+        git -C "$sd/src" init -q; git -C "$sd/src" add -A; git -C "$sd/src" -c user.email=t@t -c user.name=t commit -q -m one
+        $script:c1 = (git -C "$sd/src" rev-parse HEAD).Trim()
+        'v1' | Set-Content "$sd/tgt/.specify/extensions/x/scripts/a.ps1"
+        'v2 in progress' | Set-Content "$sd/src/extensions/x/scripts/a.ps1"
+    }
+    AfterAll { Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue }
+    It 'passes against the synced commit while nkda-speckit has work in progress' { @(Get-SharedDriftAt "$sd/src" "$sd/tgt" $c1).Count | Should -Be 0 }
+    It 'still finds the work in progress against the live checkout' { @(Get-SharedDriftAt "$sd/src" "$sd/tgt" '') | Should -Contain '.specify/extensions/x/scripts/a.ps1' }
+    It 'still finds a copy edited by hand' {
+        'edited' | Set-Content "$sd/tgt/.specify/extensions/x/scripts/a.ps1"
+        try { @(Get-SharedDriftAt "$sd/src" "$sd/tgt" $c1) | Should -Contain '.specify/extensions/x/scripts/a.ps1' } finally { 'v1' | Set-Content "$sd/tgt/.specify/extensions/x/scripts/a.ps1" }
+    }
+    It 'refuses a sharedCommit that is not a commit' { { Get-SharedDriftAt "$sd/src" "$sd/tgt" 'deadbeef' } | Should -Throw '*not a commit*' }
+}
+
 Describe 'outcomeSeen: Martin has seen each outcome working' {
     It 'keeps an item in Validating until a Seen: line, when the repo sets outcomeSeen' {
         $root = New-Board @(Item 1 'Validating')
@@ -1148,7 +1168,7 @@ Describe 'sync-to-repo.ps1 creates a missing generated skill' {
         $tgt = Join-Path ([IO.Path]::GetTempPath()) "sy-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$tgt/.specify/extensions", "$tgt/.agentdir/skills/speckit-engineering-checks-refine" | Out-Null
         'placeholder' | Set-Content "$tgt/.agentdir/skills/speckit-engineering-checks-refine/SKILL.md"
-        pwsh -NoProfile -File $sync -Target $tgt 2>$null | Out-Null
+        pwsh -NoProfile -File $sync -Target $tgt -AllowUncommitted 2>$null | Out-Null
         $LASTEXITCODE | Should -Be 0
         Test-Path "$tgt/.agentdir/skills/speckit-engineering-checks-manager/SKILL.md" | Should -BeTrue
         (Get-Content "$tgt/.agentdir/skills/speckit-engineering-checks-manager/SKILL.md" -Raw) | Should -Match '(?m)^name: speckit-engineering-checks-manager$'
@@ -1400,6 +1420,13 @@ Describe 'guard: only what a command writes, comments in paths, and folder/**' {
     It 'still asks when a copy writes outside the paths' { AskX 'Copy-Item tools/e2e/scenarios/t9/a.ps1 src/Other/b.cs' | Should -BeTrue }
     It 'reads a path with a trailing comment' { AskX 'Set-Content src/Lib/Core/ReviewLog.cs x' | Should -BeFalse }
     It 'matches a folder against its own folder/** path' { AskX 'Remove-Item -Recurse tools/e2e/scenarios/t9' | Should -BeFalse }
+    It 'does not take a > inside a quoted string for a redirection' { AskX '$b = gh api repos/o/n/pulls/1/reviews/2 --jq .body; $b -replace ''<[^>]+>'','''' -replace ''^\s*>\s*>?\s*'',''''' | Should -BeFalse }
+    It 'still asks for a real redirection outside the paths' { AskX 'gh api x > src/Other/out.txt' | Should -BeTrue }
+    It 'does not ask about a file git ignores, such as test output' {
+        AskX 'Remove-Item testResults.xml -ErrorAction SilentlyContinue' | Should -BeTrue
+        'testResults.xml' | Set-Content "$gx/.gitignore"
+        try { AskX 'Remove-Item testResults.xml -ErrorAction SilentlyContinue' | Should -BeFalse } finally { Remove-Item "$gx/.gitignore" }
+    }
 }
 
 Describe 'Docs say what the item added, and no temporary file reaches main' {

@@ -2,12 +2,16 @@
 # commands (creating any that are missing), then reports any shared file that still differs. Commits nothing.
 # If the target's branch has a pull request ready for review, it is marked draft first: the sync changes it.
 #   pwsh scripts/sync-to-repo.ps1 -Target <path to the repo>
-param([Parameter(Mandatory)][string]$Target)
+param([Parameter(Mandatory)][string]$Target, [switch]$AllowUncommitted)
 $ErrorActionPreference = 'Stop'
 $src = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Import-Module (Join-Path $src 'extensions/engineering-checks/workflow/Workflow.psm1') -Force
 $Target = (Resolve-Path $Target).Path
 if (-not (Test-Path (Join-Path $Target '.specify/extensions'))) { Write-Error "$Target has no .specify/extensions: Spec Kit is not set up there."; exit 1 }
+# The sync records the nkda-speckit commit it copies, so the shared files must be committed first.
+if (-not $AllowUncommitted -and (git -C $src status --porcelain -- extensions workflows)) { Write-Error "nkda-speckit has uncommitted changes to extensions/ or workflows/: commit them first, so the sync records the commit it copies; nothing was synced."; exit 1 }
+# -AllowUncommitted (tests only) copies the working tree and records no sharedCommit.
+$commit = if ($AllowUncommitted) { $null } else { (git -C $src rev-parse HEAD).Trim() }
 
 # Draft until ready: the target's pull request is marked draft before anything in it changes.
 Push-Location $Target
@@ -80,7 +84,17 @@ foreach ($w in Get-ChildItem (Join-Path $src 'workflows') -Recurse -Filter *.yml
     if ($dest -and (Test-Path $dest) -and (Get-Content $dest -Raw) -ne $yml) { [IO.File]::WriteAllText($dest, $yml); "updated $($dest.Substring($Target.Length + 1))" }
 }
 
+# sharedCommit: the commit this sync copied. pr-ready checks the shared copies against it, not the live checkout,
+# so work in progress in nkda-speckit never blocks an item.
+$cfgPath = Join-Path $Target '.specify/memory/workflow.json'
+if ($commit -and (Test-Path $cfgPath)) {
+    $cfgText = [IO.File]::ReadAllText($cfgPath)
+    $new = if ($cfgText -match '"sharedCommit"\s*:\s*"[^"]*"') { $cfgText -replace '"sharedCommit"\s*:\s*"[^"]*"', "`"sharedCommit`": `"$commit`"" }
+           else { $cfgText -replace '^\s*\{', "{`n  `"sharedCommit`": `"$commit`"," }
+    if ($new -ne $cfgText) { [IO.File]::WriteAllText($cfgPath, $new) }
+}
+
 $drift = Get-SharedDrift $src $Target
 if ($drift.Count) { $drift | ForEach-Object { Write-Error "still differs: $_" -ErrorAction Continue }; exit 1 }
-"shared files in step with $src"
+"shared files in step with $src$(if ($commit) { " at $($commit.Substring(0, 7))" })"
 exit 0

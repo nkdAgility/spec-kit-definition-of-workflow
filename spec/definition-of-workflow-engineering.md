@@ -3,7 +3,7 @@
 ## Names
 
 - **WKR:** the chat that manages one or more WPs. A WP is given a WKR when it is pulled into Refining: either a new one, or the WKR it names, when it belongs with that WKR's other WPs. The WKR stays with each WP until it is Closed or Removed.
-- **WP (Work Package):** one item on the board (a Product Backlog Item, Bug, Feedback or Package) that a WKR carries out. Each WP moves through the states itself and has its own PR.
+- **WP (Work Package):** one option, or several options grouped together, delivered as one. An option is a Product Backlog Item, Bug or Feedback. A WP has one spec, with one section per option, and one PR. It is formed at the end of Refining.
 - **Spec:** the Spec Kit working spec. Each item has one folder, `specs/<issue>-<name>/`, holding its record (`item.md`: Purpose, paths, decisions and Martin's approval) and Spec Kit's `spec.md`, `plan.md` and `tasks.md`. A repo chooses where that folder is kept, with `itemDocs` in its `workflow.json`: `files` (the default), where it is committed on the item's branch, or `artifacts`, where it is a local working copy that is never committed and each file in it is published as a Markdown artifact on the item's issue, which is the record the checks read. Either way, specs are not kept: once the outcome checks have passed, what was decided and built is reconciled into the docs; with `files` the folder is deleted in the same pull request, before it is marked ready.
 - **Source of truth:** the repo's documentation, kept up to date as each item is built.
 
@@ -14,9 +14,8 @@
 | Product Backlog Item | Something new. |
 | Bug | A fault in something that exists, which can be shown to happen. |
 | Feedback | A small change to, or point about, something that exists. It is assessed first, and may or may not be built. |
-| Package | A parent that groups items, for example several Feedback items, which move through the states as one. Optional: each repo says whether it uses it. |
 
-A parent is a Package, or a Product Backlog Item with several parts:
+A parent is a Product Backlog Item split into several WPs:
 
 - The parent is the parent of its WPs on the board. Its WKR manages them.
 - Refining splits the parent into WPs. Each WP then flows through the states on its own, with its own PR.
@@ -40,18 +39,20 @@ The four categories are the core: **Proposed** (not started), **In Progress** (s
 
 | # | Category | State | Kind | Policy to leave |
 |---|---|---|---|---|
-| 1 | Proposed | **Proposed** | wait (Martin) | **Decided:** the item is in Approved. Martin moves it, or tells an agent to move it; that is the approval. Nothing is written on the issue. Where Package is used, the grouping is agreed here. If he says no, the item goes to Removed with a reason. |
+| 1 | Proposed | **Proposed** | wait (Martin) | **Decided:** the item is in Approved. Martin moves it, or tells an agent to move it; that is the approval. Nothing is written on the issue. If he says no, the item goes to Removed with a reason. |
 | 2 | Proposed | **Approved** | wait | **Assigned:** when Refining has a free slot, the oldest candidate is pulled (in the pull order) and given a WKR, a new one or the one it names. |
-| 3 | Proposed | **Refining** | work | **Understood:** the right things are gathered. The source-of-truth docs for the area have been read, and the paths and scope are known. A Bug is reproduced on `main`. The item has been explained plainly from start to end (rubber duck), and its approach and paths have been checked against the repo's architecture rules with no open findings. |
-| 4 | Proposed | **Refined** | wait | **Pulled:** when Specifying has a free slot, the item is pulled, and "started" is recorded. |
+| 3 | Proposed | **Refining** | work | **Refined:** each WP records: (1) for each option, by type: a Product Backlog Item, its intent and outcome, what a customer can do afterwards that they cannot today, and the hypothesis and the signal that would show it; a Bug, that it happens, reproduced on `main`, with what happens and what should; a Feedback, the existing feature it changes and what changes; (2) for a WP of several options, unless all are Bugs: its own intent and outcome, what a customer can do once all of them are delivered together; (3) its scope: what it includes (each option by id), what it excludes, and the `paths` it may touch; (4) that it is a vertical slice: it reaches every layer its change needs and delivers value to a customer on its own. Its approach and paths have been checked against the repo's architecture rules with no open findings, and Martin has approved the WP as written. |
+| 4 | Proposed | **Ready to specify** | wait | **Pulled:** when Specifying has a free slot, the item is pulled, and "started" is recorded. |
 | 5 | In Progress | **Specifying** | work | The spec meets its type's bar (below). Each outcome check is defined so a machine can run it: the system, the command, and what a pass looks like. |
-| 6 | In Progress | **Specified** | wait (Martin) | **Definition of Ready:** a "Spec agreed:" line in Martin's words, and no open "Decisions for Martin". |
+| 6 | In Progress | **Ready to build** | wait (Martin) | **Agreed:** a "Spec agreed:" line in Martin's words, and no open "Decisions for Martin". |
 | 7 | In Progress | **Building** | work | **Output Done** (below). |
-| 8 | In Progress | **Validating** | work (automated) | **Outcome Done** (below). If a check fails, the item stays in Validating, tagged `blocked` and `outcome-check-failed`, and the worker fixes the code there. |
-| 9 | In Progress | **In review** | work | **Merged:** the PR names the item, passes CI, and merges through the merge queue. |
-| P | In Progress | **Delivering** | wait (WPs) | Parents only, entered from Refined once Martin has approved the split into WPs and every WP exists on the board as a child; "started" is recorded. **Delivered:** every WP is Closed or Removed and at least one is Closed, then the parent moves to Closed. If every WP is Removed, the parent goes to Removed. |
+| 8 | In Progress | **Validating** | work (automated) | **Outcome Done** (below). If a check fails, the item stays in Validating, tagged `blocked` and `outcome-check-failed`, and the worker fixes the code there. A repo whose `workflow.json` sets `outcomeSeen` also keeps the item in Validating until Martin has seen each outcome working, recorded as a "Seen:" line in his words. |
+| 9 | In Progress | **In review** | work | **Merged:** the PR names the item, passes CI, has been reviewed by every automated reviewer (or 10 minutes have passed since the last push with no review), has every finding fixed and its thread resolved, and merges through the merge queue. |
+| P | In Progress | **Delivering** | wait (WPs) | Parents only, entered from Ready to specify once Martin has approved the split into WPs and every WP exists on the board as a child; "started" is recorded. **Delivered:** every WP is Closed or Removed and at least one is Closed, then the parent moves to Closed. If every WP is Removed, the parent goes to Removed. |
 | 10 | Completed | **Closed** | | "Finished" is recorded. |
 | – | Removed | **Removed** | | A reason is recorded. |
+
+The merge method is the repo's `mergeMethod` in `workflow.json`: `squash` (the default), `merge` or `rebase`.
 
 **The order of 8 and 9 is set per repo:** either Validating then In review (proven before merge), or In review, merged and deployed, then Validating (proven after deployment).
 
@@ -61,9 +62,13 @@ The four categories are the core: **Proposed** (not started), **In Progress** (s
 
 **Retrospective.** Before an item closes, its worker runs `retro`: a blind reviewer reads the worker's transcript, turn by turn, against the Definition of Workflow, the worker rules and the repo's rules, and reports deviations, constraints the process imposed, every correction Martin had to make, and the changes needed, each with the turn quoted. The note goes to nkda-speckit's `feedback/` for the process agent, which brings Martin any rule change, worded exactly, for his approval. An item cannot be Closed until its note exists.
 
+**Releasing a change to the shared workflow.** A change to nkda-speckit is synced into a repo only after that repo's CONTROL session has read it and agreed. Its agreement is quoted on the change.
+
+**Importing a backlog.** When a repo adopts the workflow, a backlog kept in files is imported with `import-backlog.ps1`. A dry run first lists each item with its type and state. Once Martin approves the list, each item becomes an issue of that type in Proposed, linked to its source file.
+
 **Items never move back.** An item only ever moves forward, or to Removed. When it is stuck, it keeps its state and is tagged `blocked` plus one tag saying why, so the manager and the worker know what needs doing: `spec-reconcile-required` (the agreed spec cannot be met as written), `outcome-check-failed` (an outcome check failed in Validating) or `more-information-needed` (an answer the worker cannot find itself). With `spec-reconcile-required`, the worker revises the spec, records what it found, and asks Martin to approve the new version; product code is not changed while the tag is on. When the cause is settled the tags are removed (`set-blocked.ps1 -Clear`) and the work carries on. If Martin does not approve a revised spec, the item stays tagged until he decides.
 
-**Watching.** Each WKR watches its item, and the Package's children, for changes and acts on them. A manager runs a watchdog: it pulls work only within the WIP limits, checks every In Progress item is either moving or waiting for a known reason, restarts a hung step once, and brings anything it cannot resolve to Martin's attention.
+**Watching.** Each WKR watches its item, and a parent's WPs, for changes and acts on them. A manager runs a watchdog: it pulls work only within the WIP limits, checks every In Progress item is either moving or waiting for a known reason, restarts a hung step once, checks in with each worker on a cadence, asking whether it is following the rules, whether it is still working, and what it needs to move forward, and brings anything it cannot resolve to Martin's attention.
 
 **Questions.** Every question about an item has an id on that item (`Q-1`, `Q-2`, …) and an entry in its Questions section: the question, the options if any, who it is for, and whether it is open or answered. An answer is recorded against its id, quoted with the date and who gave it, so each question can be followed from asked to answered.
 
@@ -98,7 +103,7 @@ Every item goes through every stage and writes every section its type asks for. 
 
 ## Outcome Done: it works for real
 
-Every outcome check defined in Specifying is run against the real system and passes, including each child's or rider's checks. Martin agreed these checks at the Definition of Ready, so no further approval is needed here.
+Every outcome check defined in Specifying is run against the real system and passes, including each child's or rider's checks. Martin agreed these checks when he agreed the spec, so no further approval is needed here.
 
 ## Passing Output Done and Outcome Done
 
@@ -113,18 +118,18 @@ For Output Done, the automated checks are the build, the tests and the docs chec
 
 ## Product outcome and worker outcome
 
-- **Product outcome:** what the product is being improved towards now, in Martin's words. It decides which work is selected. It is recorded in `.specify/memory/product-outcome.md` as `Outcome: <what>` and `Words: <what Martin said>`. No spec is started without one: Refined to Specifying fails until it is there.
-- **Worker outcome (the Purpose):** the one outcome a worker exists to deliver. It governs the worker's focus. A worker is not Ready without it: Specified to Building fails unless the WKR file's front matter has `purpose:` and `paths:`.
+- **Product outcome:** what the product is being improved towards now, in Martin's words. It decides which work is selected. It is recorded in `.specify/memory/product-outcome.md` as `Outcome: <what>` and `Words: <what Martin said>`. No spec is started without one: Ready to specify to Specifying fails until it is there.
+- **Worker outcome (the Purpose):** the one outcome a worker exists to deliver. It governs the worker's focus. A worker cannot start Building without it: Ready to build to Building fails unless the WKR file's front matter has `purpose:` and `paths:`.
 
 ## The worker's Purpose decides scope
 
-A worker delivers one outcome, its Purpose. The item's record, `specs/<issue>-<name>/item.md`, opens with it, in one or two sentences, and with the `paths` the item may edit. Refining writes both, and Martin agrees them at Ready.
+A worker delivers one outcome, its Purpose. The item's record, `specs/<issue>-<name>/item.md`, opens with it, in one or two sentences, and with the `paths` the item may edit. Refining writes both, and Martin agrees them when he agrees the spec.
 
 - Asked for something outside it, the worker answers: "This worker is working on {Purpose}; {the ask} is outside it. Do you want to add it to my scope?" It acts only on a yes, then adds it to the Purpose.
 - It hands back only what is outside the Purpose or an extra it can finish without. That goes on the item as a proposed follow-up.
 - A bug or a required refactor is never handed back: the Definition of Done places it.
 
-Product code (`productPaths` in `.specify/memory/workflow.json`) is changed only for an item in Building, Validating or In review, which it reaches only through Refining, Martin's approval of the spec and the Ready gate. The guard blocks any other edit to it, including one on a branch with no item.
+Product code (`productPaths` in `.specify/memory/workflow.json`) is changed only for an item in Building, Validating or In review, which it reaches only through Refining, Martin's approval of the spec and the Agreed gate. The guard blocks any other edit to it, including one on a branch with no item.
 
 A worker's chat is named `[#{issue}][{state}] - {system} - {topic}`, for example `[#3278][Refining] - Work items - Clean up xyz`, and renamed each time the item changes state.
 
@@ -145,7 +150,7 @@ The guard enforces this. Before an edit, or a shell command that writes, on a br
 1. You tell the AI the feedback and who it came from. The AI writes a Feedback issue, shows it to you, and creates it when you say yes.
 2. When it is assessed, you decide what it becomes:
    - **built as Feedback**, when it is a small change to an existing feature: it goes through the states with the light bar;
-   - grouped into a **Package**, with other items;
+   - grouped with other options into one **WP**;
    - a **Bug** or a **Product Backlog Item**: the AI creates the new issue and closes the Feedback with a link;
    - **nothing**: the reason is recorded, and it goes to Removed.
 

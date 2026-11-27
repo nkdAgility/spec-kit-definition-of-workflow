@@ -43,7 +43,7 @@ try {
 
     # 2. The preset wraps the stock prompts rather than replacing them.
     $composed = Get-Content .specify\presets\engineering\.composed\speckit.specify.md -Raw
-    Check 'preset wraps specify (stock text kept, DoR added)' ($composed -match 'Definition of Ready' -and $composed.Length -gt 2000)
+    Check 'preset wraps specify (stock text kept, Agreed gate added)' ($composed -match 'Agreed gate' -and $composed.Length -gt 2000)
 
     # 3. A non-zero shell exit fails its step and stops the run.
     @"

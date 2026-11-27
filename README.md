@@ -13,7 +13,7 @@ Spec Kit is pinned in `tests/upgrade/speckit-version.txt` (now v1.4.1).
 | Workflow as code | `extensions/engineering-checks/workflow/` | Built. The approved Definition of Workflow as data (`workflow.default.json`); `move-state.ps1` is the only way state changes and checks the policy first; `manager.ps1` pulls within WIP limits, moves work forward, finds hung work and writes what waits on Martin. Board adapters: GitHub (state labels) and a file board for tests. WIP limits and hang times are placeholders until Martin sets them. |
 | Adoption | `workflows/adopt/`, `scripts/adopt-*.ps1` | Built. The `nkda-adopt` workflow: board set-up, docs conversion plan (approved by Martin) applied with `git mv`, reconcile dry run (approved by Martin) applied through recorded moves, carry-over from the old system, and a final check. |
 | Refining | `workflows/refine/` | Built. The `nkda-refine` workflow. |
-| `engineering` preset | `presets/engineering/` | Built. Wraps stock `specify` (Definition of Ready) and `implement` (Definition of Done). |
+| `engineering` preset | `presets/engineering/` | Built. Wraps stock `specify` (the Agreed gate) and `implement` (Definition of Done). |
 | Engineering overlays | `workflows/overlays/` | Built for `speckit`, `bugfix` and `assess`. |
 | `engineering` bundle | `bundles/engineering/` | Manifest written. Installing it needs the catalogues, which need a release. |
 | Upgrade test | `tests/upgrade/run.ps1`, `.github/workflows/upgrade-test.yml` | Built. Passes on v1.4.1. |

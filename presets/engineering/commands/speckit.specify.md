@@ -1,11 +1,11 @@
 ---
-description: "Stock specify, plus the Definition of Ready"
+description: "Stock specify, plus the spec's Agreed gate"
 strategy: wrap
 ---
 
 {CORE_TEMPLATE}
 
-## Definition of Ready
+## Agreed gate
 
 The item in `.specify/items/current.json` is the source. Write the spec into the item's own folder, `specs/<issue>-<name>/` (it already holds the item's record, `item.md`): run the feature script with `-Number <issue> -AllowExistingBranch` and the folder's name after the number as `-ShortName`, so `spec.md`, `plan.md` and `tasks.md` go there, not in a new numbered folder. The spec is ready only when it states:
 

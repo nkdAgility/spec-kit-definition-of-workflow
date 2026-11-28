@@ -1422,6 +1422,30 @@ Describe 'guard: only what a command writes, comments in paths, and folder/**' {
     It 'matches a folder against its own folder/** path' { AskX 'Remove-Item -Recurse tools/e2e/scenarios/t9' | Should -BeFalse }
     It 'does not take a > inside a quoted string for a redirection' { AskX '$b = gh api repos/o/n/pulls/1/reviews/2 --jq .body; $b -replace ''<[^>]+>'','''' -replace ''^\s*>\s*>?\s*'',''''' | Should -BeFalse }
     It 'still asks for a real redirection outside the paths' { AskX 'gh api x > src/Other/out.txt' | Should -BeTrue }
+    It 'does not ask about a redirect to the temp folder, written with an environment variable' {
+        AskX 'pwsh -File gate.ps1 *> "$env:TEMP\gate.log"' | Should -BeFalse
+        AskX 'pwsh -File gate.ps1 > ${env:TEMP}/gate.log' | Should -BeFalse
+        AskX 'pwsh -File gate.ps1 > %TEMP%\gate.log' | Should -BeFalse
+    }
+    It 'does not ask about a redirect to a variable it cannot follow' { AskX 'gh api x > $logPath' | Should -BeFalse }
+    It 'follows a variable assigned in the same command' {
+        AskX '$f=''src/Other/x.cs''; Set-Content $f ''text''' | Should -BeTrue
+        AskX '$log="$env:TEMP\a.log"; pwsh -File g.ps1 *> $log' | Should -BeFalse
+    }
+    It 'does not read the text being added as the file' { AskX '$f=(gci specs).FullName; Add-Content $f "`nSpec agreed: Spec agreed"' | Should -BeFalse }
+    It 'does not read a here-string as a command' {
+        AskX "`$t = @'`nrm src/Other/x.cs`n<html><body>busy</body></html> > src/Other/y`n'@; Set-Content tools/e2e/scenarios/t9/a.ps1 `$t" | Should -BeFalse
+        AskX "git commit -q -m @'`nScope -All; rm -rf src/Other`n'@" | Should -BeFalse
+    }
+    It 'does not take git rm for rm, nor a flag for a path' {
+        AskX 'git rm -r -q --cached specs/1-x' | Should -BeFalse
+        AskX 'rm -- src/Other/x.cs' | Should -BeTrue
+    }
+    It 'does not take an expression for a path' {
+        AskX '$t=[IO.Path]::GetTempPath(); ./x.ps1 *> (Join-Path $t ''c.log'')' | Should -BeFalse
+        AskX 'Set-Content (Resolve-Path src/Other/x.cs) ''y''' | Should -BeFalse
+    }
+    It 'treats .specify/feature.json as the workflow''s own file' { AskX 'Set-Content .specify/feature.json ''{}''' | Should -BeFalse }
     It 'does not ask about a file git ignores, such as test output' {
         AskX 'Remove-Item testResults.xml -ErrorAction SilentlyContinue' | Should -BeTrue
         'testResults.xml' | Set-Content "$gx/.gitignore"

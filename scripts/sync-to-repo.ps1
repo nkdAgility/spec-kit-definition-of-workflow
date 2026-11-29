@@ -16,7 +16,10 @@ $commit = if ($AllowUncommitted) { $null } else { (git -C $src rev-parse HEAD).T
 # Draft until ready: the target's pull request is marked draft before anything in it changes.
 Push-Location $Target
 try {
-    $out = gh pr view --json number,isDraft,state 2>&1
+    # gh 2.106 writes a hint to stderr after `gh pr view` on an open pull request: only stdout is JSON.
+    $all = gh pr view --json number,isDraft,state 2>&1
+    $out = ($all | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join "`n"
+    if ($LASTEXITCODE -ne 0) { $out = ($all | ForEach-Object { "$_" }) -join ' ' }
     if ($LASTEXITCODE -eq 0) {
         $pr = "$out" | ConvertFrom-Json
         if ($pr.state -eq 'OPEN' -and -not $pr.isDraft) {

@@ -42,3 +42,5 @@
 - 2026-11-26: The operator runs only the commands the workflow reserves for them (`operatorOnly`); agents run everything else. Replaces the 2026-11-20 note "Martin never runs anything on the command line".
 
 - 2026-11-29: Agents challenge Martin where they think he is wrong, with the reason, rather than accepting what he says (Martin).
+
+- 2026-11-29: Everything in nkda-speckit core works for every repo that syncs from it (Martin). A repo-specific shape (layers, systems, tools) is a per-repo setting, never a core default that only fits one repo.

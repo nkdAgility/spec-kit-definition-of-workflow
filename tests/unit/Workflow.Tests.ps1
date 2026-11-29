@@ -1605,3 +1605,36 @@ Describe 'Vertical slice check' {
         Get-SliceProblem (S "### Step 1: x`n- Shows: migrate output`n- CLI: migrate`n- Data: d") @('CLI', 'Data') | Should -BeNullOrEmpty
     }
 }
+Describe 'status.ps1 reports the facts for each WP' {
+    BeforeAll {
+        $script:st = Join-Path $repo 'extensions\engineering-checks\scripts\status.ps1'
+        $script:sr = Join-Path ([IO.Path]::GetTempPath()) "st-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$sr/.specify/memory", "$sr/.specify/manager", "$sr/bin" | Out-Null
+        git -C $sr init -q 2>$null
+        $cfg = Get-Content (Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+        $cfg.board = @{ adapter = 'file'; path = 'board.json' }
+        $cfg | ConvertTo-Json -Depth 20 | Set-Content "$sr/.specify/memory/workflow.json"
+        @{ items = @(
+            @{ id = 1; title = 'one'; type = 'Bug'; state = 'Building'; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @() },
+            @{ id = 2; title = 'two'; type = 'Bug'; state = 'Validating'; tags = @('blocked'); createdAt = '2026-11-01T00:00:00Z'; body = "WKR: WKR-9`n## Questions`n`n- Q-1 which way? open"; comments = @() },
+            @{ id = 3; title = 'three'; type = 'Bug'; state = 'Proposed'; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @() }
+        ) } | ConvertTo-Json -Depth 6 | Set-Content "$sr/board.json"
+        @{ '1' = @{ wkr = 'WKR-9'; moves = @() } } | ConvertTo-Json -Depth 5 | Set-Content "$sr/.specify/manager/board-state.json"
+        # A stand-in gh: no pull requests, no runs.
+        "@echo off`r`nexit /b 1" | Set-Content "$sr/bin/gh.cmd"
+        function Invoke-St([switch]$J) { $o = $env:PATH; $env:PATH = "$sr\bin;$o"; try { Push-Location $sr; if ($J) { pwsh -NoProfile -File $st -Json } else { pwsh -NoProfile -File $st } } finally { Pop-Location; $env:PATH = $o } }
+    }
+    AfterAll { Remove-Item $sr -Recurse -Force -ErrorAction SilentlyContinue }
+    It 'lists every WP with a WKR or In Progress, numbered within its WKR, and not the rest' -Skip:(-not $IsWindows) {
+        $r = (Invoke-St -J | Out-String | ConvertFrom-Json).rows
+        @($r).Count | Should -Be 2
+        ($r | Where-Object item -eq 1).wkr | Should -Be 'WKR-9'
+        ($r | ForEach-Object wp | Sort-Object) -join ',' | Should -Be '1/2,2/2'
+        ($r | Where-Object item -eq 2).questions | Should -Be 'Q-1'
+    }
+    It 'puts open questions and blocked tags under Waiting on Martin, and leaves Doing to the manager' -Skip:(-not $IsWindows) {
+        $t = Invoke-St | Out-String
+        $t | Should -Match '(?m)^- WKR-9 #2: Q-1, blocked'
+        $t | Should -Match '\| _manager_ \|'
+    }
+}

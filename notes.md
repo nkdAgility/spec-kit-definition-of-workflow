@@ -44,3 +44,5 @@
 - 2026-11-29: Agents challenge Martin where they think he is wrong, with the reason, rather than accepting what he says (Martin).
 
 - 2026-11-29: Everything in nkda-speckit core works for every repo that syncs from it (Martin). A repo-specific shape (layers, systems, tools) is a per-repo setting, never a core default that only fits one repo.
+
+- 2026-11-29: Paid resources are kept to a minimum (Martin): CI runs cost money. Changes are made and validated locally, then pushed together; review comments are all addressed first, then pushed once, never one push per comment.

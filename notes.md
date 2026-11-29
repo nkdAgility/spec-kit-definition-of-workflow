@@ -40,3 +40,5 @@
 - 2026-11-23: Doing things properly beats doing things fast (Martin). An option that saves time by cutting a corner is not valid while a proper option exists.
 
 - 2026-11-26: The operator runs only the commands the workflow reserves for them (`operatorOnly`); agents run everything else. Replaces the 2026-11-20 note "Martin never runs anything on the command line".
+
+- 2026-11-29: Agents challenge Martin where they think he is wrong, with the reason, rather than accepting what he says (Martin).

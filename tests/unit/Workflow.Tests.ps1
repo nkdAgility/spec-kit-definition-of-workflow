@@ -1632,9 +1632,9 @@ Describe 'status.ps1 reports the facts for each WP' {
         ($r | ForEach-Object wp | Sort-Object) -join ',' | Should -Be '1/2,2/2'
         ($r | Where-Object item -eq 2).questions | Should -Be 'Q-1'
     }
-    It 'puts open questions and blocked tags under Waiting on Martin, and leaves Doing to the manager' -Skip:(-not $IsWindows) {
+    It 'puts open questions and blocked tags under Waiting on Martin, and leaves the worker state for the manager to check' -Skip:(-not $IsWindows) {
         $t = Invoke-St | Out-String
         $t | Should -Match '(?m)^- WKR-9 #2: Q-1, blocked'
-        $t | Should -Match '\| _manager_ \|'
+        $t | Should -Match '\| Worker state \|'; $t | Should -Match '\| \(not checked\) \|'
     }
 }

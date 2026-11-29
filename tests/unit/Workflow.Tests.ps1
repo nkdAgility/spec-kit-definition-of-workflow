@@ -190,7 +190,7 @@ Describe 'Move-WorkItem: the policy decides' {
         ($r.failures -join ' ') | Should -Not -Match 'is full'
     }
     It 'applies type-specific checks only to that type' {
-        $body = "## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Vertical slice`n`nall layers`n`nWP approved: yes (Martin)`n"
+        $body = "## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)`n"
         $x = Ctx (New-Board @((Item 1 'Refining' $body 'Bug'), (Item 2 'Refining' $body 'Feedback')))
         (Step-Item $x 1 'Ready to specify').failures | Should -Contain "a Bug needs a 'Reproduction' section showing it fails on main"
         (Step-Item $x 2 'Ready to specify').ok | Should -BeTrue
@@ -262,7 +262,7 @@ Describe 'Invoke-WorkflowManager' {
         @((& $x.ad.GetItems) | Where-Object state -eq 'Specifying').Count | Should -Be 2
     }
     It 'moves work forward when its policy passes, and leaves it when not' {
-        $ok = "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Vertical slice`n`nall layers`n`nWP approved: yes (Martin)"
+        $ok = "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)"
         $x = Ctx (New-Board @((Item 1 'Refining' $ok 'Feedback'), (Item 2 'Refining' '' 'Feedback')))
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
         StateOf $x 1 | Should -Not -Be 'Refining'
@@ -293,12 +293,16 @@ Describe 'Invoke-WorkflowManager' {
 
 Describe 'Passing Output Done and Outcome Done' {
     BeforeAll {
-        function Ev($conf, $reasons = "Reasons:`n- blind review clean, one doubt on naming") { "## Output done evidence`n`nConfidence: $conf%`nRaised by: nothing worth the cost`n$reasons`n" }
+        function Ev($conf, $reasons = "Reasons:`n- blind review clean, one doubt on naming") { "Slice reached: Screen page.razor, API x.cs, MCP tools.cs, Data not needed: reads only`n`n## Output done evidence`n`nConfidence: $conf%`nRaised by: nothing worth the cost`n$reasons`n" }
         function Check($x, $id) { Test-Move -Config $x.cfg -Item (& $x.ad.GetItem $id) -To 'Validating' -Adapter $x.ad -Root $x.root -SkipScripts }
     }
     It 'passes manual validation at 85% with reasons' {
         $x = Ctx (New-Board @(Item 1 'Building' (Ev 85)))
         (Check $x 1).failures | Should -BeNullOrEmpty
+    }
+    It 'refuses Output Done with no Slice reached line' {
+        $x = Ctx (New-Board @(Item 1 'Building' ((Ev 85) -replace '(?m)^Slice reached:[^\n]*\n', '')))
+        ((Check $x 1).failures -join ' ') | Should -Match 'Slice reached'
     }
     It 'refuses below 85%' {
         $x = Ctx (New-Board @(Item 1 'Building' (Ev 84)))
@@ -410,7 +414,7 @@ Describe 'Adoption: reconcile dry run and apply' {
     It 'maps old labels to new states, but only as far as the evidence supports' {
         $x = Ctx (New-Board @(
             (Item 1 'Proposed' '' 'Bug' @('triage')),
-            (Item 2 'Proposed' "Approved: yes`nWKR: WKR-2`n## Scope`n`na`n`n## Sources read`n`nb`n`n## Reproduction`n`nfails`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Vertical slice`n`nall layers`n`nWP approved: yes (Martin)" 'Bug' @('state:fixing')),
+            (Item 2 'Proposed' "Approved: yes`nWKR: WKR-2`n## Scope`n`na`n`n## Sources read`n`nb`n`n## Reproduction`n`nfails`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)" 'Bug' @('state:fixing')),
             (Item 3 'Proposed' '' 'Bug' @('state:in-review'))))
         $plan = Get-AdoptionPlan -Config $x.cfg -Adapter $x.ad -Root $x.root
         ($plan | Where-Object id -eq 1).new | Should -Be 'Proposed'
@@ -1135,10 +1139,17 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
             '{"number":1}' | Set-Content "$d/.specify/items/current.json"
             'the spec as presented' | Set-Content "$d/specs/001-x/spec.md"
             $h = (Get-TextHash "$d/specs/001-x/spec.md")
-            "# WKR-1`nWorking spec: ``specs/001-x/spec.md```nSpec presented: specs/001-x/spec.md sha256 $h`nSpec agreed: yes build it as written" | Set-Content "$d/.specify/wkr/1.md"
+            "# WKR-1`nWorking spec: ``specs/001-x/spec.md```n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nSpec presented: specs/001-x/spec.md sha256 $h`nSpec agreed: yes build it as written" | Set-Content "$d/.specify/wkr/1.md"
             $d
         }
         function Invoke-Sa($d) { Push-Location $d; try { pwsh -NoProfile -File $sa 2>$null | Out-Null; $LASTEXITCODE } finally { Pop-Location } }
+    }
+    It 'refuses to record the approval of a plan with a horizontal step' {
+        $d = New-SaRepo; $f = "$d/.specify/wkr/1.md"
+        (Get-Content $f -Raw).Replace('- Shows: page x', '- Shows: not needed: plumbing first') | Set-Content $f
+        Invoke-Sa $d | Should -Be 1
+        (Get-Content $f -Raw) | Should -Not -Match '(?m)^Spec version:'
+        Remove-Item $d -Recurse -Force
     }
     It 'binds the presented version' {
         $d = New-SaRepo; Invoke-Sa $d | Should -Be 0
@@ -1246,7 +1257,7 @@ Describe 'auto-advance: the item moves as soon as its evidence meets the policy'
         }
         function Invoke-Aa($d, $file) { @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $d $file) } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $aa }
         function StateIn($d) { ((Get-Content "$d/board.json" -Raw | ConvertFrom-Json).items | Where-Object id -eq 5).state }
-        $script:refined = "# WKR-5`n## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Vertical slice`n`nall layers`n`nWP approved: yes (Martin)"
+        $script:refined = "# WKR-5`n## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)"
     }
     It 'moves a Refining item to Ready to specify once its record meets the policy' {
         $d = New-AaRepo 'Refining' $refined
@@ -1293,7 +1304,7 @@ Describe 'The manager reads a worker''s record from its worktree, and gives a re
         $x = Ctx (New-Board @(Item 1 'Refining' '' 'Feedback'))
         $wt = Join-Path ([IO.Path]::GetTempPath()) "wt-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$wt/.specify/wkr" | Out-Null
-        "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Vertical slice`n`nall layers`n`nWP approved: yes (Martin)" | Set-Content "$wt/.specify/wkr/1.md"
+        "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)" | Set-Content "$wt/.specify/wkr/1.md"
         Get-ItemEvidence (& $x.ad.GetItem 1) $x.root | Should -Not -Match 'Rubber duck'
         Set-StoredWorktree 1 $wt
         Get-ItemEvidence (& $x.ad.GetItem 1) $x.root | Should -Match 'Rubber duck'
@@ -1552,5 +1563,38 @@ Describe 'docs-check reads a Docs unchanged reason from the approved spec' {
         'changed after approval' | Add-Content "$d/specs/7-x/assessment.md"; git -C $d add -A
         Push-Location $d; try { pwsh -NoProfile -File $dk2 -Base main 2>$null | Out-Null; $LASTEXITCODE | Should -Be 1 } finally { Pop-Location }
         Remove-Item $d -Recurse -Force
+    }
+}
+
+Describe 'Vertical slice check' {
+    BeforeAll {
+        Import-Module (Join-Path $repo 'extensions\engineering-checks\workflow\Workflow.psm1') -Force
+        $script:L = @('Screen', 'API', 'MCP', 'Data')
+        function S([string]$steps) { "## Vertical slice`n`n$steps`n`n## Next`n" }
+    }
+    It 'passes a step that shows its result, with no layers set (the core default)' {
+        Get-SliceLayers @{} | Should -BeNullOrEmpty
+        Get-SliceProblem (S "### Step 1: migrate links`n- Shows: devopsmigration execute reports each link") @() | Should -BeNullOrEmpty
+    }
+    It 'passes a step with every one of the repo''s layers' { Get-SliceProblem (S "### Step 1: see posts`n- Shows: Syndication page`n- Screen: page`n- API: GET /p`n- MCP: list_p`n- Data: not needed: reads only") $L | Should -BeNullOrEmpty }
+    It 'refuses a missing section or no steps' {
+        Get-SliceProblem "## Other`n`nx" $L | Should -Match 'no .Vertical slice.'
+        Get-SliceProblem (S 'all layers') $L | Should -Match 'no steps'
+    }
+    It 'refuses a step with no Shows, or Shows not needed (the #207 case)' {
+        Get-SliceProblem (S "### Step 1: import posts`n- API: import") @() | Should -Match 'no Shows line'
+        Get-SliceProblem (S "### Step 1: import posts`n- Shows: not needed: later") @() | Should -Match 'Shows is empty'
+    }
+    It 'refuses a missing or empty layer the repo sets' {
+        Get-SliceProblem (S "### Step 1: x`n- Shows: s`n- Screen: page`n- API: GET`n- Data: table") $L | Should -Match 'Step 1: x: no MCP line'
+        Get-SliceProblem (S "### Step 1: x`n- Shows: s`n- Screen: page`n- API: tbd`n- MCP: t`n- Data: d") $L | Should -Match 'API is empty'
+    }
+    It 'refuses not needed with no reason' { Get-SliceProblem (S "### Step 1: x`n- Shows: s`n- Screen: page`n- API: a`n- MCP: not needed`n- Data: d") $L | Should -Match 'no reason' }
+    It 'checks every step, not only the first' {
+        Get-SliceProblem (S "### Step 1: a`n- Shows: s`n`n### Step 2: b`n- API: a") @() | Should -Match 'Step 2: b: no Shows line'
+    }
+    It 'uses the repo''s own layers' {
+        Get-SliceLayers @{ sliceLayers = @('CLI', 'Data') } | Should -Be @('CLI', 'Data')
+        Get-SliceProblem (S "### Step 1: x`n- Shows: migrate output`n- CLI: migrate`n- Data: d") @('CLI', 'Data') | Should -BeNullOrEmpty
     }
 }

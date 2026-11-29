@@ -696,6 +696,13 @@ Describe 'guard: draft step follows where the write lands' {
         Invoke-G "Set-Content '$gd\repo\a.txt' 'x'" | Should -Match 'ready 7 --undo'
         Invoke-G 'git commit -m x' | Should -Match 'ready 7 --undo'
     }
+    It 'still reads the pull request when gh writes a hint to stderr (gh 2.106)' -Skip:(-not $IsWindows) {
+        $stub = Get-Content "$gd/bin/gh.cmd" -Raw
+        try {
+            "@echo off`r`necho %* >> `"$gd\gh.log`"`r`nif `"%1 %2`"==`"pr view`" echo {`"number`":7,`"isDraft`":false,`"state`":`"OPEN`"}`r`nif `"%1 %2`"==`"pr view`" echo hint: use gh event listen instead of polling 1>&2`r`nexit /b 0" | Set-Content "$gd/bin/gh.cmd"
+            Invoke-G "Set-Content '$gd\repo\a.txt' 'x'" | Should -Match 'ready 7 --undo'
+        } finally { $stub | Set-Content "$gd/bin/gh.cmd" -NoNewline }
+    }
 }
 
 Describe 'guard: pushes to main and force pushes' {

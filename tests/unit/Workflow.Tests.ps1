@@ -707,6 +707,43 @@ Describe 'guard: draft step follows where the write lands' {
             Invoke-G "Set-Content '$gd\repo\a.txt' 'x'" | Should -Match 'ready 7 --undo'
         } finally { $stub | Set-Content "$gd/bin/gh.cmd" -NoNewline }
     }
+    It 'leaves the pull request alone for a write to $env:TEMP, quoted, from inside the repo (#3365)' -Skip:(-not $IsWindows) {
+        Invoke-G 'Remove-Item "$env:TEMP\amtproof-x" -Recurse -Force -ErrorAction SilentlyContinue' | Should -Not -Match 'ready 7 --undo'
+        Invoke-G 'Remove-Item ~\scratch-x -Recurse' | Should -Not -Match 'ready 7 --undo'
+    }
+}
+
+Describe 'Item documents kept as issue artifacts: a worktree without the local copy' {
+    BeforeAll {
+        $script:ga = Join-Path ([IO.Path]::GetTempPath()) "ga-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$ga/.specify/items", "$ga/.specify/memory" | Out-Null; git -C $ga init -q
+        '{"number":9}' | Set-Content "$ga/.specify/items/current.json"
+        '{"states":[],"itemDocs":"artifacts"}' | Set-Content "$ga/.specify/memory/workflow.json"
+        function AskA($cmd) { $out = @{ tool_name = 'PowerShell'; tool_input = @{ command = $cmd }; cwd = $ga } | ConvertTo-Json -Compress -Depth 5 | pwsh -NoProfile -File $guard; if ($out) { ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecisionReason } else { '' } }
+    }
+    AfterAll { Remove-Item $ga -Recurse -Force }
+    It 'guard asks for a write in the repo, naming restore-item-docs.ps1' { AskA 'Set-Content docs/a.md x' | Should -Match 'restore-item-docs\.ps1' }
+    It 'guard asks for a build or test run' { AskA 'Invoke-Pester tests/unit' | Should -Match 'restore-item-docs\.ps1' }
+    It 'guard allows the workflow''s own files' { AskA 'Set-Content specs/9-x/notes.md x' | Should -BeNullOrEmpty }
+    It 'guard has no opinion in "files" mode' {
+        '{"states":[]}' | Set-Content "$ga/.specify/memory/workflow.json"
+        try { AskA 'Set-Content docs/a.md x' | Should -BeNullOrEmpty } finally { '{"states":[],"itemDocs":"artifacts"}' | Set-Content "$ga/.specify/memory/workflow.json" }
+    }
+    It 'Restore-ItemDocs writes each artifact, replaces the placeholder record and keeps a local edit' {
+        InModuleScope Workflow -Parameters @{ R = $ga } {
+            param($R)
+            Mock Get-ItemArtifacts { @([pscustomobject]@{ number = 1; name = 'item.md' }, [pscustomobject]@{ number = 2; name = 'spec.md' }) }
+            Mock Get-ItemArtifactText { if ($Rel -eq 'item.md') { "---`npaths:`n  - src/**`n---" } else { 'spec v2' } }
+            $first = Restore-ItemDocs $R 9 'Fix it'
+            @($first.restored) | Sort-Object | Should -Be @('item.md', 'spec.md')
+            Get-Content (Join-Path $R 'specs/9-fix-it/item.md') -Raw | Should -Match 'src/\*\*'
+            'my edit' | Set-Content (Join-Path $R 'specs/9-fix-it/spec.md')
+            $again = Restore-ItemDocs $R 9 'Fix it'
+            @($again.kept) | Should -Be @('spec.md')
+            @($again.restored).Count | Should -Be 0
+            Get-Content (Join-Path $R 'specs/9-fix-it/spec.md') -Raw | Should -Match 'my edit'
+        }
+    }
 }
 
 Describe 'guard: pushes to main and force pushes' {

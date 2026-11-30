@@ -37,8 +37,16 @@ foreach ($e in Get-ChildItem (Join-Path $src 'extensions') -Directory) {
     # The skills folders that hold this extension's skills: the extension's own .specify-dev/agent-commands/<agent>/
     # and each agent's skills folder (a dot folder at the repo root).
     $folders = @(Get-ChildItem (Join-Path $Target ".specify/extensions/$($e.Name)/.specify-dev/agent-commands") -Directory -ErrorAction SilentlyContinue | ForEach-Object FullName) +
-        @(Get-ChildItem $Target -Directory -Force -Filter '.*' -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'skills' } | Where-Object { Test-Path $_ })
+        @(Get-ChildItem $Target -Directory -Force -Filter '.*' -ErrorAction SilentlyContinue | ForEach-Object { Resolve-SkillsFolder (Join-Path $_.FullName 'skills') } | Where-Object { Test-Path $_ })
     $folders = @($folders | Where-Object { Get-ChildItem $_ -Directory -Filter "speckit-$($e.Name)-*" -ErrorAction SilentlyContinue })
+    # A skill written as a link whose target does not resolve (a relative link made for .claude/skills/<name>/, where
+    # .claude/skills is itself a link elsewhere) is removed, so it is written below as a real file.
+    foreach ($dir in $folders) {
+        foreach ($l in Get-ChildItem $dir -Recurse -Force -Filter SKILL.md -ErrorAction SilentlyContinue | Where-Object { $_.LinkType -and $_.Directory.Name -like "speckit-$($e.Name)-*" }) {
+            $t = "$(@($l.Target)[0])"; $abs = if ([IO.Path]::IsPathRooted($t)) { $t } else { [IO.Path]::GetFullPath((Join-Path $l.DirectoryName $t)) }
+            if (-not [IO.File]::Exists($abs)) { Remove-Item $l.FullName -Force; "replaced the broken link $($l.FullName.Substring($Target.Length + 1))" }
+        }
+    }
     foreach ($c in Get-ChildItem (Join-Path $e.FullName 'commands') -Filter *.md -ErrorAction SilentlyContinue) {
         $n = "speckit-$($e.Name)-$($c.BaseName)"; $text = Get-SkillText $e.Name $c.FullName
         foreach ($p in Get-SkillCopies $Target $e.Name $n) { [IO.File]::WriteAllText($p, $text) }

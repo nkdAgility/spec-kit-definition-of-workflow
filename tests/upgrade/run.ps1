@@ -8,8 +8,9 @@ $sk = "git+https://github.com/github/spec-kit.git@$SpecKit"
 $work = Join-Path ([IO.Path]::GetTempPath()) "nkda-upgrade-$([guid]::NewGuid().ToString('N').Substring(0,8))"
 New-Item -ItemType Directory $work | Out-Null
 $failures = [Collections.Generic.List[string]]::new()
-function Spec { $out = uvx --from $sk specify @args 2>&1; $script:code = $LASTEXITCODE; $out }
-function Check([string]$name, [bool]$ok) { if ($ok) { "PASS $name" } else { "FAIL $name"; $failures.Add($name) } }
+function Spec { $out = uvx --from $sk specify @args 2>&1; $script:code = $LASTEXITCODE; $script:lastOut = $out; $out }
+# A failed check shows the output of the last specify command, so a CI failure says why.
+function Check([string]$name, [bool]$ok) { if ($ok) { "PASS $name" } else { "FAIL $name"; if ($script:lastOut) { $script:lastOut | Select-Object -Last 30 | ForEach-Object { "    $_" } }; $failures.Add($name) } }
 
 Push-Location $work
 try {

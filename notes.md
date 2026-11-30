@@ -48,3 +48,5 @@
 - 2026-11-29: Paid resources are kept to a minimum (Martin): CI runs cost money. Changes are made and validated locally, then pushed together; review comments are all addressed first, then pushed once, never one push per comment.
 
 - 2026-11-30: Permanent names (Martin): every name that cannot easily be changed later without a lot of work is listed in the spec and approved with it. A new permanent name needed part way through blocks the item until the operator approves it.
+
+- 2026-11-30: Scope of the nkda-speckit session (Martin): it manages nkda-speckit, and in subscribing repos only adapts the nkda-speckit pieces. It never takes any action that affects a product.

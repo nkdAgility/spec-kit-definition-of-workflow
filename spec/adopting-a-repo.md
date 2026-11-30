@@ -35,7 +35,7 @@ Adopting a repo includes a reconcile: the workflow is set up on the repo's board
    - Status comments are kept.
    - Old state labels are removed only after the new states are set.
    - The repo's old Definition of Workflow is marked as replaced, and the old tool is switched off so it no longer sets the board's Status. The old definition is retired once the repo meets every intent.
-7. **Check it with one manager pass.** Every open item must be in a valid state, no WIP limit may already be broken, and the attention list must be shown to Martin.
+7. **Check it with one manager pass.** Every open item must be in a valid state. A state over its WIP limit after adoption is listed and worked down: nothing new is pulled into it until it is back within its limit. Limits are never raised to fit the adoption. The attention list is shown to Martin.
 
 ## How Spec Kit runs it
 

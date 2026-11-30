@@ -203,7 +203,7 @@
         },
         {
           "type": "pattern",
-          "pattern": "(?m)^WP approved:\\s*\\S",
+          "pattern": "(?m)^WP approved:[ \\t]*\\S",
           "message": "no 'WP approved:' line with Martin's words approving the WP as written"
         },
         {

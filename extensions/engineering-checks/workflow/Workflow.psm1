@@ -939,7 +939,10 @@ function Invoke-AdoptionApply {
     param($Config, $Adapter, [object[]]$Plan, [string]$Root = '.')
     foreach ($p in $Plan) {
         $item = & $Adapter.GetItem $p.id
-        if ($item.state -ne $p.new) {
+        # A new issue reads as its category's first state from the built-in Status before its state field is set,
+        # so an item whose state field is empty is set even when it already reads as the planned state.
+        $unset = $item -is [System.Collections.IDictionary] -and $item.Contains('stateSet') -and -not $item['stateSet']
+        if ($item.state -ne $p.new -or $unset) {
             $rec = [ordered]@{ from = $item.state; to = $p.new; shift = 'Adopted'; at = (Get-Date).ToUniversalTime().ToString('o'); reason = "adopted from $(if ($p.old) { $p.old } else { 'no old state' })" }
             & $Adapter.SetState $item $p.new
             Add-StoredMove $item.id $rec

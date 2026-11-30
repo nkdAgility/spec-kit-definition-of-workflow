@@ -448,6 +448,14 @@ Describe 'Adoption: reconcile dry run and apply' {
         $i.tags | Should -Not -Contain 'ready'
         @(Get-ItemMoves $i)[-1].reason | Should -Be 'adopted from ready'
     }
+    It 'sets the state of an item whose state field is empty, even when it already reads as the planned state' {
+        # The Hub, 2026-11-30: 280 new issues read as Proposed from their Status, so their NKDA-STATE was never set.
+        $x = Ctx (New-Board @(Item 1 'Proposed'))
+        $ad = @{} + $x.ad
+        $ad.GetItem = { param($id) $i = & $x.ad.GetItem $id; $i.stateSet = $false; $i }.GetNewClosure()
+        Invoke-AdoptionApply -Config $x.cfg -Adapter $ad -Plan @(@{ id = 1; new = 'Proposed'; old = 'proposed'; removeTags = @() }) -Root $x.root
+        @(Get-ItemMoves (& $x.ad.GetItem 1) | Where-Object { $_.shift -eq 'Adopted' }).Count | Should -Be 1
+    }
 }
 
 Describe 'docs-check: the docs are reconciled into docs/specs/' {

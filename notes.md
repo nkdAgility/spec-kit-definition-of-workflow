@@ -50,3 +50,5 @@
 - 2026-11-30: Permanent names (Martin): every name that cannot easily be changed later without a lot of work is listed in the spec and approved with it. A new permanent name needed part way through blocks the item until the operator approves it.
 
 - 2026-11-30: Scope of the nkda-speckit session (Martin): it manages nkda-speckit, and in subscribing repos only adapts the nkda-speckit pieces. It never takes any action that affects a product.
+
+- 2026-11-30: Adoption ignores WIP limits (Martin): items go to the state their evidence supports, then the board is worked down until each limit is met. Limits are never raised to fit the adoption.

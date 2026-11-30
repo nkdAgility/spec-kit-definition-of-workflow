@@ -6,11 +6,12 @@ description: "Refining: gather what is needed to understand the item before any 
 
 For the item in `.specify/items/current.json`:
 
-1. Read the source-of-truth docs for the area it touches (the post-build docs folder, `docsRoot` in `.specify/memory/workflow.json`, default `docs/specs/`, by the repo's list of systems and their paths).
-2. Work out the paths it will touch and what is out of scope.
-3. For a Bug, reproduce it on `main` and record the exact steps and the result.
-4. Rubber duck it: explain the item plainly, start to end — what it changes, for whom, and what it touches — and write down every gap that explaining it shows.
-5. Check the approach and the paths it touches against each of the repo's architecture rules (its constitution and `platform/specs/` rules). One finding per rule it breaks.
+1. Read both lexicons: nkda-speckit's shared one (`spec/lexicon.md` in the shared source) and the repo's own (`lexicon.md` in the post-build docs folder). Use their terms, never a synonym; a term the two define differently is a question for Martin.
+2. Read the source-of-truth docs for the area it touches (the post-build docs folder, `docsRoot` in `.specify/memory/workflow.json`, default `docs/specs/`, by the repo's list of systems and their paths).
+3. Work out the paths it will touch and what is out of scope.
+4. For a Bug, reproduce it on `main` and record the exact steps and the result.
+5. Rubber duck it: explain the item plainly, start to end — what it changes, for whom, and what it touches — and write down every gap that explaining it shows.
+6. Check the approach and the paths it touches against each of the repo's architecture rules (its constitution and `platform/specs/` rules). One finding per rule it breaks.
 
 $ARGUMENTS
 

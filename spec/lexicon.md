@@ -1,0 +1,42 @@
+# Lexicon: the terms every repo shares
+
+These are nkda-speckit's own terms, used the same way in every repo that syncs from it. Each repo also has its own
+lexicon (`{docsRoot}/lexicon.md`) for its own terms. Read both. A repo may add terms; it never redefines one here.
+Where the two disagree, that is a question for Martin. Use the term here, never a synonym.
+
+## Work and its records
+
+- **Item:** one thing on the board, an issue of one of the types below.
+- **Option:** an item that is a candidate piece of work: a Product Backlog Item, a Bug or a Feedback.
+- **Product Backlog Item:** an option for something new.
+- **Bug:** an option for a fault that can be shown to happen.
+- **Feedback:** an option that changes an existing feature.
+- **Future:** a large item, broken down into options in refining.
+- **Work package:** the unit a worker delivers: one option, or several grouped. One pre-build spec, one pull request.
+- **Pre-build spec:** what one item will build, written before any code and approved by Martin. Kept with the item,
+  never on `main`. Never call it "the spec" without the qualifier where post-build docs could be meant.
+- **Post-build docs:** the lasting description of how each part of the repo works, in git under `docsRoot`, updated
+  by each item once it is built.
+- **Item record:** the item's working file (`specs/<id>-<name>/item.md`): its Purpose, `paths` and evidence.
+- **Purpose:** the one outcome a worker exists to deliver, in one or two sentences.
+- **Permanent name:** a name that cannot easily be changed later without a lot of work. Listed in the pre-build spec
+  and approved with it.
+- **Vertical slice:** a step that a user can see or use (`Shows:`) and that covers each of the repo's layers, or says
+  why one is not needed.
+
+## The workflow
+
+- **Category:** one of four, the only fixed part: Proposed, In Progress, Completed, Removed.
+- **State:** a repo's own column, under one category.
+- **Policy:** what must be true for an item to leave its state.
+- **Gate:** a policy that needs Martin's approval in his own words.
+- **WIP limit:** the most items a state may hold at once.
+- **Expedite:** the tag that lets an item into a full state.
+
+## Who does what
+
+- **Operator (Martin):** decides, approves, and runs the commands reserved for him (`operatorOnly`).
+- **MANAGER:** runs one repo's board: pulls items, starts and checks on workers. Never does an item's work.
+- **WKR (worker):** one chat that delivers one or more work packages, in its own worktree and branch.
+- **CONTROL:** the session that changes one repo's workflow, hooks and rule text.
+- **Blind reviewer:** a reviewer that sees only the diff, the item and the rules, never the worker's reasoning.

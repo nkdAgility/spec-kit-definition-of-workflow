@@ -12,7 +12,7 @@
 - 2026-11-19: Martin's standing decision: pushing to this repo needs no further say-so.
 - 2026-11-19: Martin's decision: adopt an engineering repo before building the content pieces. The pilot is azure-devops-migration-tools.
 - 2026-11-19: Martin's decision: Feedback can be built as Feedback, going through the states itself, when it is small and on an existing feature. Otherwise it becomes a Bug or Product Backlog Item, a rider, or is removed. The Definition of Workflow's 'no code for feedback' needs rewording to match; wording not yet approved.
-- 2026-11-27: Martin's decision (supersedes 2026-11-19): the wait states are named Ready to specify (after Refining) and Ready to build (after Specifying). The gate out of Ready to build is Agreed (spec agreed in his words, no open decisions). The term "Definition of Ready" is not used. Package is retired: a WP is one option or several grouped, with one spec and one PR.
+- 2026-11-27: Martin's decision (supersedes 2026-11-19): the wait states are named Refined (after Refining) and Specified (after Specifying), as the board's NKDA-STATE options already are (corrected 2026-11-30, Martin: "The board's options are Refined and Specified ... use them"; no states are renamed or added). The gate out of Ready to build is Agreed (spec agreed in his words, no open decisions). The term "Definition of Ready" is not used. Package is retired: a WP is one option or several grouped, with one spec and one PR.
 - 2026-11-19: Martin's decision: when an item is pulled from Approved into Refining (a free Refining WIP slot), it is given a WKR. The same WKR manages it from Refining through to Closed or Removed.
 - 2026-11-19: Martin's decision: a work item type called Package groups items (for example several Feedback items) that move through the states as one. The Package is the parent (GitHub sub-issues, ADO parent/child); the WKR points at the Package, not its children. Using Package is optional per repo.
 - 2026-11-19: Martin's decision: each WKR watches its backlog item (and its children) for changes. A manager runs the watchdog: it respects the WIP limits, checks each WKR is moving or waiting for a known reason, and brings problems to Martin's attention.
@@ -52,3 +52,7 @@
 - 2026-11-30: Scope of the nkda-speckit session (Martin): it manages nkda-speckit, and in subscribing repos only adapts the nkda-speckit pieces. It never takes any action that affects a product.
 
 - 2026-11-30: Adoption ignores WIP limits (Martin): items go to the state their evidence supports, then the board is worked down until each limit is met. Limits are never raised to fit the adoption.
+
+- 2026-11-30: The board is canonical (Martin: "What it says in github is canonical"). nkda-speckit follows the names on GitHub (states, fields, options); it never asks for them to be added or renamed to match nkda-speckit.
+
+- 2026-11-30: One owner (Martin): the nkda-speckit session holds full control of nkda-speckit and its sync into subscribing repos. Every change goes through it only; no other session changes nkda-speckit or syncs it.

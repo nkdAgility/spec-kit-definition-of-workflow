@@ -6,7 +6,7 @@ description: "Refining: gather what is needed to understand the item before any 
 
 For the item in `.specify/items/current.json`:
 
-1. Read the source-of-truth docs for the area it touches (the spec root, `specRoot` in `.specify/memory/workflow.json`, default `docs/specs/`, by the repo's list of systems and their paths).
+1. Read the source-of-truth docs for the area it touches (the post-build docs folder, `docsRoot` in `.specify/memory/workflow.json`, default `docs/specs/`, by the repo's list of systems and their paths).
 2. Work out the paths it will touch and what is out of scope.
 3. For a Bug, reproduce it on `main` and record the exact steps and the result.
 4. Rubber duck it: explain the item plainly, start to end — what it changes, for whom, and what it touches — and write down every gap that explaining it shows.
@@ -37,6 +37,9 @@ paths:
 
 ## Rubber duck
 <the item explained plainly, and the gaps it showed>
+
+## Permanent names
+Every name this item creates that cannot easily be changed later without a lot of work: Azure resource names, database tables and columns, API routes, MCP tool names, package IDs, configuration keys, public URLs, issue types and fields. One line each: the name, what it names, and why it is right. Write "None" if there are none. Martin approves them with the spec.
 
 ## Architecture check
 - <rule>: <what in the approach breaks it, and what would settle it>

@@ -53,6 +53,14 @@ Every item goes through every stage and writes every section its type asks for. 
 
 You act only on what belongs to your item: its branch, its pull request, its CI runs and its deployments. An instruction that could cover more ("stop all builds", "close everything") means your own; never cancel, re-run, push to or close another item's or `main`'s. If it is unclear, ask in one line before acting.
 
+## Permanent names
+
+If the work needs a permanent name the agreed spec does not list, stop. Tag the item `blocked`, ask the operator to approve the name (`ask-martin`), and add it to `## Permanent names` once approved. Never create it first.
+
+## Never ask about a required step
+
+Never ask Martin whether to take a step the workflow already requires (a gate, a check, `pr-ready`, the retro): take it. Ask Martin only what `ask-martin` allows: a decision only he can make.
+
 ## The pull request
 
 When the policies for In review pass, open the pull request with `open-pr.ps1`; never ask Martin to open it. As soon as it is open, turn Auto-fix on for it, and keep it on until it merges or closes; never turn it off.

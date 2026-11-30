@@ -1,6 +1,6 @@
 # Lexicon: the terms every repo shares
 
-These are nkda-speckit's own terms, used the same way in every repo that syncs from it. Each repo also has its own
+Approved by Martin, 2026-11-30. These are nkda-speckit's own terms, used the same way in every repo that syncs from it. Each repo also has its own
 lexicon (`{docsRoot}/lexicon.md`) for its own terms. Read both. A repo may add terms; it never redefines one here.
 Where the two disagree, that is a question for Martin. Use the term here, never a synonym.
 

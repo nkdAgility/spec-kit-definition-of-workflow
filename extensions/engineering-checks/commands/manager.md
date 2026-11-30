@@ -33,6 +33,10 @@ Run a pass when Martin asks, when a worker reports or is blocked, and when an it
 
 Every open pull request of a worker has Auto-fix on. If one is off, tell that worker to turn it on.
 
+## Keep watch
+
+Start every worker as your own linked session (`start_session`), so each turn it ends reaches you. While any item is In Progress, never end a turn without a wakeup scheduled for your next check-in (`checkInMinutes`); on each wakeup, check every worker as in Checking in. A worker found idle with work it can do is told to continue at once.
+
 ## Checking in
 
 Check in with every worker whose item is In Progress, on the repo's cadence (`checkInMinutes` in `workflow.json`, default 30) and on every pass. Ask it:

@@ -1,6 +1,5 @@
 # Adoption step 3: the reconcile dry run. Writes .specify/adopt/reconcile.json and reconcile.md. Changes nothing.
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $cfg = Get-WorkflowConfig
 $plan = Get-AdoptionPlan -Config $cfg -Adapter (Get-BoardAdapter $cfg)

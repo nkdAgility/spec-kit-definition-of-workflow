@@ -1,7 +1,6 @@
 # Runs before each tool use. Reads the tool call as JSON on stdin.
 # Exits 2 to block (the harness blocks only on exit 2), 0 to allow.
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 try {
     $raw = [Console]::In.ReadToEnd()
     $call = $raw | ConvertFrom-Json

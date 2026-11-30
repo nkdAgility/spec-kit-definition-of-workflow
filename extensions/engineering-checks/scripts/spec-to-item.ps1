@@ -1,6 +1,5 @@
 # Brings the spec's results onto the item: Spec (where it is), and Red team (the challenge); the architecture check is done in Refining.
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 $rec = Join-Path $PSScriptRoot 'record.ps1'
 $root = 'docs/specs'
 if (Test-Path .specify/memory/workflow.json) { $c = Get-Content .specify/memory/workflow.json -Raw | ConvertFrom-Json; $dr = if ($c.PSObject.Properties['docsRoot'] -and $c.docsRoot) { $c.docsRoot } elseif ($c.PSObject.Properties['specRoot'] -and $c.specRoot) { $c.specRoot }; if ($dr) { $root = "$dr".TrimEnd('/') } }

@@ -3,7 +3,6 @@
 # Usage: watch.ps1 -Id 123 [-Root .]
 param([Parameter(Mandatory)]$Id, [string]$Root = '.')
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $cfg = Get-WorkflowConfig -Root $Root
 Sync-ItemWatch -Config $cfg -Id $Id -Root $Root | ConvertTo-Json -Depth 4

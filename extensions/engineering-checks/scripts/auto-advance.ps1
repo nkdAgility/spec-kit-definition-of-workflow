@@ -6,7 +6,6 @@
 # the outcome checks) is left to the workflow step that runs it. It says nothing unless the item moved.
 # It never blocks: any error is reported and the tool call stands.
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 try {
     $call = [Console]::In.ReadToEnd() | ConvertFrom-Json
     $in = $call.tool_input

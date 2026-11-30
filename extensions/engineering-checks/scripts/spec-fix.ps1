@@ -5,7 +5,6 @@
 # Usage: spec-fix.ps1 -Reason "wrote in Martin's answers to Q-5 and Q-7"
 param([Parameter(Mandatory)][string]$Reason, [int]$MaxLines = 12, [int]$MaxChars = 2000)
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $id = (Get-Content .specify/items/current.json -Raw | ConvertFrom-Json).number
 $rec = Get-ItemRecordPath '.' $id

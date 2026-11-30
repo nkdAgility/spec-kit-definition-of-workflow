@@ -4,7 +4,6 @@
 #   pwsh .specify/extensions/engineering-checks/scripts/restore-item-docs.ps1 [-Id <issue>]
 param($Id)
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 if ((Get-ItemDocsMode '.') -ne 'artifacts') { "restore-item-docs: itemDocs is 'files'; nothing to restore."; exit 0 }
 # The item: -Id, else the current item, else the worker's branch (topic/<id>-<name>).

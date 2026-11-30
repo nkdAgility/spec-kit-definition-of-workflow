@@ -3,7 +3,6 @@
 # and reports any missing work item types (creating types needs an org admin, so it is reported, not done).
 param([string]$Repo)
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $cfgPath = '.specify/memory/workflow.json'
 if (-not (Test-Path $cfgPath)) {

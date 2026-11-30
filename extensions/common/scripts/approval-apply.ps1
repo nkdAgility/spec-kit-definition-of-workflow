@@ -2,7 +2,6 @@
 # the fingerprint recorded at approval.
 param([Parameter(Mandatory)][string]$Staged, [string]$Target = '.', [Parameter(Mandatory)][string]$Record)
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 & (Join-Path $PSScriptRoot 'approval-check.ps1') -Path $Staged -Record $Record
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $recordPath = [IO.Path]::GetFullPath($Record)

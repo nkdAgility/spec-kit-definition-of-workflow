@@ -8,7 +8,6 @@
 #   set-blocked.ps1 -Why spec-reconcile-required -Clear [-Id 123]
 param([Parameter(Mandatory)][ValidateSet('spec-reconcile-required', 'outcome-check-failed', 'more-information-needed')][string]$Why, [switch]$Clear, [int]$Id)
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $cfg = Get-WorkflowConfig
 $ad = Get-BoardAdapter $cfg

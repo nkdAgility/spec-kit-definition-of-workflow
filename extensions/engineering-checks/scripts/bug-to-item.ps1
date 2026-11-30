@@ -3,7 +3,6 @@
 # The stock bug extension writes its assessment under .specify/bugs/<slug>/; it is moved into the item's own folder,
 # specs/<issue>-<name>/assessment.md, so it shows in the PR and goes with the folder (nothing is left in .specify/).
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $id = (Get-Content .specify/items/current.json -Raw | ConvertFrom-Json).number
 $folder = Get-ItemFolder '.' $id

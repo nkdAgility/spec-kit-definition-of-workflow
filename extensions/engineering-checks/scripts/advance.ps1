@@ -1,7 +1,6 @@
 # Moves the current item to the next state in this repo's order, through the policy check.
 param([Parameter(Mandatory)][string]$Reason, [string]$To, [int]$Id)
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $cfg = Get-WorkflowConfig
 $id = if ($Id) { $Id } else { (Get-Content .specify/items/current.json -Raw | ConvertFrom-Json).number }

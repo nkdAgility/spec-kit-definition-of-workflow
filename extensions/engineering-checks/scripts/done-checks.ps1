@@ -6,7 +6,6 @@
 # own scripts are checked instead (every .ps1 and .psm1 it changes must parse).
 param([string]$Base = 'origin/main')
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 [Console]::OutputEncoding = [Text.Encoding]::UTF8  # git's -z paths are UTF-8
 $cfgPath = '.specify/memory/done-checks.json'
 if (-not (Test-Path $cfgPath)) { Write-Error "Missing ${cfgPath}: the repository must name its build, test and proof commands."; exit 1 }

@@ -1,7 +1,6 @@
 # Adoption step 6: carries over from the old system. Each item with a live WKR (the old status comment)
 # gets its WKR file; the old Definition of Workflow is marked as replaced.
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $cfg = Get-WorkflowConfig
 $ad = Get-BoardAdapter $cfg

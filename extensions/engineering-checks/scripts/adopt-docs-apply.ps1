@@ -1,7 +1,6 @@
 # Adoption step 2, after Martin approves the plan: runs each 'git mv' line in .specify/adopt/docs-plan.md
 # (so history is kept) and records the systems list. Commits nothing.
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 $plan = '.specify/adopt/docs-plan.md'
 $root = 'docs/specs'
 if (Test-Path .specify/memory/workflow.json) { $c = Get-Content .specify/memory/workflow.json -Raw | ConvertFrom-Json; $dr = if ($c.PSObject.Properties['docsRoot'] -and $c.docsRoot) { $c.docsRoot } elseif ($c.PSObject.Properties['specRoot'] -and $c.specRoot) { $c.specRoot }; if ($dr) { $root = "$dr".TrimEnd('/') } }

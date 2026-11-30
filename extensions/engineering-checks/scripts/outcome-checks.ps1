@@ -5,7 +5,6 @@
 # outranks any earlier pass. Writes .specify/reviews/outcome-checks.md only when every check passes, naming the
 # item, the commit and the attempt.
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Remove-Item .specify/reviews/outcome-checks.md -ErrorAction SilentlyContinue
 # Until this attempt has recorded its start on the item, the repo carries an "attempt in progress" marker, so an
 # attempt that fails before it knows its item still blocks the outcome gate (outcomeCurrent checks for it).

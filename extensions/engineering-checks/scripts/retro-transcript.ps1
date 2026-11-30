@@ -6,6 +6,7 @@
 # -Session picks a transcript by id; -Path names one directly.
 param([string]$Session, [string]$Path, [int]$ResultChars = 600)
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 $root = (git rev-parse --show-toplevel).Trim()
 function Text($c) { if ($c -is [string]) { $c } else { (@($c) | Where-Object { $_.type -eq 'text' } | ForEach-Object text) -join "`n" } }
 if (-not $Path) {

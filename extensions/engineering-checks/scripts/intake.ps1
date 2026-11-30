@@ -4,6 +4,7 @@
 # with spaces arrives as several arguments: the first binds to -Text and the rest are joined back on.
 param([Parameter(Mandatory)][string]$Text, [Parameter(ValueFromRemainingArguments)][string[]]$Rest)
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 $Text = (@($Text) + @($Rest) -join ' ').Trim().Trim("'").Trim()
 if ($Text -notmatch '#(\d+)') { Write-Error 'No item reference (#123) in the request. Create the issue first.'; exit 1 }
 $id = $Matches[1]

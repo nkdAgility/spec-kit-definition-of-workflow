@@ -1,6 +1,7 @@
 # Records one gate's evidence (its confidence file) on the item and moves it on through the policy.
 param([Parameter(Mandatory)][ValidateSet('output','outcome')][string]$Gate)
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 # The item is read once; the evidence is recorded on, and the move made for, that same item.
 $id = (Get-Content .specify/items/current.json -Raw | ConvertFrom-Json).number
 $conf = ".specify/reviews/$Gate-confidence.md"

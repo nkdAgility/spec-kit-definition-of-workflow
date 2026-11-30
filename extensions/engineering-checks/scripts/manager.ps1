@@ -3,6 +3,7 @@
 # Prints the report as JSON. The harness starts or resumes the WKRs the report's actions name.
 param([string]$Root = '.', [switch]$WhatIf)
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $cfg = Get-WorkflowConfig -Root $Root
 $report = Invoke-WorkflowManager -Config $cfg -Root $Root -WhatIf:$WhatIf

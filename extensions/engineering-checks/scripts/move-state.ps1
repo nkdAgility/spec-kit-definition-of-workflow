@@ -3,6 +3,7 @@
 # Exits 0 when moved (or already there), 1 when the policy refuses the move, and prints what failed.
 param([Parameter(Mandatory)]$Id, [Parameter(Mandatory)][string]$To, [Parameter(Mandatory)][string]$Reason, [string]$Root = '.', [switch]$WhatIf)
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $cfg = Get-WorkflowConfig -Root $Root
 $r = Move-WorkItem -Config $cfg -Id $Id -To $To -Reason $Reason -Root $Root -WhatIf:$WhatIf

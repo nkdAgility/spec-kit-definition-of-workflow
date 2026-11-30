@@ -2,6 +2,7 @@
 # (-Section "Output done evidence" -Body "...").
 param([string]$Line, [string]$Section, [string]$Body = '', [int]$Id)
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 $id = if ($Id) { $Id } else { (Get-Content .specify/items/current.json -Raw | ConvertFrom-Json).number }
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $wkr = Get-ItemRecordPath '.' $id

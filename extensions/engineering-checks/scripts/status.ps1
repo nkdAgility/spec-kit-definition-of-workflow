@@ -5,6 +5,7 @@
 #   pwsh .specify/extensions/engineering-checks/scripts/status.ps1 [-Root <repo>] [-Json]
 param([string]$Root = '.', [switch]$Json)
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $cfg = Get-WorkflowConfig -Root $Root
 $ad = Get-BoardAdapter $cfg $Root

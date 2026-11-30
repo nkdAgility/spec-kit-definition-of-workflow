@@ -4,6 +4,7 @@
 # <reason>"); and no discrepancy is left open. The item's folder is removed later, before the PR is marked ready.
 param([string]$Base = 'main')
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 $id = (Get-Content .specify/items/current.json -Raw | ConvertFrom-Json).number
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $wkr = Get-ItemRecordPath '.' $id

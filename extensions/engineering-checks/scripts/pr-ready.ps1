@@ -8,6 +8,7 @@
 # repo's main checkout. In the source repo itself there are no copies to compare.
 param([int]$Number)
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 $fail = [Collections.Generic.List[string]]::new()
 
 $dirty = @(git status --porcelain)

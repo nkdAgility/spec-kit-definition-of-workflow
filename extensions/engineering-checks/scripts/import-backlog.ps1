@@ -6,6 +6,7 @@
 # in the entry state (Proposed), linked to its source file, but only if the files have not changed since the dry run.
 param([Parameter(Mandatory)][string]$Path, [switch]$Apply)
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $types = 'Product Backlog Item', 'Bug', 'Feedback'
 $cfg = Get-WorkflowConfig

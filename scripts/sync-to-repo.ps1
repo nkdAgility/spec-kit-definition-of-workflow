@@ -4,6 +4,7 @@
 #   pwsh scripts/sync-to-repo.ps1 -Target <path to the repo>
 param([Parameter(Mandatory)][string]$Target, [switch]$AllowUncommitted)
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 $src = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Import-Module (Join-Path $src 'extensions/engineering-checks/workflow/Workflow.psm1') -Force
 $Target = (Resolve-Path $Target).Path

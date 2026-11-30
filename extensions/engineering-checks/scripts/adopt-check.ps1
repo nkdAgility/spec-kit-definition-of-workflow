@@ -1,5 +1,6 @@
 # Adoption step 7: every open item is in a valid state, no WIP limit is broken, and the attention list is shown.
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $cfg = Get-WorkflowConfig
 $ad = Get-BoardAdapter $cfg

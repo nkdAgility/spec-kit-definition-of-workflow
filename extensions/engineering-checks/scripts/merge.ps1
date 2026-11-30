@@ -5,6 +5,7 @@
 # waits for Martin. The merge method is the repo's mergeMethod (squash, the default; merge; or rebase). Idempotent.
 param([int]$ReviewWaitMinutes = 10, [int]$PollSeconds = 30)
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 $min = 85; $method = 'squash'
 if (Test-Path .specify/memory/workflow.json) {
     $c = Get-Content .specify/memory/workflow.json -Raw | ConvertFrom-Json

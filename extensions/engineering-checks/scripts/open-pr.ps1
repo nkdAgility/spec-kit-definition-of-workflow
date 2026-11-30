@@ -1,5 +1,6 @@
 # Opens a PR naming the item and attaches the completion report. Idempotent. State is moved by the policy, not here.
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 $id = (Get-Content .specify/items/current.json -Raw | ConvertFrom-Json).number
 $title = (gh issue view $id --json title | ConvertFrom-Json).title
 $body = "Closes #$id`n`n"

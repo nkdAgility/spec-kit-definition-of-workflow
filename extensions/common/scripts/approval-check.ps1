@@ -2,6 +2,7 @@
 # Exit 1 (the step fails) if it changed, so it must be approved again.
 param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Record)
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 if (-not (Test-Path $Record)) { Write-Error "No approval recorded for $Path"; exit 1 }
 $rec = Get-Content $Record -Raw | ConvertFrom-Json
 $files = if (Test-Path $Path -PathType Container) { Get-ChildItem $Path -Recurse -File -Force | Where-Object FullName -ne ([IO.Path]::GetFullPath($Record)) | Sort-Object FullName } else { Get-Item $Path }

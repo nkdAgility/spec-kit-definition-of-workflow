@@ -3,6 +3,7 @@
 param([string]$SpecKit = (Get-Content (Join-Path $PSScriptRoot 'speckit-version.txt')).Trim(), [string]$Integration = 'codex')
 $ErrorActionPreference = 'Stop'
 $env:PYTHONIOENCODING = 'utf-8'
+"PowerShell $($PSVersionTable.PSVersion); native errors throw: $PSNativeCommandUseErrorActionPreference; child: $(pwsh -NoProfile -Command '$PSNativeCommandUseErrorActionPreference')"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $sk = "git+https://github.com/github/spec-kit.git@$SpecKit"
 $work = Join-Path ([IO.Path]::GetTempPath()) "nkda-upgrade-$([guid]::NewGuid().ToString('N').Substring(0,8))"

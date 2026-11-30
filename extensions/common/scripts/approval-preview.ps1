@@ -2,6 +2,7 @@
 # Usage: approval-preview.ps1 -Staged <folder of proposed files> -Target <repo root>
 param([Parameter(Mandatory)][string]$Staged, [string]$Target = '.', [string]$Record)
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false  # a native command's exit code is checked where it matters, never thrown
 if (-not (Test-Path $Staged)) { Write-Error "Nothing staged at $Staged"; exit 1 }
 Get-ChildItem $Staged -Recurse -File -Force | Where-Object { -not $Record -or $_.FullName -ne [IO.Path]::GetFullPath($Record) } | ForEach-Object {
     $rel = [IO.Path]::GetRelativePath((Resolve-Path $Staged), $_.FullName)

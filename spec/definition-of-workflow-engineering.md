@@ -42,13 +42,13 @@ The four categories are the core: **Proposed** (not started), **In Progress** (s
 | 1 | Proposed | **Proposed** | wait (Martin) | **Decided:** the item is in Approved. Martin moves it, or tells an agent to move it; that is the approval. Nothing is written on the issue. If he says no, the item goes to Removed with a reason. |
 | 2 | Proposed | **Approved** | wait | **Assigned:** when Refining has a free slot, the oldest candidate is pulled (in the pull order) and given a WKR, a new one or the one it names. |
 | 3 | Proposed | **Refining** | work | **Refined:** each WP records: (1) for each option, by type: a Product Backlog Item, its intent and outcome, what a customer can do afterwards that they cannot today, and the hypothesis and the signal that would show it; a Bug, that it happens, reproduced on `main`, with what happens and what should; a Feedback, the existing feature it changes and what changes; (2) for a WP of several options, unless all are Bugs: its own intent and outcome, what a customer can do once all of them are delivered together; (3) its scope: what it includes (each option by id), what it excludes, and the `paths` it may touch; (4) that each step in its plan is a vertical slice: it says where a user sees or uses the result (`Shows:`), and names each of the repo's layers (`sliceLayers`, if it sets them) or "not needed: <reason>". Martin's approval cannot be recorded until every step passes. Its approach and paths have been checked against the repo's architecture rules with no open findings, and Martin has approved the WP as written. |
-| 4 | Proposed | **Ready to specify** | wait | **Pulled:** when Specifying has a free slot, the item is pulled, and "started" is recorded. |
+| 4 | Proposed | **Refined** | wait | **Pulled:** when Specifying has a free slot, the item is pulled, and "started" is recorded. |
 | 5 | In Progress | **Specifying** | work | The spec meets its type's bar (below). Each outcome check is defined so a machine can run it: the system, the command, and what a pass looks like. |
-| 6 | In Progress | **Ready to build** | wait (Martin) | **Agreed:** a "Spec agreed:" line in Martin's words, and no open "Decisions for Martin". |
+| 6 | In Progress | **Specified** | wait (Martin) | **Agreed:** a "Spec agreed:" line in Martin's words, and no open "Decisions for Martin". |
 | 7 | In Progress | **Building** | work | **Output Done** (below). |
 | 8 | In Progress | **Validating** | work (automated) | **Outcome Done** (below). If a check fails, the item stays in Validating, tagged `blocked` and `outcome-check-failed`, and the worker fixes the code there. A repo whose `workflow.json` sets `outcomeSeen` also keeps the item in Validating until Martin has seen each outcome working, recorded as a "Seen:" line in his words. |
 | 9 | In Progress | **In review** | work | **Merged:** the PR names the item, passes CI, has been reviewed by every automated reviewer (or 10 minutes have passed since the last push with no review), has every finding fixed and its thread resolved, and merges through the merge queue. |
-| P | In Progress | **Delivering** | wait (WPs) | Parents only, entered from Ready to specify once Martin has approved the split into WPs and every WP exists on the board as a child; "started" is recorded. **Delivered:** every WP is Closed or Removed and at least one is Closed, then the parent moves to Closed. If every WP is Removed, the parent goes to Removed. |
+| P | In Progress | **Delivering** | wait (WPs) | Parents only, entered from Refined once Martin has approved the split into WPs and every WP exists on the board as a child; "started" is recorded. **Delivered:** every WP is Closed or Removed and at least one is Closed, then the parent moves to Closed. If every WP is Removed, the parent goes to Removed. |
 | 10 | Completed | **Closed** | | "Finished" is recorded. |
 | – | Removed | **Removed** | | A reason is recorded. |
 
@@ -118,8 +118,8 @@ For Output Done, the automated checks are the build, the tests and the docs chec
 
 ## Product outcome and worker outcome
 
-- **Product outcome:** what the product is being improved towards now, in Martin's words. It decides which work is selected. It is recorded in `.specify/memory/product-outcome.md` as `Outcome: <what>` and `Words: <what Martin said>`. No spec is started without one: Ready to specify to Specifying fails until it is there.
-- **Worker outcome (the Purpose):** the one outcome a worker exists to deliver. It governs the worker's focus. A worker cannot start Building without it: Ready to build to Building fails unless the WKR file's front matter has `purpose:` and `paths:`.
+- **Product outcome:** what the product is being improved towards now, in Martin's words. It decides which work is selected. It is recorded in `.specify/memory/product-outcome.md` as `Outcome: <what>` and `Words: <what Martin said>`. No spec is started without one: Refined to Specifying fails until it is there.
+- **Worker outcome (the Purpose):** the one outcome a worker exists to deliver. It governs the worker's focus. A worker cannot start Building without it: Specified to Building fails unless the WKR file's front matter has `purpose:` and `paths:`.
 
 ## The worker's Purpose decides scope
 

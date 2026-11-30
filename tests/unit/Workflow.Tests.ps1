@@ -144,14 +144,14 @@ Describe 'States are the repo''s own; only the four categories are core' {
         $root = New-SmallBoard $s $order @()
         { Get-WorkflowConfig -Root $root } | Should -Throw "*$msg*"
     }
-    It 'keeps the template working as before: the first work state gives out the worker, Ready to specify holds parents' {
+    It 'keeps the template working as before: the first work state gives out the worker, Refined holds parents' {
         $c = Get-WorkflowConfig -Root (New-Board @())
         Get-EntryState $c | Should -Be 'Proposed'
         Get-CategoryState $c 'Completed' | Should -Be 'Closed'
         Get-CategoryState $c 'Removed' | Should -Be 'Removed'
-        Test-StateFlag $c 'Ready to specify' 'parentsSplit' | Should -BeTrue
+        Test-StateFlag $c 'Refined' 'parentsSplit' | Should -BeTrue
         @('Building', 'Validating', 'In review' | Where-Object { Test-StateFlag $c $_ 'editsCode' }).Count | Should -Be 3
-        Test-StateFlag $c 'Ready to build' 'editsCode' | Should -BeFalse
+        Test-StateFlag $c 'Specified' 'editsCode' | Should -BeFalse
     }
 }
 
@@ -192,15 +192,15 @@ Describe 'Move-WorkItem: the policy decides' {
     It 'applies type-specific checks only to that type' {
         $body = "## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)`n"
         $x = Ctx (New-Board @((Item 1 'Refining' $body 'Bug'), (Item 2 'Refining' $body 'Feedback')))
-        (Step-Item $x 1 'Ready to specify').failures | Should -Contain "a Bug needs a 'Reproduction' section showing it fails on main"
-        (Step-Item $x 2 'Ready to specify').ok | Should -BeTrue
+        (Step-Item $x 1 'Refined').failures | Should -Contain "a Bug needs a 'Reproduction' section showing it fails on main"
+        (Step-Item $x 2 'Refined').ok | Should -BeTrue
     }
     It 'treats a section marked open as missing' {
         $x = Ctx (New-Board @(Item 1 'Refining' "## Scope`n`nopen`n`n## Sources read`n`ndocs/a.md" 'Feedback'))
-        (Step-Item $x 1 'Ready to specify').failures | Should -Contain "no 'Scope' section (paths and what is out of scope)"
+        (Step-Item $x 1 'Refined').failures | Should -Contain "no 'Scope' section (paths and what is out of scope)"
     }
     It 'records started on entering In Progress, and finished on Removed' {
-        $x = Ctx (New-Board @(Item 1 'Ready to specify'))
+        $x = Ctx (New-Board @(Item 1 'Refined'))
         (Step-Item $x 1 'Specifying').records | Should -Be 'started'
         (Step-Item $x 1 'Removed').ok | Should -BeFalse
         & $x.ad.AddComment (& $x.ad.GetItem 1) 'Removed because: duplicate of #2'
@@ -209,7 +209,7 @@ Describe 'Move-WorkItem: the policy decides' {
     }
     It 'blocks the Agreed gate while a question is open' {
         $body = "Spec agreed: yes (Martin)`n`n## Questions`n`n- Q-1 which org? open`n"
-        $x = Ctx (New-Board @(Item 1 'Ready to build' $body))
+        $x = Ctx (New-Board @(Item 1 'Specified' $body))
         (Step-Item $x 1 'Building').failures | Should -Contain 'an open question (Q-n) is still waiting for an answer'
     }
     It 'never moves an item back: Validating cannot return to Building' {
@@ -256,7 +256,7 @@ Describe 'Invoke-WorkflowManager' {
         ($set | Where-Object { $_[0] -eq 1 -and $_[1] -eq 'In review' }) | Should -Not -BeNullOrEmpty
     }
     It 'never pulls past the WIP limit' {
-        $x = Ctx (New-Board @((Item 1 'Ready to specify'), (Item 2 'Ready to specify'), (Item 3 'Ready to specify')))
+        $x = Ctx (New-Board @((Item 1 'Refined'), (Item 2 'Refined'), (Item 3 'Refined')))
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
         $r.pulls.Count | Should -Be 2
         @((& $x.ad.GetItems) | Where-Object state -eq 'Specifying').Count | Should -Be 2
@@ -267,12 +267,12 @@ Describe 'Invoke-WorkflowManager' {
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
         StateOf $x 1 | Should -Not -Be 'Refining'
         StateOf $x 2 | Should -Be 'Refining'
-        ($r.moves | Where-Object id -eq 1).to | Should -Be 'Ready to specify'
+        ($r.moves | Where-Object id -eq 1).to | Should -Be 'Refined'
     }
     It 'lists decisions, blocked items and open questions for Martin' {
         $x = Ctx (New-Board @(
             (Item 1 'Proposed'),
-            (Item 2 'Ready to build' "## Questions`n`n- Q-3 which version? open"),
+            (Item 2 'Specified' "## Questions`n`n- Q-3 which version? open"),
             (Item 3 'Building' '' 'Bug' @('blocked'))))
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
         ($r.attention | Where-Object kind -eq 'decision').id | Should -Contain 1
@@ -349,7 +349,7 @@ Describe 'Passing Output Done and Outcome Done' {
 
 Describe 'Sync-ItemWatch: questions and blocked' {
     It 'tags an item blocked while a question is open, records the answer, then clears blocked' {
-        $root = New-Board @(Item 1 'Ready to build')
+        $root = New-Board @(Item 1 'Specified')
         $x = Ctx $root
         New-Item -ItemType Directory -Force (Join-Path $root '.specify/wkr') | Out-Null
         "# WKR-1`n`n## Questions`n`n- Q-1 which org? (for the reporter) open`n" | Set-Content (Join-Path $root '.specify/wkr/1.md')
@@ -374,9 +374,9 @@ Describe 'Sync-ItemWatch: questions and blocked' {
 
 Describe 'Delivering: a parent waits while its WPs flow' {
     It 'with groupedWorkPackage one-spec, the work package flows through Specifying itself and its options follow it' {
-        $p = Item 1 'Ready to specify' '' 'Work package'; $p.children = @(2, 3)
-        $c2 = Item 2 'Ready to specify'; $c2.parent = 1
-        $c3 = Item 3 'Ready to specify'; $c3.parent = 1
+        $p = Item 1 'Refined' '' 'Work package'; $p.children = @(2, 3)
+        $c2 = Item 2 'Refined'; $c2.parent = 1
+        $c3 = Item 3 'Refined'; $c3.parent = 1
         $x = Ctx (New-Board @($p, $c2, $c3))
         $x.cfg.groupedWorkPackage = 'one-spec'
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
@@ -387,18 +387,18 @@ Describe 'Delivering: a parent waits while its WPs flow' {
         ($r.actions | ConvertTo-Json -Compress -Depth 4) | Should -Not -Match '"id":[23]\b'
         @($r.attention | Where-Object { $_.kind -eq 'decision' }).Count | Should -Be 0
     }
-    It 'moves a parent from Ready to specify to Delivering only once the split is approved and its WPs exist' {
-        $p = Item 1 'Ready to specify' '' 'Package'; $p.children = @()
+    It 'moves a parent from Refined to Delivering only once the split is approved and its WPs exist' {
+        $p = Item 1 'Refined' '' 'Package'; $p.children = @()
         $x = Ctx (New-Board @($p))
         (Step-Item $x 1 'Delivering').failures | Should -Contain "no 'Split approved:' line with Martin's words"
-        $p2 = Item 1 'Ready to specify' 'Split approved: yes, three WPs (Martin)' 'Package'; $p2.children = @()
+        $p2 = Item 1 'Refined' 'Split approved: yes, three WPs (Martin)' 'Package'; $p2.children = @()
         $x2 = Ctx (New-Board @($p2))
         (Step-Item $x2 1 'Delivering').failures | Should -Contain 'the split has no WPs on the board as children'
     }
     It 'sends a parent to Delivering, not Specifying, and closes it when every WP is done' {
-        $p = Item 1 'Ready to specify' 'Split approved: yes (Martin)' 'Package'; $p.children = @(2, 3)
+        $p = Item 1 'Refined' 'Split approved: yes (Martin)' 'Package'; $p.children = @(2, 3)
         $c2 = Item 2 'Closed'; $c2.parent = 1
-        $c3 = Item 3 'Ready to specify'; $c3.parent = 1
+        $c3 = Item 3 'Refined'; $c3.parent = 1
         $x = Ctx (New-Board @($p, $c2, $c3))
         Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root | Out-Null
         StateOf $x 1 | Should -Be 'Delivering'
@@ -417,7 +417,7 @@ Describe 'Delivering: a parent waits while its WPs flow' {
         } finally { Remove-Item Env:NKDA_SPECKIT_SOURCE; Remove-Item $src -Recurse -Force }
     }
     It 'lists a parent waiting for its split to be approved as a decision for Martin' {
-        $p = Item 1 'Ready to specify' '' 'Package'; $p.children = @()
+        $p = Item 1 'Refined' '' 'Package'; $p.children = @()
         $x = Ctx (New-Board @($p))
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
         ($r.attention | Where-Object kind -eq 'decision').id | Should -Contain 1
@@ -539,7 +539,7 @@ Describe 'outcomeSeen: Martin has seen each outcome working' {
 
 Describe 'Pull order: Expedite, then the current focus, then the oldest' {
     BeforeAll {
-        function New-I($id, $at, $tags) { @{ id = $id; state = 'Ready to specify'; createdAt = $at; tags = @($tags); comments = @(); body = '' } }
+        function New-I($id, $at, $tags) { @{ id = $id; state = 'Refined'; createdAt = $at; tags = @($tags); comments = @(); body = '' } }
         $script:items = @(
             (New-I 1 '2026-11-01T00:00:00Z' @()),
             (New-I 2 '2026-11-05T00:00:00Z' @('focus-x')),
@@ -561,9 +561,9 @@ Describe 'Workflow steps name no state; state names match in any case' {
         $hits.Count | Should -Be 0
     }
     It 'finds a state whatever the case of its name' {
-        Get-StateIndex @('Ready to specify', 'Building', 'Closed') 'building' | Should -Be 1
-        Get-StateIndex @('ready to specify', 'building') 'Ready to Specify' | Should -Be 0
-        Get-StateIndex @('Ready to specify') 'Validating' | Should -Be -1
+        Get-StateIndex @('Refined', 'Building', 'Closed') 'building' | Should -Be 1
+        Get-StateIndex @('Refined', 'building') 'Refined' | Should -Be 0
+        Get-StateIndex @('Refined') 'Validating' | Should -Be -1
     }
 }
 
@@ -890,15 +890,15 @@ Describe 'Second review round' {
 }
 
 Describe 'Product outcome and worker outcome gates' {
-    It 'refuses Ready to specify -> Specifying without a product outcome, allows it with one' {
-        $x = Ctx (New-Board @(Item 5 'Ready to specify'))
+    It 'refuses Refined -> Specifying without a product outcome, allows it with one' {
+        $x = Ctx (New-Board @(Item 5 'Refined'))
         Remove-Item (Join-Path $x.root '.specify/memory/product-outcome.md')
         (Step-Item $x 5 'Specifying').failures | Should -Match 'no product outcome'
         "Outcome: engagements work end to end`nWords: The next focus is engagements" | Set-Content (Join-Path $x.root '.specify/memory/product-outcome.md')
         (Step-Item $x 5 'Specifying').ok | Should -BeTrue
     }
-    It 'refuses Ready to build -> Building without purpose and paths in the WKR front matter' {
-        $x = Ctx (New-Board @(Item 6 'Ready to build'))
+    It 'refuses Specified -> Building without purpose and paths in the WKR front matter' {
+        $x = Ctx (New-Board @(Item 6 'Specified'))
         New-Item -ItemType Directory -Force (Join-Path $x.root '.specify/wkr') | Out-Null
         "# WKR-6`nSpec agreed: yes ship the spec as written" | Set-Content (Join-Path $x.root '.specify/wkr/6.md')
         $f = (Step-Item $x 6 'Building').failures
@@ -1296,7 +1296,7 @@ Describe 'guard: product code only for an item in Building' {
     It 'blocks a product edit on a branch with no item' {
         $d = New-ProdRepo 'Building'; Invoke-G $d 'src/a.cs' | Should -Be 2; Remove-Item $d -Recurse -Force
     }
-    It 'blocks a product edit while the item is in <state>' -ForEach @(@{ state = 'Proposed' }, @{ state = 'Refining' }, @{ state = 'Specifying' }, @{ state = 'Ready to build' }) {
+    It 'blocks a product edit while the item is in <state>' -ForEach @(@{ state = 'Proposed' }, @{ state = 'Refining' }, @{ state = 'Specifying' }, @{ state = 'Specified' }) {
         $d = New-ProdRepo $state; New-Item -ItemType Directory -Force "$d/.specify/items" | Out-Null; '{"number":9}' | Set-Content "$d/.specify/items/current.json"
         Invoke-G $d 'src/a.cs' | Should -Be 2; Remove-Item $d -Recurse -Force
     }
@@ -1350,11 +1350,11 @@ Describe 'auto-advance: the item moves as soon as its evidence meets the policy'
         function StateIn($d) { ((Get-Content "$d/board.json" -Raw | ConvertFrom-Json).items | Where-Object id -eq 5).state }
         $script:refined = "# WKR-5`n## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)"
     }
-    It 'moves a Refining item to Ready to specify once its record meets the policy' {
+    It 'moves a Refining item to Refined once its record meets the policy' {
         $d = New-AaRepo 'Refining' $refined
         $out = Invoke-Aa $d '.specify/wkr/5.md'
-        StateIn $d | Should -Be 'Ready to specify'
-        "$out" | Should -Match 'moved from Refining to Ready to specify'
+        StateIn $d | Should -Be 'Refined'
+        "$out" | Should -Match 'moved from Refining to Refined'
         Remove-Item $d -Recurse -Force
     }
     It 'leaves a Refining item whose record is not complete, lists what is missing once, then stays quiet' {
@@ -1370,7 +1370,7 @@ Describe 'auto-advance: the item moves as soon as its evidence meets the policy'
         $x = Ctx (New-Board @(Item 1 'Refining' "## Scope`n`na" 'Feedback'))
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
         $f1 = @($r.failing | Where-Object id -eq 1)[0]
-        $f1.to | Should -Be 'Ready to specify'
+        $f1.to | Should -Be 'Refined'
         ($f1.missing -join ' ') | Should -Match 'Sources read'
         $f1.changed | Should -BeTrue
         $r2 = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
@@ -1400,7 +1400,7 @@ Describe 'The manager reads a worker''s record from its worktree, and gives a re
         Set-StoredWorktree 1 $wt
         Get-ItemEvidence (& $x.ad.GetItem 1) $x.root | Should -Match 'Rubber duck'
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
-        ($r.moves | Where-Object id -eq 1).to | Should -Be 'Ready to specify'
+        ($r.moves | Where-Object id -eq 1).to | Should -Be 'Refined'
         Remove-Item $wt -Recurse -Force
     }
     It 'does not report a restarted item as hung again on the next pass' {

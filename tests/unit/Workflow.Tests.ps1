@@ -727,6 +727,20 @@ Describe 'guard: draft step follows where the write lands' {
     }
 }
 
+Describe 'Resolve-SkillsFolder: a skills folder that is a link resolves against its own folder' {
+    It 'returns a plain folder unchanged' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "sk-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory -Force "$d/.agent/skills" | Out-Null
+        try { Resolve-SkillsFolder "$d/.agent/skills" | Should -Be "$d/.agent/skills" } finally { Remove-Item $d -Recurse -Force }
+    }
+    It 'follows a relative link from the link''s folder, not the current one' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "sk-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory -Force "$d/.agent", "$d/platform/skills" | Out-Null
+        try {
+            try { New-Item -ItemType SymbolicLink -Path "$d/.agent/skills" -Target '..\platform\skills' -ErrorAction Stop | Out-Null } catch { Set-ItResult -Skipped -Because 'symbolic links need Developer Mode here'; return }
+            Resolve-SkillsFolder "$d/.agent/skills" | Should -Be ([IO.Path]::GetFullPath("$d/platform/skills"))
+        } finally { Remove-Item $d -Recurse -Force }
+    }
+}
+
 Describe 'Item documents kept as issue artifacts: a worktree without the local copy' {
     BeforeAll {
         $script:ga = Join-Path ([IO.Path]::GetTempPath()) "ga-$([guid]::NewGuid().ToString('N').Substring(0,8))"

@@ -15,7 +15,7 @@ function Check([string]$name, [bool]$ok) { if ($ok) { "PASS $name" } else { "FAI
 Push-Location $work
 try {
     git init -q
-    Spec init --here --integration $Integration --script ps --offline --force | Out-Null; Check 'init' ($code -eq 0)
+    Spec init --here --integration $Integration --script ps --offline --force --ignore-agent-tools | Out-Null; Check 'init' ($code -eq 0)
     Spec workflow add bugfix | Out-Null; Check 'add stock bugfix' ($code -eq 0)
     Spec workflow add assess | Out-Null; Check 'add stock assess' ($code -eq 0)
     # The stock workflows call commands from their own extensions (speckit.bug.*, speckit.assess.*): install them too.
@@ -85,7 +85,8 @@ steps:
 finally {
     Pop-Location
     $unit = Invoke-Pester (Join-Path $repo 'tests\unit') -PassThru -Output None
-    Check "unit tests ($($unit.PassedCount) passed)" ($unit.FailedCount -eq 0)
+    $script:lastOut = $unit.Failed | ForEach-Object { "$($_.ExpandedPath): $($_.ErrorRecord | Select-Object -First 1)" }
+    Check "unit tests ($($unit.PassedCount) passed, $($unit.FailedCount) failed)" ($unit.FailedCount -eq 0)
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
 
 if ($failures.Count) { "`n$($failures.Count) failed on Spec Kit $SpecKit"; exit 1 }

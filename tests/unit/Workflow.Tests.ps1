@@ -373,6 +373,20 @@ Describe 'Sync-ItemWatch: questions and blocked' {
 }
 
 Describe 'Delivering: a parent waits while its WPs flow' {
+    It 'with groupedWorkPackage one-spec, the work package flows through Specifying itself and its options follow it' {
+        $p = Item 1 'Ready to specify' '' 'Work package'; $p.children = @(2, 3)
+        $c2 = Item 2 'Ready to specify'; $c2.parent = 1
+        $c3 = Item 3 'Ready to specify'; $c3.parent = 1
+        $x = Ctx (New-Board @($p, $c2, $c3))
+        $x.cfg.groupedWorkPackage = 'one-spec'
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        StateOf $x 1 | Should -Be 'Specifying'
+        StateOf $x 2 | Should -Be 'Specifying'
+        StateOf $x 3 | Should -Be 'Specifying'
+        ($r.actions | ConvertTo-Json -Compress -Depth 4) | Should -Match '"id":1\b'
+        ($r.actions | ConvertTo-Json -Compress -Depth 4) | Should -Not -Match '"id":[23]\b'
+        @($r.attention | Where-Object { $_.kind -eq 'decision' }).Count | Should -Be 0
+    }
     It 'moves a parent from Ready to specify to Delivering only once the split is approved and its WPs exist' {
         $p = Item 1 'Ready to specify' '' 'Package'; $p.children = @()
         $x = Ctx (New-Board @($p))

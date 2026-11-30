@@ -727,6 +727,25 @@ Describe 'guard: draft step follows where the write lands' {
     }
 }
 
+Describe 'Every module function a script calls is exported' {
+    It 'leaves no script calling a module function it cannot see (restore-item-docs called Get-ItemDocsRepoArgs, 2026-11-30)' {
+        $ext = Join-Path $repo 'extensions\engineering-checks'
+        $exported = @((Get-Module Workflow).ExportedFunctions.Keys)
+        $defined = @(Select-String -Path (Join-Path $ext 'workflow\Workflow.psm1') -Pattern '^function ([\w-]+)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+        $missing = foreach ($s in Get-ChildItem (Join-Path $ext 'scripts') -Filter *.ps1) {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($s.FullName, [ref]$null, [ref]$null)
+            $calls = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) | Where-Object {
+                # A call inside "& (Get-Module Workflow) { ... }" runs in the module's own scope and sees every function.
+                $p = $_.Parent; $inModule = $false
+                while ($p) { if ($p -is [System.Management.Automation.Language.CommandAst] -and $p.Extent.Text -match '^&\s*\(Get-Module Workflow\)') { $inModule = $true; break }; $p = $p.Parent }
+                -not $inModule
+            } | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ -in $defined -and $_ -notin $exported } | Sort-Object -Unique
+            foreach ($c in $calls) { "$($s.Name): $c" }
+        }
+        @($missing) | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Resolve-SkillsFolder: a skills folder that is a link resolves against its own folder' {
     It 'returns a plain folder unchanged' {
         $d = Join-Path ([IO.Path]::GetTempPath()) "sk-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory -Force "$d/.agent/skills" | Out-Null

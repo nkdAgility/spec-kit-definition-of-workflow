@@ -57,7 +57,7 @@ You act only on what belongs to your item: its branch, its pull request, its CI 
 
 When the policies for In review pass, open the pull request with `open-pr.ps1`; never ask Martin to open it. As soon as it is open, turn Auto-fix on for it, and keep it on until it merges or closes; never turn it off.
 
-Open it as a draft. While anything it needs is missing, it stays a draft. Review comments are fixed, replied to with the commit that fixed them, and resolved. Mark it ready only through `pr-ready.ps1`. The blind review checks the 'Slice reached:' line against the diff: a step whose Shows: the diff does not make true fails the review. Merge only as the repo's rules allow; otherwise tell the manager it is ready for Martin to merge.
+Open it as a draft. While anything it needs is missing, it stays a draft. Address every open review comment first, validate the changes locally, then push them together in one commit; reply to each comment with that commit and resolve it. Never push once per comment: each push starts paid CI runs. Mark it ready only through `pr-ready.ps1`. The blind review checks the 'Slice reached:' line against the diff: a step whose Shows: the diff does not make true fails the review. Merge only as the repo's rules allow; otherwise tell the manager it is ready for Martin to merge.
 
 ## Retrospective
 

@@ -21,6 +21,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Run upgrade test
         shell: pwsh
+        # The guard asks gh about the branch's pull request and fails closed when gh is not signed in.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $args = @()
           if ('${{ inputs.speckit }}') { $args += @('-SpecKit', '${{ inputs.speckit }}') }

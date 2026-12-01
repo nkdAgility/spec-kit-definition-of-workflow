@@ -2,8 +2,8 @@
 
 ## Names
 
-- **WKR:** the chat that manages one or more WPs. A WP is given a WKR when it is pulled into Refining: either a new one, or the WKR it names, when it belongs with that WKR's other WPs. The WKR stays with each WP until it is Closed or Removed.
-- **WP (Work Package):** one option, or several options grouped together, delivered as one. An option is a Product Backlog Item, Bug or Feedback. A WP has one spec, with one section per option, and one PR. It is formed at the end of Refining.
+- **WKR:** the chat that delivers one item, or one parent and all its items. It is given when the item or parent is pulled into Refining, and stays with it until it is Closed or Removed.
+- **WP (Work Package):** a section of a parent's spec that lists the items built together. It is not an issue and not a level on the board. Each WP is built on its own branch from `main` and delivered by its own pull request.
 - **Spec:** the Spec Kit working spec. Each item has one folder, `specs/<issue>-<name>/`, holding its record (`item.md`: Purpose, paths, decisions and Martin's approval) and Spec Kit's `spec.md`, `plan.md` and `tasks.md`. A repo chooses where that folder is kept, with `itemDocs` in its `workflow.json`: `files` (the default), where it is committed on the item's branch, or `artifacts`, where it is a local working copy that is never committed and each file in it is published as a Markdown artifact on the item's issue, which is the record the checks read. Either way, specs are not kept: once the outcome checks have passed, what was decided and built is reconciled into the docs; with `files` the folder is deleted in the same pull request, before it is marked ready.
 - **Source of truth:** the repo's documentation, kept up to date as each item is built.
 
@@ -15,12 +15,14 @@
 | Bug | A fault in something that exists, which can be shown to happen. |
 | Feedback | A small change to, or point about, something that exists. It is assessed first, and may or may not be built. |
 
-A parent is a Product Backlog Item split into several WPs:
+A parent is a Product Backlog Item that groups several items, to keep GitHub Actions runs to a minimum:
 
-- The parent is the parent of its WPs on the board. Its WKR manages them.
-- Refining splits the parent into WPs. Each WP then flows through the states on its own, with its own PR.
-- The parent waits in Delivering while its WPs flow.
-- A WP dropped from the parent goes back to Proposed as its own item.
+- There are two levels only: the parent, and its items as sub-issues. There is no level between them.
+- The parent has one spec, which covers every item. The items have no specs of their own.
+- While the parent is specified, its spec groups the items into WPs.
+- One WKR owns the parent. It builds each WP on its own branch from `main`, with one pull request per WP.
+- The parent is Closed only when every WP's pull request has merged.
+- An item Martin rejects from the parent is removed as a sub-issue, becomes its own item, and is specified on its own. The parent's spec drops it from its WP.
 
 ## State categories
 
@@ -48,9 +50,10 @@ The four categories are the core: **Proposed** (not started), **In Progress** (s
 | 7 | In Progress | **Building** | work | **Output Done** (below). |
 | 8 | In Progress | **Validating** | work (automated) | **Outcome Done** (below). If a check fails, the item stays in Validating, tagged `blocked` and `outcome-check-failed`, and the worker fixes the code there. A repo whose `workflow.json` sets `outcomeSeen` also keeps the item in Validating until Martin has seen each outcome working, recorded as a "Seen:" line in his words. |
 | 9 | In Progress | **In review** | work | **Merged:** the PR names the item, passes CI, has been reviewed by every automated reviewer (or 10 minutes have passed since the last push with no review), has every finding fixed and its thread resolved, and merges through the merge queue. |
-| P | In Progress | **Delivering** | wait (WPs) | Parents only, entered from Refined once Martin has approved the split into WPs and every WP exists on the board as a child; "started" is recorded. **Delivered:** every WP is Closed or Removed and at least one is Closed, then the parent moves to Closed. If every WP is Removed, the parent goes to Removed. |
 | 10 | Completed | **Closed** | | "Finished" is recorded. |
 | – | Removed | **Removed** | | A reason is recorded. |
+
+The parent moves through the states itself, like any item, with Building and In review covering all of its WPs. It leaves In review when the last WP's pull request has merged.
 
 The merge method is the repo's `mergeMethod` in `workflow.json`: `squash` (the default), `merge` or `rebase`.
 

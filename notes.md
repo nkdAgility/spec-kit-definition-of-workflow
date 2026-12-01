@@ -56,3 +56,7 @@
 - 2026-11-30: The board is canonical (Martin: "What it says in github is canonical"). nkda-speckit follows the names on GitHub (states, fields, options); it never asks for them to be added or renamed to match nkda-speckit.
 
 - 2026-11-30: One owner (Martin): the nkda-speckit session holds full control of nkda-speckit and its sync into subscribing repos. Every change goes through it only; no other session changes nkda-speckit or syncs it.
+
+- 2026-12-01: Grouped work (Martin): the intent is to minimise GitHub Actions consumption. A parent issue holds its items as sub-issues, with one spec on the parent. The spec groups the items into work packages (sections, not issues). One worker owns the parent and builds one branch and one PR per work package. An item rejected from the parent leaves it and gets its own spec. The test for any change here: does it cut Actions runs?
+
+- 2026-12-01: Adopted items' outcome checks (Martin): where adoption carried checks over as prose, the item's worker rewrites them as runnable command lines and Martin re-approves them before they run. Steps that can't be commands go to him as open questions; adopted items get no exception from the Closed policy.

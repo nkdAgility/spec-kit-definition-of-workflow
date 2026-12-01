@@ -1730,3 +1730,15 @@ Describe 'status.ps1 reports the facts for each WP' {
         $t | Should -Match '\| Worker state \|'; $t | Should -Match '\| \(not checked\) \|'
     }
 }
+
+Describe 'move-state: a worker moves only its own item' {
+    It 'refuses a worker moving an item that is not in current.json' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "ms-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory (Join-Path $d '.specify/items') -Force | Out-Null
+        '{ "number": 12 }' | Set-Content (Join-Path $d '.specify/items/current.json')
+        $out = pwsh -NoProfile -File (Join-Path $PSScriptRoot '../../extensions/engineering-checks/scripts/move-state.ps1') -Id 99 -To Approved -Reason x -Root $d
+        $LASTEXITCODE | Should -Be 1
+        "$out" | Should -Match 'is not your item'
+        Remove-Item $d -Recurse -Force
+    }
+}

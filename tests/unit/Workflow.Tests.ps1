@@ -1742,3 +1742,20 @@ Describe 'move-state: a worker moves only its own item' {
         Remove-Item $d -Recurse -Force
     }
 }
+
+Describe 'chat-name: a worker is asked to rename a chat that does not match' {
+    BeforeAll {
+        $script:cn = Join-Path $PSScriptRoot '../../extensions/engineering-checks/scripts/chat-name.ps1'
+        function Invoke-ChatName($dir, $title) {
+            $tr = Join-Path $dir 't.jsonl'
+            if ($title) { @{ type = 'custom-title'; customTitle = $title } | ConvertTo-Json -Compress | Set-Content $tr } else { '' | Set-Content $tr }
+            @{ cwd = $dir; transcript_path = $tr } | ConvertTo-Json -Compress | pwsh -NoProfile -File $script:cn 2>$null
+            $LASTEXITCODE
+        }
+    }
+    It 'checks nothing outside a worker checkout' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "cn-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $d | Out-Null
+        Invoke-ChatName $d 'anything' | Should -Be 0
+        Remove-Item $d -Recurse -Force
+    }
+}

@@ -1759,3 +1759,20 @@ Describe 'chat-name: a worker is asked to rename a chat that does not match' {
         Remove-Item $d -Recurse -Force
     }
 }
+
+Describe 'record: a section recorded again replaces the first copy' {
+    It 'leaves one copy of a section after a re-run' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "rec-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory (Join-Path $d '.specify/items') -Force | Out-Null
+        '{ "number": 7 }' | Set-Content (Join-Path $d '.specify/items/current.json')
+        $rec = Join-Path $PSScriptRoot '../../extensions/engineering-checks/scripts/record.ps1'
+        Push-Location $d
+        try {
+            & $rec -Section 'Cause' -Body 'one'; & $rec -Section 'Proposed fix' -Body 'fix'; & $rec -Section 'Cause' -Body 'two'
+            $text = Get-ChildItem -Recurse -Filter item.md | Select-Object -First 1 | Get-Content -Raw
+        }
+        finally { Pop-Location; Remove-Item $d -Recurse -Force }
+        ([regex]::Matches($text, '(?m)^## Cause')).Count | Should -Be 1
+        $text | Should -Match '(?s)## Cause\s+two\s+## Proposed fix\s+fix'
+    }
+}

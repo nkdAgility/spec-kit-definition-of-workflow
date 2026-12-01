@@ -4,7 +4,7 @@
 
 - **WKR:** the chat that delivers one item, or one parent and all its items. It is given when the item or parent is pulled into Refining, and stays with it until it is Closed or Removed.
 - **WP (Work Package):** a section of a parent's spec that lists the items built together. It is not an issue and not a level on the board. Each WP is built on its own branch from `main` and delivered by its own pull request.
-- **Spec:** the Spec Kit working spec. Each item has one folder, `specs/<issue>-<name>/`, holding its record (`item.md`: Purpose, paths, decisions and Martin's approval) and Spec Kit's `spec.md`, `plan.md` and `tasks.md`. A repo chooses where that folder is kept, with `itemDocs` in its `workflow.json`: `files` (the default), where it is committed on the item's branch, or `artifacts`, where it is a local working copy that is never committed and each file in it is published as a Markdown artifact on the item's issue, which is the record the checks read. Either way, specs are not kept: once the outcome checks have passed, what was decided and built is reconciled into the docs; with `files` the folder is deleted in the same pull request, before it is marked ready.
+- **Spec:** the Spec Kit working spec. Each item has one folder, `specs/<issue>-<name>/`, holding its record (`item.md`: Purpose, paths, decisions and Martin's approval) and Spec Kit's `spec.md`, `plan.md` and `tasks.md`. A repo chooses where that folder is kept, with `itemDocs` in its `workflow.json`: `files` (the default), where it is committed on the item's branch, or `artifacts`, where it is a local working copy that is never committed and each file in it is published as a Markdown artifact on the item's issue, which is the record the checks read. Either way, specs are not kept: once the real-system checks have passed, what was decided and built is reconciled into the docs; with `files` the folder is deleted in the same pull request, before it is marked ready.
 - **Source of truth:** the repo's documentation, kept up to date as each item is built.
 
 ## Types
@@ -45,10 +45,10 @@ The four categories are the core: **Proposed** (not started), **In Progress** (s
 | 2 | Proposed | **Approved** | wait | **Assigned:** when Refining has a free slot, the oldest candidate is pulled (in the pull order) and given a WKR, a new one or the one it names. |
 | 3 | Proposed | **Refining** | work | **Refined:** each WP records: (1) for each option, by type: a Product Backlog Item, its intent and outcome, what a customer can do afterwards that they cannot today, and the hypothesis and the signal that would show it; a Bug, that it happens, reproduced on `main`, with what happens and what should; a Feedback, the existing feature it changes and what changes; (2) for a WP of several options, unless all are Bugs: its own intent and outcome, what a customer can do once all of them are delivered together; (3) its scope: what it includes (each option by id), what it excludes, and the `paths` it may touch; (4) that each step in its plan is a vertical slice: it says where a user sees or uses the result (`Shows:`), and names each of the repo's layers (`sliceLayers`, if it sets them) or "not needed: <reason>". Martin's approval cannot be recorded until every step passes. Its approach and paths have been checked against the repo's architecture rules with no open findings, and Martin has approved the WP as written. |
 | 4 | Proposed | **Refined** | wait | **Pulled:** when Specifying has a free slot, the item is pulled, and "started" is recorded. |
-| 5 | In Progress | **Specifying** | work | The spec meets its type's bar (below). Each outcome check is defined so a machine can run it: the system, the command, and what a pass looks like. |
+| 5 | In Progress | **Specifying** | work | The spec meets its type's bar (below). Each real-system check is defined so a machine can run it: the system, the command, and what a pass looks like. |
 | 6 | In Progress | **Specified** | wait (Martin) | **Agreed:** a "Spec agreed:" line in Martin's words, and no open "Decisions for Martin". |
 | 7 | In Progress | **Building** | work | **Output Done** (below). |
-| 8 | In Progress | **Validating** | work (automated) | **Outcome Done** (below). If a check fails, the item stays in Validating, tagged `blocked` and `outcome-check-failed`, and the worker fixes the code there. A repo whose `workflow.json` sets `outcomeSeen` also keeps the item in Validating until Martin has seen each outcome working, recorded as a "Seen:" line in his words. |
+| 8 | In Progress | **Validating** | wait | **Outcome Done** (below). After merge and release, the item waits here until its signal can be read. Bugs skip Validating: a Bug is Closed when its pull request has merged. |
 | 9 | In Progress | **In review** | work | **Merged:** the PR names the item, passes CI, has been reviewed by every automated reviewer (or 10 minutes have passed since the last push with no review), has every finding fixed and its thread resolved, and merges through the merge queue. |
 | 10 | Completed | **Closed** | | "Finished" is recorded. |
 | – | Removed | **Removed** | | A reason is recorded. |
@@ -57,7 +57,7 @@ A parent moves through the states itself until Building, and waits there while i
 
 The merge method is the repo's `mergeMethod` in `workflow.json`: `squash` (the default), `merge` or `rebase`.
 
-**The order of 8 and 9 is set per repo:** either Validating then In review (proven before merge), or In review, merged and deployed, then Validating (proven after deployment).
+**Validating always follows merge and release:** In review, merged and deployed, then Validating. An outcome can only be read after release.
 
 **Pull order:** an item tagged `Expedite` first, and it may enter a state that is full; then an item in the current focus (the repo's `focus` tag); then the oldest.
 
@@ -69,7 +69,7 @@ The merge method is the repo's `mergeMethod` in `workflow.json`: `squash` (the d
 
 **Importing a backlog.** When a repo adopts the workflow, a backlog kept in files is imported with `import-backlog.ps1`. A dry run first lists each item with its type and state. Once Martin approves the list, each item becomes an issue of that type in Proposed, linked to its source file.
 
-**Items never move back.** An item only ever moves forward, or to Removed. When it is stuck, it keeps its state and is tagged `blocked` plus one tag saying why, so the manager and the worker know what needs doing: `spec-reconcile-required` (the agreed spec cannot be met as written), `outcome-check-failed` (an outcome check failed in Validating) or `more-information-needed` (an answer the worker cannot find itself). With `spec-reconcile-required`, the worker revises the spec, records what it found, and asks Martin to approve the new version; product code is not changed while the tag is on. When the cause is settled the tags are removed (`set-blocked.ps1 -Clear`) and the work carries on. If Martin does not approve a revised spec, the item stays tagged until he decides.
+**Items never move back.** An item only ever moves forward, or to Removed. When it is stuck, it keeps its state and is tagged `blocked` plus one tag saying why, so the manager and the worker know what needs doing: `spec-reconcile-required` (the agreed spec cannot be met as written), `outcome-check-failed` (a real-system check failed in Building) or `more-information-needed` (an answer the worker cannot find itself). With `spec-reconcile-required`, the worker revises the spec, records what it found, and asks Martin to approve the new version; product code is not changed while the tag is on. When the cause is settled the tags are removed (`set-blocked.ps1 -Clear`) and the work carries on. If Martin does not approve a revised spec, the item stays tagged until he decides.
 
 **Watching.** Each WKR watches its item, and a parent's WPs, for changes and acts on them. A manager runs a watchdog: it pulls work only within the WIP limits, checks every In Progress item is either moving or waiting for a known reason, restarts a hung step once, checks in with each worker on a cadence, asking whether it is following the rules, whether it is still working, and what it needs to move forward, and brings anything it cannot resolve to Martin's attention.
 
@@ -90,7 +90,7 @@ Every item goes through every stage and writes every section its type asks for. 
 | Bug | The reproduction, the cause and the proposed fix. |
 | Feedback | Light: the outcome and the checks, and the existing feature it changes. |
 
-## Output Done: quality checks on the change
+## Output Done: we built it right
 
 1. Up to date with `main`.
 2. A fresh full build passes.
@@ -103,10 +103,11 @@ Every item goes through every stage and writes every section its type asks for. 
 5. The architecture check has no open findings.
 6. The blind review has no open findings. The reviewer sees only the diff, the item and the rules.
 7. The completion report says what was done, how it was tested, and what was not done.
+8. It works on the real system: every real-system check agreed in the spec (the system, the command and what a pass looks like) runs against the real system and passes.
 
-## Outcome Done: it works for real
+## Outcome Done: did we meet the intended outcome
 
-Every outcome check defined in Specifying is run against the real system and passes, including each child's or rider's checks. Martin agreed these checks when he agreed the spec, so no further approval is needed here.
+Bugs have no Outcome Done: a Bug is finished when it is fixed and passes Output Done. For every other item, Refining records either its own Outcome Criteria (the hypothesis, the signal that would show it, and a read-by date) or the goal whose signal it contributes to. An item whose signal belongs to a goal closes at release, and the goal carries the "Outcome:" line. Otherwise Outcome Done is reached when the signal has been read after release and gives Martin enough evidence to decide: met, not met, or inconclusive, recorded as an "Outcome:" line in his words. If the read-by date passes with no signal, Martin decides. Impact (the business result) is not judged per item.
 
 ## Passing Output Done and Outcome Done
 
@@ -117,7 +118,7 @@ They are separate gates, and the same policy applies to each one on its own:
 
 A gate passes when all of its automated checks pass and its manual validation reaches 85%, unless the WKR judges it can raise the confidence at a reasonable resource cost. In that case it does that first and records why. The confidence figure and its reasons are recorded with that gate's evidence. If any automated check fails, or the confidence is below 85%, that gate does not pass and the item does not move on.
 
-For Output Done, the automated checks are the build, the tests and the docs check, and the manual validation includes the reviews. For Outcome Done, the automated checks are the scripted outcome checks, and the manual validation includes runs on the real system that the WKR inspects itself.
+For Output Done, the automated checks are the build, the tests, the docs check and the real-system checks, and the manual validation includes the reviews and runs on the real system that the WKR inspects itself. Outcome Done is not a set of checks: it is Martin's decision on the signal.
 
 ## Product outcome and worker outcome
 
@@ -165,7 +166,7 @@ The guard enforces this. Before an edit, or a shell command that writes, on a br
 | `focus` (the repo's own tag) | Pulled after `Expedite`, before the rest; held by WIP limits. |
 | `blocked` | Stuck; it keeps its state. A second tag says why. |
 | `spec-reconcile-required` | The agreed spec cannot be met as written; a revised spec waits for Martin's approval. Product code is locked. |
-| `outcome-check-failed` | An outcome check failed in Validating; the worker fixes the code there. |
+| `outcome-check-failed` | A real-system check failed in Building; the worker fixes the code there. |
 | `more-information-needed` | Waiting for an answer the worker cannot find itself. |
 | `class-c-approved` | A recorded exception Martin granted. |
 | `evidence-waived` | A recorded exception Martin granted. |

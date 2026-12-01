@@ -12,7 +12,7 @@ function Get-WorkflowConfig {
     $repoCfg = Join-Path $Root '.specify/memory/workflow.json'
     $path = if (Test-Path $repoCfg) { $repoCfg } else { Join-Path $PSScriptRoot 'workflow.default.json' }
     $cfg = Get-Content $path -Raw | ConvertFrom-Json -AsHashtable
-    $cfg['order'] = if ($cfg.validatingBeforeMerge) { $cfg.orderBeforeMerge } else { $cfg.orderAfterMerge }
+    $cfg['order'] = $cfg.orderAfterMerge  # Validating always follows merge and release: an outcome is read after release.
     $bad = @(Get-WorkflowConfigProblem $cfg)
     if ($bad.Count) { throw "$path is not a valid workflow: $($bad -join '; ')" }
     $cfg
@@ -66,9 +66,11 @@ function Test-OneSpec($Config) { $Config.ContainsKey('groupedWorkPackage') -and 
 function Get-ItemOrder($Config, $Item) {
     # An item of a parent waits in Approved, then goes straight to Building with its WP (the parent's one spec covers it):
     # the states in childSkips are left out. A parent goes from Building to Closed once all its items are finished.
-    if ($Item -is [System.Collections.IDictionary] -and $Item.Contains('parent') -and $Item['parent'] -and $Config.ContainsKey('childSkips')) { @($Config.order | Where-Object { $_ -notin @($Config.childSkips) }) }
+    # A type may skip states (a Bug has no outcome to read, so it skips Validating).
+    $skip = if ($Config.ContainsKey('typeSkips') -and $Item.type -and $Config.typeSkips.ContainsKey("$($Item.type)")) { @($Config.typeSkips["$($Item.type)"]) } else { @() }
+    if ($Item -is [System.Collections.IDictionary] -and $Item.Contains('parent') -and $Item['parent'] -and $Config.ContainsKey('childSkips')) { @($Config.order | Where-Object { $_ -notin @($Config.childSkips) -and $_ -notin $skip }) }
     elseif ((Test-IsParent $Item) -and $Config.ContainsKey('parentOrder')) { $Config.parentOrder }
-    else { $Config.order }
+    else { @($Config.order | Where-Object { $_ -notin $skip }) }
 }
 function Get-EvidenceItem($Item, $Adapter, [string]$Root = '.') {
     # An item of a parent has no spec of its own: unless it has its own record, its evidence is its parent's.

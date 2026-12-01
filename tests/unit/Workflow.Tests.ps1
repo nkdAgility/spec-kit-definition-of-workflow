@@ -293,11 +293,11 @@ Describe 'Invoke-WorkflowManager' {
 Describe 'Passing Output Done and Outcome Done' {
     BeforeAll {
         function Ev($conf, $reasons = "Reasons:`n- blind review clean, one doubt on naming") { "Slice reached: Screen page.razor, API x.cs, MCP tools.cs, Data not needed: reads only`n`n## Output done evidence`n`nConfidence: $conf%`nRaised by: nothing worth the cost`n$reasons`n" }
-        function Check($x, $id) { Test-Move -Config $x.cfg -Item (& $x.ad.GetItem $id) -To 'Validating' -Adapter $x.ad -Root $x.root -SkipScripts }
+        function Check($x, $id) { Test-Move -Config $x.cfg -Item (& $x.ad.GetItem $id) -To 'In review' -Adapter $x.ad -Root $x.root -SkipScripts }
     }
     It 'passes manual validation at 85% with reasons' {
         $x = Ctx (New-Board @(Item 1 'Building' (Ev 85)))
-        (Check $x 1).failures | Should -BeNullOrEmpty
+        (Check $x 1).failures | Should -Not -Contain 'Output Done manual validation is below the minimum confidence'
     }
     It 'refuses Output Done with no Slice reached line' {
         $x = Ctx (New-Board @(Item 1 'Building' ((Ev 85) -replace '(?m)^Slice reached:[^\n]*\n', '')))
@@ -317,7 +317,7 @@ Describe 'Passing Output Done and Outcome Done' {
         $t.ok | Should -BeFalse
         $t.skipped | Should -Contain 'the done checks (build, tests, proof) did not pass'
     }
-    It 'refuses Outcome Done unless the outcome checks passed for this item, on this commit, in its latest attempt' -ForEach @(
+    It 'refuses Output Done unless the real-system checks passed for this item, on this commit, in its latest attempt' -ForEach @(
         @{ name = 'no result'; marks = ''; ok = $false },
         @{ name = 'a pass at HEAD'; marks = "START 1 HEAD a1`nPASS 1 HEAD a1"; ok = $true },
         @{ name = 'a pass with no recorded start'; marks = 'PASS 1 HEAD a1'; ok = $false },
@@ -330,7 +330,7 @@ Describe 'Passing Output Done and Outcome Done' {
         @{ name = 'a pass followed by an incomplete attempt'; marks = "START 1 HEAD a1`nPASS 1 HEAD a1`nSTART 1 HEAD a2"; ok = $false },
         @{ name = 'a started attempt closed by its pass'; marks = "START 1 HEAD a1`nPASS 1 HEAD a1"; ok = $true }
     ) {
-        $x = Ctx (New-Board @(Item 1 'Validating'))
+        $x = Ctx (New-Board @(Item 1 'Building'))
         git -C $x.root init -q; git -C $x.root -c user.email=t@t -c user.name=t commit -q --allow-empty -m one
         $head = git -C $x.root rev-parse HEAD; $old = '0123456789abcdef0123456789abcdef01234567'
         $lines = foreach ($m in ($marks -split "`n" | Where-Object { $_ })) {
@@ -340,8 +340,8 @@ Describe 'Passing Output Done and Outcome Done' {
         New-Item -ItemType Directory -Force (Join-Path $x.root '.specify/wkr') | Out-Null
         "# WKR-1`n`n## Outcome done`n`n$($lines -join "`n")`nConfidence: 90%`nReasons:`n- e2e run inspected`n" | Set-Content (Join-Path $x.root '.specify/wkr/1.md')
         if ($pending) { New-Item -ItemType Directory -Force (Join-Path $x.root '.specify/reviews') | Out-Null; 'x' | Set-Content (Join-Path $x.root '.specify/reviews/outcome-attempt-pending') }
-        $t = Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'In review' -Adapter $x.ad -Root $x.root
-        $hit = $t.failures -contains 'the automated outcome checks have not all passed for this item, on this commit, in its latest attempt'
+        $t = Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'In review' -Adapter $x.ad -Root $x.root -SkipScripts
+        $hit = $t.failures -contains 'the real-system checks have not all passed for this item, on this commit, in its latest attempt'
         $hit | Should -Be (-not $ok)
     }
 }
@@ -525,7 +525,7 @@ Describe 'outcomeSeen: Martin has seen each outcome working' {
         $root = New-Board @(Item 1 'Validating')
         $p = Join-Path $root '.specify/memory/workflow.json'; $c = Get-Content $p -Raw | ConvertFrom-Json -AsHashtable; $c.outcomeSeen = $true; $c | ConvertTo-Json -Depth 10 | Set-Content $p
         $x = Ctx $root
-        $t = Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'In review' -Adapter $x.ad -Root $root -SkipScripts
+        $t = Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'Closed' -Adapter $x.ad -Root $root -SkipScripts
         $t.failures | Should -Contain "no 'Seen:' line: Martin has not yet seen each outcome working, in his words"
     }
     It 'asks for no Seen: line when the repo does not set outcomeSeen' {
@@ -1803,5 +1803,39 @@ Describe 'pr-ready: the item''s own local working copies are not uncommitted wor
             "$out" | Should -Match 'uncommitted changes: stray\.txt'
             "$out" | Should -Not -Match 'current\.json'
         } finally { Pop-Location; Remove-Item $d -Recurse -Force }
+    }
+}
+
+Describe 'Outcome Done: did we meet the intended outcome' {
+    It 'skips Validating for a Bug: it closes from In review once its pull request has merged' {
+        $x = Ctx (New-Board @(Item 1 'In review' '' 'Bug'))
+        (Step-Item $x 1 'Validating').failures -join ' ' | Should -Match 'the next state is Closed'
+    }
+    It 'closes an item from Validating only with an Outcome: line' {
+        $x = Ctx (New-Board @(Item 1 'Validating'))
+        (Step-Item $x 1 'Closed').failures | Should -Contain "no 'Outcome:' line: the item's signal read after release with Martin's decision in his words (met, not met or inconclusive), or the goal whose signal it contributes to"
+        $x2 = Ctx (New-Board @(Item 1 'Validating' 'Outcome: met: trainers open the Brief before 9 in 10 sessions (Martin)'))
+        (Step-Item $x2 1 'Closed').failures | Should -Not -Contain "no 'Outcome:' line: the item's signal read after release with Martin's decision in his words (met, not met or inconclusive), or the goal whose signal it contributes to"
+    }
+}
+
+Describe 'guard: a merge that brings origin/main into main may be pushed' {
+    It 'allows a direct-to-main push whose only non-kind commit is a merge of origin/main' {
+        $base = Join-Path ([IO.Path]::GetTempPath()) "gm-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        $origin = "$base/origin.git"; $a = "$base/a"; $b = "$base/b"
+        git init -q --bare -b main $origin
+        git clone -q $origin $a 2>$null; git -C $a config user.email t@t; git -C $a config user.name t
+        New-Item -ItemType Directory "$a/.specify/memory" -Force | Out-Null
+        '{ "directToMain": { "allowed": true, "kinds": [ { "name": "process", "prefix": "process", "paths": ["**"] } ] } }' | Set-Content "$a/.specify/memory/workflow.json"
+        git -C $a add -A; git -C $a commit -q -m 'process: base'; git -C $a push -q origin main 2>$null
+        git clone -q $origin $b 2>$null; git -C $b config user.email t@t; git -C $b config user.name t
+        'y' | Set-Content "$b/y.txt"; git -C $b add -A; git -C $b commit -q -m 'process: from elsewhere'; git -C $b push -q origin main 2>$null
+        'x' | Set-Content "$a/x.txt"; git -C $a add -A; git -C $a commit -q -m 'process: local change'
+        git -C $a pull -q --no-rebase --no-edit origin main 2>$null
+        $guard = Join-Path $PSScriptRoot '../../extensions/engineering-checks/scripts/guard.ps1'
+        @{ tool_name = 'Bash'; tool_input = @{ command = 'git push origin main' }; cwd = $a } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null
+        $code = $LASTEXITCODE
+        Remove-Item $base -Recurse -Force
+        $code | Should -Be 0
     }
 }

@@ -7,7 +7,9 @@
   "board": {
     "adapter": "github",
     "stateField": "NKDA-STATE",
-    "categoryStatus": { "Proposed": "Backlog", "Approved": "Todo",
+    "categoryStatus": {
+      "Proposed": "Backlog",
+      "Approved": "Todo",
       "In Progress": "In progress",
       "In review": "In review",
       "Completed": "Done",
@@ -49,7 +51,6 @@
     },
     {
       "name": "Refined",
-      "parentsSplit": true,
       "category": "Proposed",
       "kind": "wait",
       "wipLimit": null,
@@ -92,13 +93,6 @@
       "kind": "work",
       "wipLimit": 3,
       "stuckAfterMinutes": 1440
-    },
-    {
-      "name": "Delivering",
-      "category": "In Progress",
-      "kind": "wait-children",
-      "wipLimit": 2,
-      "stuckAfterMinutes": null
     },
     {
       "name": "Closed",
@@ -485,32 +479,39 @@
         }
       ]
     },
-    "Refined>Delivering": {
-      "name": "SplitApproved",
+    "Approved>Building": {
+      "name": "WPStarted",
       "records": "started",
       "checks": [
         {
-          "type": "pattern",
-          "pattern": "(?m)^Split approved:\\s*\\S",
-          "message": "no 'Split approved:' line with Martin's words"
-        },
-        {
-          "type": "hasChildren",
-          "message": "the split has no WPs on the board as children"
+          "type": "parentInState",
+          "state": "Building",
+          "message": "the item's parent is not in Building: an item of a parent enters Building only when its WP is started"
         }
       ]
     },
-    "Delivering>Closed": {
+    "Building>Closed": {
       "name": "Delivered",
       "records": "finished",
       "checks": [
         {
           "type": "childrenDone",
-          "message": "not every WP is Closed or Removed, with at least one Closed"
+          "message": "not every item of the parent is Closed or Removed, with at least one Closed"
         },
         {
           "message": "no retrospective note: run the retro command (a blind analysis of the work against the Definition of Workflow) before the item closes",
           "type": "retroDone"
+        }
+      ]
+    },
+    "Proposed>Closed": {
+      "name": "AlreadyDone",
+      "records": "finished",
+      "checks": [
+        {
+          "type": "pattern",
+          "pattern": "(?m)^Done by:[ \\t]*\\S",
+          "message": "no 'Done by:' line naming the commit or pull request that already did it"
         }
       ]
     }
@@ -525,7 +526,9 @@
     "Approved",
     "Refining",
     "Refined",
-    "Delivering",
+    "Specifying",
+    "Specified",
+    "Building",
     "Closed"
   ],
   "adopt": {
@@ -552,5 +555,17 @@
     "spec-reconcile-required",
     "outcome-check-failed",
     "more-information-needed"
+  ],
+  "childSkips": [
+    "Refining",
+    "Refined",
+    "Specifying",
+    "Specified"
+  ],
+  "extraMoves": [
+    {
+      "from": "Proposed",
+      "to": "Closed"
+    }
   ]
 }

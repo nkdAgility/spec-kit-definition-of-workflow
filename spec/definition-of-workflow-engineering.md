@@ -21,7 +21,7 @@ A parent is a Product Backlog Item that groups several items, to keep GitHub Act
 - The parent has one spec, which covers every item. The items have no specs of their own.
 - While the parent is specified, its spec groups the items into WPs.
 - One WKR owns the parent. It builds each WP on its own branch from `main`, with one pull request per WP.
-- The parent is Closed only when every WP's pull request has merged.
+- The parent waits in Building while its items move through the rest of the states with their WPs, and is Closed once they are all finished.
 - An item Martin rejects from the parent is removed as a sub-issue, becomes its own item, and is specified on its own. The parent's spec drops it from its WP.
 
 ## State categories
@@ -41,7 +41,7 @@ The four categories are the core: **Proposed** (not started), **In Progress** (s
 
 | # | Category | State | Kind | Policy to leave |
 |---|---|---|---|---|
-| 1 | Proposed | **Proposed** | wait (Martin) | **Decided:** the item is in Approved. Martin moves it, or tells an agent to move it; that is the approval. Nothing is written on the issue. If he says no, the item goes to Removed with a reason. |
+| 1 | Proposed | **Proposed** | wait (Martin) | **Decided:** the item is in Approved. Martin moves it, or tells the manager to move it; that is the approval. A worker never moves an item out of Proposed. Nothing is written on the issue. If he says no, the item goes to Removed with a reason. An item already done in code goes to Closed, with a "Done by:" line naming the commit or pull request that did it. |
 | 2 | Proposed | **Approved** | wait | **Assigned:** when Refining has a free slot, the oldest candidate is pulled (in the pull order) and given a WKR, a new one or the one it names. |
 | 3 | Proposed | **Refining** | work | **Refined:** each WP records: (1) for each option, by type: a Product Backlog Item, its intent and outcome, what a customer can do afterwards that they cannot today, and the hypothesis and the signal that would show it; a Bug, that it happens, reproduced on `main`, with what happens and what should; a Feedback, the existing feature it changes and what changes; (2) for a WP of several options, unless all are Bugs: its own intent and outcome, what a customer can do once all of them are delivered together; (3) its scope: what it includes (each option by id), what it excludes, and the `paths` it may touch; (4) that each step in its plan is a vertical slice: it says where a user sees or uses the result (`Shows:`), and names each of the repo's layers (`sliceLayers`, if it sets them) or "not needed: <reason>". Martin's approval cannot be recorded until every step passes. Its approach and paths have been checked against the repo's architecture rules with no open findings, and Martin has approved the WP as written. |
 | 4 | Proposed | **Refined** | wait | **Pulled:** when Specifying has a free slot, the item is pulled, and "started" is recorded. |
@@ -53,7 +53,7 @@ The four categories are the core: **Proposed** (not started), **In Progress** (s
 | 10 | Completed | **Closed** | | "Finished" is recorded. |
 | – | Removed | **Removed** | | A reason is recorded. |
 
-The parent moves through the states itself, like any item, with Building and In review covering all of its WPs. It leaves In review when the last WP's pull request has merged.
+A parent moves through the states itself until Building, and waits there while its items are worked. Its items wait in Approved until then. Each item enters Building when its WP is started, and moves on with its WP through Validating and In review to Closed when the WP's pull request merges. The parent is Closed when every item is Closed or Removed and at least one is Closed. If every item is Removed, the parent goes to Removed.
 
 The merge method is the repo's `mergeMethod` in `workflow.json`: `squash` (the default), `merge` or `rebase`.
 
@@ -65,7 +65,7 @@ The merge method is the repo's `mergeMethod` in `workflow.json`: `squash` (the d
 
 **Retrospective.** Before an item closes, its worker runs `retro`: a blind reviewer reads the worker's transcript, turn by turn, against the Definition of Workflow, the worker rules and the repo's rules, and reports deviations, constraints the process imposed, every correction Martin had to make, and the changes needed, each with the turn quoted. The note goes to nkda-speckit's `feedback/` for the process agent, which brings Martin any rule change, worded exactly, for his approval. An item cannot be Closed until its note exists.
 
-**Releasing a change to the shared workflow.** A change to nkda-speckit is synced into a repo only after that repo's CONTROL session has read it and agreed. Its agreement is quoted on the change.
+**Releasing a change to the shared workflow.** A change to nkda-speckit is synced into a repo once Martin has approved its wording, through a pull request in that repo. The repo's MANAGER is told when it reaches `main`.
 
 **Importing a backlog.** When a repo adopts the workflow, a backlog kept in files is imported with `import-backlog.ps1`. A dry run first lists each item with its type and state. Once Martin approves the list, each item becomes an issue of that type in Proposed, linked to its source file.
 

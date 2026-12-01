@@ -144,12 +144,11 @@ Describe 'States are the repo''s own; only the four categories are core' {
         $root = New-SmallBoard $s $order @()
         { Get-WorkflowConfig -Root $root } | Should -Throw "*$msg*"
     }
-    It 'keeps the template working as before: the first work state gives out the worker, Refined holds parents' {
+    It 'keeps the template working as before: the first work state gives out the worker' {
         $c = Get-WorkflowConfig -Root (New-Board @())
         Get-EntryState $c | Should -Be 'Proposed'
         Get-CategoryState $c 'Completed' | Should -Be 'Closed'
         Get-CategoryState $c 'Removed' | Should -Be 'Removed'
-        Test-StateFlag $c 'Refined' 'parentsSplit' | Should -BeTrue
         @('Building', 'Validating', 'In review' | Where-Object { Test-StateFlag $c $_ 'editsCode' }).Count | Should -Be 3
         Test-StateFlag $c 'Specified' 'editsCode' | Should -BeFalse
     }
@@ -372,55 +371,46 @@ Describe 'Sync-ItemWatch: questions and blocked' {
     }
 }
 
-Describe 'Delivering: a parent waits while its WPs flow' {
-    It 'with groupedWorkPackage one-spec, the work package flows through Specifying itself and its options follow it' {
-        $p = Item 1 'Refined' '' 'Work package'; $p.children = @(2, 3)
-        $c2 = Item 2 'Refined'; $c2.parent = 1
-        $c3 = Item 3 'Refined'; $c3.parent = 1
-        $x = Ctx (New-Board @($p, $c2, $c3))
-        $x.cfg.groupedWorkPackage = 'one-spec'
-        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
-        StateOf $x 1 | Should -Be 'Specifying'
-        StateOf $x 2 | Should -Be 'Specifying'
-        StateOf $x 3 | Should -Be 'Specifying'
-        ($r.actions | ConvertTo-Json -Compress -Depth 4) | Should -Match '"id":1\b'
-        ($r.actions | ConvertTo-Json -Compress -Depth 4) | Should -Not -Match '"id":[23]\b'
-        @($r.attention | Where-Object { $_.kind -eq 'decision' }).Count | Should -Be 0
-    }
-    It 'moves a parent from Refined to Delivering only once the split is approved and its WPs exist' {
-        $p = Item 1 'Refined' '' 'Package'; $p.children = @()
-        $x = Ctx (New-Board @($p))
-        (Step-Item $x 1 'Delivering').failures | Should -Contain "no 'Split approved:' line with Martin's words"
-        $p2 = Item 1 'Refined' 'Split approved: yes, three WPs (Martin)' 'Package'; $p2.children = @()
-        $x2 = Ctx (New-Board @($p2))
-        (Step-Item $x2 1 'Delivering').failures | Should -Contain 'the split has no WPs on the board as children'
-    }
-    It 'sends a parent to Delivering, not Specifying, and closes it when every WP is done' {
-        $p = Item 1 'Refined' 'Split approved: yes (Martin)' 'Package'; $p.children = @(2, 3)
-        $c2 = Item 2 'Closed'; $c2.parent = 1
-        $c3 = Item 3 'Refined'; $c3.parent = 1
+Describe 'A parent: one spec, its items wait in Approved and move with their WP' {
+    It 'specifies the parent while its items stay in Approved' {
+        $p = Item 1 'Refined'; $p.children = @(2, 3)
+        $c2 = Item 2 'Approved'; $c2.parent = 1
+        $c3 = Item 3 'Approved'; $c3.parent = 1
         $x = Ctx (New-Board @($p, $c2, $c3))
         Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root | Out-Null
-        StateOf $x 1 | Should -Be 'Delivering'
-        StateOf $x 3 | Should -Be 'Specifying'
-        $b = Get-Content (Join-Path $x.root 'board.json') -Raw | ConvertFrom-Json -AsHashtable
-        ($b.items | Where-Object id -eq 3).state = 'Removed'; $b | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $x.root 'board.json')
-        # It cannot close until its retrospective note exists.
+        StateOf $x 1 | Should -Be 'Specifying'
+        StateOf $x 2 | Should -Be 'Approved'
+        StateOf $x 3 | Should -Be 'Approved'
+    }
+    It 'moves an item from Approved to Building only while its parent is in Building' {
+        $p = Item 1 'Specified'; $p.children = @(2)
+        $c2 = Item 2 'Approved'; $c2.parent = 1
+        $x = Ctx (New-Board @($p, $c2))
+        (Step-Item $x 2 'Building').failures | Should -Contain "the item's parent is not in Building: an item of a parent enters Building only when its WP is started"
+        $p2 = Item 1 'Building'; $p2.children = @(2)
+        $x2 = Ctx (New-Board @($p2, $c2))
+        (Step-Item $x2 2 'Building').ok | Should -BeTrue
+    }
+    It 'closes the parent from Building once every item is finished and its retrospective is written' {
+        $p = Item 1 'Building'; $p.children = @(2, 3)
+        $c2 = Item 2 'Closed'; $c2.parent = 1
+        $c3 = Item 3 'In review'; $c3.parent = 1
+        $x = Ctx (New-Board @($p, $c2, $c3))
+        (Step-Item $x 1 'Closed').failures | Should -Contain 'not every item of the parent is Closed or Removed, with at least one Closed'
+        $c3.state = 'Removed'
         $src = Join-Path ([IO.Path]::GetTempPath()) "src-$([guid]::NewGuid().ToString('N').Substring(0,6))"; New-Item -ItemType Directory -Force "$src/feedback" | Out-Null
         $env:NKDA_SPECKIT_SOURCE = $src
         try {
-            Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root | Out-Null
-            StateOf $x 1 | Should -Be 'Delivering'
-            'Retrospective: test #1' | Set-Content "$src/feedback/2026-11-21-test-1.md"
-            Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root | Out-Null
-            StateOf $x 1 | Should -Be 'Closed'
+            'Retrospective: test #1' | Set-Content "$src/feedback/2026-12-01-test-1.md"
+            $x2 = Ctx (New-Board @($p, $c2, $c3))
+            (Step-Item $x2 1 'Closed').ok | Should -BeTrue
         } finally { Remove-Item Env:NKDA_SPECKIT_SOURCE; Remove-Item $src -Recurse -Force }
     }
-    It 'lists a parent waiting for its split to be approved as a decision for Martin' {
-        $p = Item 1 'Refined' '' 'Package'; $p.children = @()
-        $x = Ctx (New-Board @($p))
-        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
-        ($r.attention | Where-Object kind -eq 'decision').id | Should -Contain 1
+    It 'closes an item already done in code from Proposed, with a Done by line' {
+        $x = Ctx (New-Board @(Item 1 'Proposed'))
+        (Step-Item $x 1 'Closed').failures | Should -Contain "no 'Done by:' line naming the commit or pull request that already did it"
+        $x2 = Ctx (New-Board @(Item 1 'Proposed' 'Done by: PR #42'))
+        (Step-Item $x2 1 'Closed').ok | Should -BeTrue
     }
 }
 
@@ -1797,5 +1787,21 @@ Describe 'done-checks: one full run per commit' {
             @(Get-Content $count).Count | Should -Be 1
         }
         finally { Pop-Location; Remove-Item $d -Recurse -Force }
+    }
+}
+
+Describe 'pr-ready: the item''s own local working copies are not uncommitted work' {
+    It 'leaves untracked files under .specify/items/ out of the clean-tree check' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "prr-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory (Join-Path $d '.specify/items') -Force | Out-Null
+        Push-Location $d
+        try {
+            git init -q -b main; git config user.email t@t; git config user.name t; git commit -q --allow-empty -m base
+            '{ "number": 7 }' | Set-Content .specify/items/current.json
+            'x' | Set-Content stray.txt
+            $out = pwsh -NoProfile -File (Join-Path $PSScriptRoot '../../extensions/engineering-checks/scripts/pr-ready.ps1') 2>&1
+            "$out" | Should -Match 'uncommitted changes: stray\.txt'
+            "$out" | Should -Not -Match 'current\.json'
+        } finally { Pop-Location; Remove-Item $d -Recurse -Force }
     }
 }

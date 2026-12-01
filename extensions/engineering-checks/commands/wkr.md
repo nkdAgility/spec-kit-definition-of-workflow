@@ -21,7 +21,7 @@ $ARGUMENTS
 
 ## Do the work of its state
 
-Run the item's workflows yourself, with Spec Kit v1.4.1 (`uvx --from git+https://github.com/github/spec-kit.git@v1.4.1 specify workflow run <workflow> --input ...`), the item reference first in the request (`#<id> ...`):
+Run the item's workflows yourself, with Spec Kit v1.4.1, with empty input piped in so a gate pauses instead of aborting (`'' | uvx --from git+https://github.com/github/spec-kit.git@v1.4.1 specify workflow run <workflow> --input ...`), the item reference first in the request (`#<id> ...`):
 
 - **Refining:** `nkda-refine`. It writes the item's record, `specs/<id>-<name>/item.md`, opening with your Purpose and the `paths` you may edit.
 - **Then its route:** `speckit` (Product Backlog Item), `bugfix` (Bug) or `assess` (Feedback).

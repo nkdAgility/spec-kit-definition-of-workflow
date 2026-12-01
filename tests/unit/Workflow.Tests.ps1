@@ -1776,3 +1776,26 @@ Describe 'record: a section recorded again replaces the first copy' {
         $text | Should -Match '(?s)## Cause\s+two\s+## Proposed fix\s+fix'
     }
 }
+
+Describe 'done-checks: one full run per commit' {
+    It 'does not run build, test and proof again on a clean commit that has passed' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "dc-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory (Join-Path $d '.specify/memory') -Force | Out-Null
+        $count = Join-Path $d 'runs.txt'
+        @{ build = "Add-Content '$count' b"; test = 'exit 0'; proof = 'exit 0' } | ConvertTo-Json | Set-Content (Join-Path $d '.specify/memory/done-checks.json')
+        Push-Location $d
+        try {
+            git init -q -b main; git config user.email t@t; git config user.name t
+            git commit -q --allow-empty -m base; git branch base
+            New-Item -ItemType Directory src | Out-Null; 'x' | Set-Content src/a.cs
+            "runs.txt`n" | Set-Content .gitignore
+            git add -A; git commit -q -m change
+            $dc = Join-Path $PSScriptRoot '../../extensions/engineering-checks/scripts/done-checks.ps1'
+            pwsh -NoProfile -File $dc -Base base | Out-Null; $LASTEXITCODE | Should -Be 0
+            $second = pwsh -NoProfile -File $dc -Base base; $LASTEXITCODE | Should -Be 0
+            "$second" | Should -Match 'already passed'
+            @(Get-Content $count).Count | Should -Be 1
+        }
+        finally { Pop-Location; Remove-Item $d -Recurse -Force }
+    }
+}

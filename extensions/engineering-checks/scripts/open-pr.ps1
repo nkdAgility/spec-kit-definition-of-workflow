@@ -4,6 +4,8 @@
 # names the parent and closes those items, never the parent itself.
 param([int]$Wp)
 $ErrorActionPreference = 'Stop'
+# gh never asks: every value it needs is passed, and a missing one fails instead of waiting for an answer.
+$env:GH_PROMPT_DISABLED = '1'
 $id = (Get-Content .specify/items/current.json -Raw | ConvertFrom-Json).number
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $title = (gh issue view $id --json title | ConvertFrom-Json).title
@@ -31,7 +33,7 @@ if ($LASTEXITCODE -ne 0) { Write-Error "could not push the branch to $head."; ex
 # A pull request already open from the topic branch, or from this local branch (opened before the topic branch was used).
 $existing = gh pr view $head --json number,body,isDraft 2>$null | ConvertFrom-Json
 if (-not $existing -and -not $Wp) { $existing = gh pr view --json number,body,isDraft 2>$null | ConvertFrom-Json }
-if (-not $existing) { gh pr create --draft --head $head --title $title --body $body; if ($LASTEXITCODE -ne 0) { exit 1 } }
+if (-not $existing) { $base = (gh repo view --json defaultBranchRef --jq .defaultBranchRef.name); gh pr create --draft --base $base --head $head --title $title --body $body; if ($LASTEXITCODE -ne 0) { exit 1 } }
 else {
     $missing = @($mustClose | Where-Object { "$($existing.body)" -notmatch "(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\s*:?\s+#$_\b" })
     if ($missing -and -not $Wp) { Write-Error "PR #$($existing.number) on this branch does not close #$id; it was left unchanged."; exit 1 }

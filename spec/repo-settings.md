@@ -4,9 +4,9 @@ The settings each repo chooses within the Definition of Workflow. Each repo reco
 
 | Repo | Outcome Done | Uses Package | Board |
 |---|---|---|---|
-| azure-devops-migration-tools | Before merge: Validating, then In review. Proven on the test organisations before it merges. | Not set | GitHub issues |
-| azure-devops-migration-platform | Before merge: Validating, then In review. Proven on the test organisations before it merges. | Not set | GitHub issues |
-| NKDAContent-Hub | After deployment: In review, merged and deployed, then Validating. | Not set | Not set |
+| azure-devops-migration-tools | Validating after release (Definition of Workflow, c8f9f1a): real-system checks pass in Building before the PR; Validating follows merge and release; Bugs skip it. | Not set | GitHub issues |
+| azure-devops-migration-platform | Validating after release (Definition of Workflow, c8f9f1a): real-system checks pass in Building before the PR; Validating follows merge and release; Bugs skip it. | Not set | GitHub issues |
+| NKDAContent-Hub | Validating after release (Definition of Workflow, c8f9f1a): real-system checks pass in Building before the PR; Validating follows merge and release; Bugs skip it. | Not set | Not set |
 
 ## How the workflow maps onto a board
 

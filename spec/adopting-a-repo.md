@@ -24,7 +24,6 @@ Adopting a repo includes a reconcile: the workflow is set up on the repo's board
    - Move each existing source-of-truth file into `docs/specs/` with `git mv`, so its history is kept. Where one file has to be split or merged, move it first, then edit it in a separate commit, so history follows the move.
    - Leave guides for people in `docs/`, and decisions in `docs/adr/`.
    - Strip `.agents/` down to agent set-up, and point its entry files at `docs/specs/`.
-   - Strip .agents/ down to agent set-up, and point its entry files at docs/specs/.
    - List the repo's systems and their source paths.
    - Where a repo has nothing yet, create the layout with what is true today.
 3. **Reconcile the work in flight (dry run).** For each open item, propose a new state from its old one. Then check that state's policy against the item's evidence. If the evidence doesn't support the proposed state, propose the state it does support, and list what is missing.

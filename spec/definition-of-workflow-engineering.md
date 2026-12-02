@@ -157,6 +157,7 @@ The guard enforces this. Before an edit, or a shell command that writes, on a br
    - grouped with other options into one **WP**;
    - a **Bug** or a **Product Backlog Item**: the AI creates the new issue and closes the Feedback with a link;
    - **nothing**: the reason is recorded, and it goes to Removed.
+3. Feedback from another agent becomes a backlog item when it arrives. The session that receives it files it on its repo's board, in Proposed, in the agent's words, before replying or acting on it. Nothing is kept only in a chat or a session. What is left is read from the backlog: when asked what remains, the answer is the board's open items.
 
 ## Tags
 

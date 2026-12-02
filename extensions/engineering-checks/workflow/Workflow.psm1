@@ -1058,8 +1058,12 @@ function Invoke-WorkflowManager {
         $i = Get-StateIndex $order $w.name; if ($i -lt 0 -or $i -ge $order.Count - 1) { continue }
         $next = Get-StateDef $Config $order[$i + 1]
         $all = @(& $Adapter.GetItems)
-        $free = if ($next.wipLimit) { $next.wipLimit - @($all | Where-Object { $_.state -eq $next.name }).Count } else { [int]::MaxValue }
-        foreach ($cand in @(Get-PullOrder $Config @($all | Where-Object { $_.state -eq $w.name -and $_.tags -notcontains $blocked -and -not $grouped.ContainsKey("$($_.id)") -and -not ((Test-StateFlag $Config $w.name 'parentsSplit') -and (Test-IsParent $_) -and -not (Test-OneSpec $Config)) }))) {
+        # The manager hands an item to its worker; the worker moves it in. A slot handed out but not yet moved into still counts.
+        $bs = Read-BoardState
+        $handed = @($all | Where-Object { $_.state -eq $w.name -and $bs.ContainsKey("$($_.id)") -and "$($bs["$($_.id)"]['pullTo'])" -eq $next.name })
+        $handedIds = @($handed | ForEach-Object { "$($_.id)" })
+        $free = if ($next.wipLimit) { $next.wipLimit - @($all | Where-Object { $_.state -eq $next.name }).Count - $handed.Count } else { [int]::MaxValue }
+        foreach ($cand in @(Get-PullOrder $Config @($all | Where-Object { $_.state -eq $w.name -and $_.tags -notcontains $blocked -and $handedIds -notcontains "$($_.id)" -and -not $grouped.ContainsKey("$($_.id)") -and -not ((Test-StateFlag $Config $w.name 'parentsSplit') -and (Test-IsParent $_) -and -not (Test-OneSpec $Config)) }))) {
             # An Expedite item is pulled even into a full state; the others wait for a free slot.
             if ($free -le 0 -and -not ($Config.tags.expedite -and @($cand.tags) -contains $Config.tags.expedite)) { break }
             # Which worker owns an item is kept in the board state (an older "WKR:" line on the item still counts).
@@ -1074,9 +1078,9 @@ function Invoke-WorkflowManager {
                 $report.actions += @{ action = 'start-wkr'; id = $cand.id; wkr = $wkr; state = $next.name }
             }
             else { $report.actions += @{ action = 'resume-wkr'; id = $cand.id; wkr = "$owner"; state = $next.name } }
-            $r = Move-WorkItem -Config $Config -Id $cand.id -To $next.name -Reason "pulled from $($w.name) into a free $($next.name) slot" -Adapter $Adapter -Root $Root -WhatIf:$WhatIf
-            if ($r.ok) { $report.pulls += @{ id = $cand.id; from = $w.name; to = $next.name }; $free-- }
-            else { $report.attention += @{ kind = 'pull-refused'; id = $cand.id; state = $w.name; detail = ($r.failures -join '; ') } }
+            # Handed out, not moved: the worker moves the item into the slot (auto-advance does it on the worker's first step).
+            if (-not $WhatIf) { $s = Read-BoardState; (Get-ItemRecord $s $cand.id)['pullTo'] = $next.name; Write-BoardState $s }
+            $report.pulls += @{ id = $cand.id; from = $w.name; to = $next.name }; $free--
         }
     }
 

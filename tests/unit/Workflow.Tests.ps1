@@ -236,7 +236,7 @@ Describe 'Invoke-WorkflowManager' {
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
         $r.pulls.Count | Should -Be 1
         $r.pulls[0].id | Should -Be 3
-        StateOf $x 3 | Should -Be 'Refining'
+        StateOf $x 3 | Should -Be 'Approved'
         StateOf $x 2 | Should -Be 'Approved'
         ($r.actions | Where-Object { $_.action -eq 'start-wkr' }).id | Should -Be 3
     }
@@ -258,7 +258,9 @@ Describe 'Invoke-WorkflowManager' {
         $x = Ctx (New-Board @((Item 1 'Refined'), (Item 2 'Refined'), (Item 3 'Refined')))
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
         $r.pulls.Count | Should -Be 2
-        @((& $x.ad.GetItems) | Where-Object state -eq 'Specifying').Count | Should -Be 2
+        @((& $x.ad.GetItems) | Where-Object state -eq 'Specifying').Count | Should -Be 0
+        # The slots handed out still count: a second pass hands out nothing more.
+        (Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root).pulls.Count | Should -Be 0
     }
     It 'reports work whose policy passes as ready for its worker, and never moves it' {
         $ok = "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)"
@@ -377,8 +379,9 @@ Describe 'A parent: one spec, its items wait in Approved and move with their WP'
         $c2 = Item 2 'Approved'; $c2.parent = 1
         $c3 = Item 3 'Approved'; $c3.parent = 1
         $x = Ctx (New-Board @($p, $c2, $c3))
-        Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root | Out-Null
-        StateOf $x 1 | Should -Be 'Specifying'
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        @($r.pulls | ForEach-Object { $_.id }) | Should -Be @(1)
+        ($r.pulls | Where-Object id -eq 1).to | Should -Be 'Specifying'
         StateOf $x 2 | Should -Be 'Approved'
         StateOf $x 3 | Should -Be 'Approved'
     }

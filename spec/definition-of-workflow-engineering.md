@@ -159,6 +159,8 @@ The guard enforces this. Before an edit, or a shell command that writes, on a br
    - **nothing**: the reason is recorded, and it goes to Removed.
 3. Feedback from another agent becomes a backlog item when it arrives. The session that receives it files it on its repo's board, in Proposed, in the agent's words, before replying or acting on it. Nothing is kept only in a chat or a session. What is left is read from the backlog: when asked what remains, the answer is the board's open items.
 
+**Briefs and issues.** A brief, an issue and a Refining record describe the problem only: what happens, where, and the evidence for it. They name no solution, design or fix. A worker treats its brief as a claim, never as the truth: it sets aside any solution the brief names, finds the actual problem, checks it against the system and the evidence, and assesses it itself.
+
 ## Tags
 
 | Tag | Meaning |

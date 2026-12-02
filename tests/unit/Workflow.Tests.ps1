@@ -1728,7 +1728,17 @@ Describe 'move-state: a worker moves only its own item' {
         '{ "number": 12 }' | Set-Content (Join-Path $d '.specify/items/current.json')
         $out = pwsh -NoProfile -File (Join-Path $PSScriptRoot '../../extensions/engineering-checks/scripts/move-state.ps1') -Id 99 -To Approved -Reason x -Root $d
         $LASTEXITCODE | Should -Be 1
-        "$out" | Should -Match 'is not your item'
+        "$out" | Should -Match 'is not assigned to this worker'
+        "$out" | Should -Not -Match 'manager'
+        Remove-Item $d -Recurse -Force
+    }
+    It 'lets a worker move another item the board state assigns to it' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "ms-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory (Join-Path $d '.specify/items'), (Join-Path $d '.specify/manager') -Force | Out-Null
+        '{ "number": 12 }' | Set-Content (Join-Path $d '.specify/items/current.json')
+        @{ '12' = @{ wkr = 'WKR-7'; moves = @() }; '99' = @{ wkr = 'WKR-7'; moves = @() } } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $d '.specify/manager/board-state.json')
+        $out = pwsh -NoProfile -File (Join-Path $PSScriptRoot '../../extensions/engineering-checks/scripts/move-state.ps1') -Id 99 -To Approved -Reason x -Root $d -WhatIf 2>&1
+        "$out" | Should -Not -Match 'is not assigned to this worker'
         Remove-Item $d -Recurse -Force
     }
 }

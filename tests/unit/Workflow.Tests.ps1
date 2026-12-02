@@ -260,13 +260,13 @@ Describe 'Invoke-WorkflowManager' {
         $r.pulls.Count | Should -Be 2
         @((& $x.ad.GetItems) | Where-Object state -eq 'Specifying').Count | Should -Be 2
     }
-    It 'moves work forward when its policy passes, and leaves it when not' {
+    It 'reports work whose policy passes as ready for its worker, and never moves it' {
         $ok = "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)"
         $x = Ctx (New-Board @((Item 1 'Refining' $ok 'Feedback'), (Item 2 'Refining' '' 'Feedback')))
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
-        StateOf $x 1 | Should -Not -Be 'Refining'
-        StateOf $x 2 | Should -Be 'Refining'
-        ($r.moves | Where-Object id -eq 1).to | Should -Be 'Refined'
+        StateOf $x 1 | Should -Be 'Refining'
+        StateOf $x 2 | Should -Be 'Refining'; @($r.ready | Where-Object id -eq 2).Count | Should -Be 0
+        ($r.ready | Where-Object id -eq 1).to | Should -Be 'Refined'
     }
     It 'lists decisions, blocked items and open questions for Martin' {
         $x = Ctx (New-Board @(
@@ -1398,7 +1398,7 @@ Describe 'The manager reads a worker''s record from its worktree, and gives a re
         Set-StoredWorktree 1 $wt
         Get-ItemEvidence (& $x.ad.GetItem 1) $x.root | Should -Match 'Rubber duck'
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
-        ($r.moves | Where-Object id -eq 1).to | Should -Be 'Refined'
+        ($r.ready | Where-Object id -eq 1).to | Should -Be 'Refined'
         Remove-Item $wt -Recurse -Force
     }
     It 'does not report a restarted item as hung again on the next pass' {

@@ -995,11 +995,11 @@ function Get-PullOrder($Config, [object[]]$Items) {
 }
 
 function Invoke-WorkflowManager {
-    # One pass: pull from wait columns into free slots, move work forward where its policy passes,
+    # One pass: pull from wait columns into free slots, report work whose policy to move on passes,
     # find hung work, and list what needs Martin. Returns a report; changes only states and move records.
     param($Config, $Adapter, [string]$Root = '.', [datetime]$Now = (Get-Date).ToUniversalTime(), [switch]$WhatIf)
     if (-not $Adapter) { $Adapter = Get-BoardAdapter $Config $Root }
-    $report = [ordered]@{ at = $Now.ToString('o'); pulls = @(); moves = @(); failing = @(); actions = @(); stuck = @(); attention = @(); statusFixed = @() }
+    $report = [ordered]@{ at = $Now.ToString('o'); pulls = @(); ready = @(); failing = @(); actions = @(); stuck = @(); attention = @(); statusFixed = @() }
     $order = $Config.order
     $blocked = $Config.tags.blocked
 
@@ -1024,7 +1024,7 @@ function Invoke-WorkflowManager {
         foreach ($c in @($pf['children'])) { $grouped["$c"] = $p.id }
     }
 
-    # 1. Move work forward where its policy passes (script checks are left to the run itself).
+    # 1. Find work whose policy to move on passes. The manager never moves it: the item's worker does (Martin, 2026-12-02).
     foreach ($item in @(& $Adapter.GetItems)) {
         if ($grouped.ContainsKey("$($item.id)")) { continue }
         $def = Get-StateDef $Config $item.state
@@ -1037,8 +1037,7 @@ function Invoke-WorkflowManager {
         $all = @(& $Adapter.GetItems)
         $t = Test-Move -Config $Config -Item $full -To $to -Adapter $Adapter -Root $Root -AllItems $all -SkipScripts
         if ($t.ok) {
-            $r = Move-WorkItem -Config $Config -Id $item.id -To $to -Reason "its $($t.shift.name) policy passed" -Adapter $Adapter -Root $Root -WhatIf:$WhatIf
-            if ($r.ok) { $report.moves += @{ id = $item.id; from = $item.state; to = $to; shift = $t.shift.name } }
+            $report.ready += @{ id = $item.id; from = $item.state; to = $to; shift = $t.shift.name; wkr = "$(Get-StoredWkr $item.id)" }
         }
         elseif ($def.kind -eq 'work') {
             # What the worker still has to do; 'changed' is true when the list differs from the last pass, so the

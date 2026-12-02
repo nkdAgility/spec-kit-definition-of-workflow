@@ -1839,3 +1839,27 @@ Describe 'guard: a merge that brings origin/main into main may be pushed' {
         $code | Should -Be 0
     }
 }
+
+Describe 'An unset state field (#1)' {
+    It 'writes the field on a move to the state it is read as, instead of reporting it already set' {
+        $script:set = $null
+        $ad = @{ GetItem = { param($id) @{ id = 1; state = 'Proposed'; stateSet = $false; type = 'Bug' } }; SetState = { param($item, $s) $script:set = $s } }
+        $cfg = Get-WorkflowConfig
+        $r = Move-WorkItem -Config $cfg -Id 1 -To 'Proposed' -Reason 'r' -Adapter $ad
+        $r.ok | Should -BeTrue
+        $r.message | Should -Match 'was empty'
+        $script:set | Should -Be 'Proposed'
+    }
+    It 'reports already set when the field holds the state' {
+        $ad = @{ GetItem = { param($id) @{ id = 1; state = 'Proposed'; stateSet = $true; type = 'Bug' } }; SetState = { throw 'not expected' } }
+        (Move-WorkItem -Config (Get-WorkflowConfig) -Id 1 -To 'Proposed' -Reason 'r' -Adapter $ad).message | Should -Be 'already Proposed'
+    }
+}
+
+Describe 'The manager folder ignores itself (#3)' {
+    It 'creates .specify/manager/ with a .gitignore of *' {
+        $d = Join-Path $TestDrive 'm/.specify/manager'
+        New-ManagerDir $d
+        (Get-Content (Join-Path $d '.gitignore') -Raw).Trim() | Should -Be '*'
+    }
+}

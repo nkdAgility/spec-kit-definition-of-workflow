@@ -846,7 +846,14 @@ function Move-WorkItem {
     if (-not $Adapter) { $Adapter = Get-BoardAdapter $Config $Root }
     $item = & $Adapter.GetItem $Id
     if (-not $item) { throw "Item $Id not found." }
-    if ($item.state -eq $To) { return @{ ok = $true; moved = $false; message = "already $To" } }
+    if ($item.state -eq $To) {
+        # An unset state field is read as the entry state: a move to it writes the field instead of reporting it as already set.
+        $unset = $item -is [System.Collections.IDictionary] -and $item.Contains('stateSet') -and -not $item['stateSet']
+        if (-not $unset) { return @{ ok = $true; moved = $false; message = "already $To" } }
+        if ($WhatIf) { return @{ ok = $true; moved = $false; message = "state field is empty; would set it to $To" } }
+        & $Adapter.SetState $item $To
+        return @{ ok = $true; moved = $false; message = "state field was empty; set it to $To" }
+    }
     $all = @(& $Adapter.GetItems)
     $t = Test-Move -Config $Config -Item $item -To $To -Adapter $Adapter -Root $Root -AllItems $all
     if (-not $t.ok) { return @{ ok = $false; moved = $false; from = $item.state; to = $To; failures = $t.failures } }

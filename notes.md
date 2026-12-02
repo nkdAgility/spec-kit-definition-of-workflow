@@ -64,3 +64,5 @@
 - 2026-12-02: nkda-speckit's own work is tracked as issues in nkdAgility/nkda-speckit (Martin), each with its type and NKDA-STATE. Notes go on the issue; specs and other item documents are kept as artifacts on the issue, not in the repo.
 
 - 2026-12-02: nkda-speckit runs in lite mode (Martin): all work state is on its issues; no pull requests; one item at a time, committed directly to main.
+
+- 2026-12-02: Agent requests to nkda-speckit (Martin): this session files them, approves them and takes them through the process itself. It asks Martin only when a request conflicts with stated intent, or when there is a better way than the one asked for. Rule text still needs his approval of the exact wording.

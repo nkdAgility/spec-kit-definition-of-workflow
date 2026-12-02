@@ -48,7 +48,7 @@ Check each answer against the board and the item's evidence. A broken rule goes 
 
 ## Status
 
-When Martin asks for status, show one card per worker: its WKR id, its system, and a one-line summary of its items. Under it, one row per item: the issue number, a plain title, its state as read from the board, and where it stands (the next step, or what it waits on). For a worker on a parent, show the parent's row, then each child item indented with its own state and where it stands. Then the worker's open PRs, one row each. End with a card for items no worker holds. Check each row against the board and the worker's latest turns, and say so where a worker's account disagrees with the facts. Never show a row as not checked: check that worker first.
+When Martin asks for status, show one card per worker: its WKR id, its system, and a one-line summary of its items. Under it, one row per item: the issue number, a plain title, how long it has been open (in hours, or days once past a day), its state as read from the board, how long it has been in that state, and where it stands (the next step, or what it waits on). For a worker on a parent, show the parent's row, then each child item indented with its own state and where it stands. Then the worker's open PRs, one row each. End with a card for items no worker holds. Check each row against the board and the worker's latest turns, and say so where a worker's account disagrees with the facts. Never show a row as not checked: check that worker first.
 
 ## New work from Martin
 

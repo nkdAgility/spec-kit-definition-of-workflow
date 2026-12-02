@@ -181,3 +181,7 @@ This review covers the transcript only. It does not judge the code.
 18. **Add `-Once` to `watch.ps1`, and make `-WhatIf` list only real targets.** Reason: constraints 6 and 13.
 
 19. **Make the comparison on `main` and the auto-merge confidence part of Output Done.** Allow a recorded reason to skip the run on `main`. Reason: deviations 13 and 14.
+
+## Addendum (worker, after the retro)
+
+- Deviation: after the merge, the worker asked Martin how to close #3393 ("Run Output Done now" or "Manager closes it") instead of taking the step its workflow already requires. Martin had to say "Follow your workflow". The rule broken is "Never ask about a required step". The process should have the worker run Output Done and advance on its own when Close is refused for missing evidence.

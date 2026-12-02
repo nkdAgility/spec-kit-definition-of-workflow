@@ -558,6 +558,16 @@ function Resolve-SkillsFolder([string]$Path) {
     # A skills folder may be a link (the Hub's .claude/skills points at platform/capabilities/skills). Its target is
     # resolved against the link's own folder, not the current directory, so files under it can be read.
     $i = Get-Item $Path -Force -ErrorAction SilentlyContinue
+    # Where git checks out symlinks as plain files (core.symlinks false), the link is a small file holding its target
+    # path: that path is the folder (ADMP's .claude/skills holds "../.agents/skills").
+    if ($i -is [IO.FileInfo] -and $i.Length -lt 512) {
+        $t = (Get-Content $Path -Raw).Trim()
+        if ($t -and $t -notmatch '[\r\n]') {
+            $abs = if ([IO.Path]::IsPathRooted($t)) { $t } else { [IO.Path]::GetFullPath((Join-Path (Split-Path $Path -Parent) $t)) }
+            if (Test-Path $abs -PathType Container) { return $abs }
+        }
+        return $Path
+    }
     if (-not $i -or -not $i.LinkType -or -not $i.Target) { return $Path }
     $t = "$(@($i.Target)[0])"
     if ([IO.Path]::IsPathRooted($t)) { $t } else { [IO.Path]::GetFullPath((Join-Path (Split-Path $Path -Parent) $t)) }

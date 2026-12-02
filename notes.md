@@ -62,3 +62,5 @@
 - 2026-12-01: Adopted items' outcome checks (Martin): where adoption carried checks over as prose, the item's worker rewrites them as runnable command lines and Martin re-approves them before they run. Steps that can't be commands go to him as open questions; adopted items get no exception from the Closed policy.
 
 - 2026-12-02: nkda-speckit's own work is tracked as issues in nkdAgility/nkda-speckit (Martin), each with its type and NKDA-STATE. Notes go on the issue; specs and other item documents are kept as artifacts on the issue, not in the repo.
+
+- 2026-12-02: nkda-speckit runs in lite mode (Martin): all work state is on its issues; no pull requests; one item at a time, committed directly to main.

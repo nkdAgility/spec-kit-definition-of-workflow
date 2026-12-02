@@ -28,6 +28,14 @@ else {
     $mustClose = @("$id")
 }
 if (Test-Path .specify/reviews/completion-report.md) { $body += Get-Content .specify/reviews/completion-report.md -Raw }
+# The pull request opens only once the policies for In review pass (wkr.md), real-system checks included: a PR
+# opened earlier would be marked ready below before its proof had run.
+if (-not $Wp) {
+    $toReview = 'In review'
+    "open-pr: checking the policies for $toReview"
+    $chk = pwsh -NoProfile -File (Join-Path $PSScriptRoot 'move-state.ps1') -Id $id -To $toReview -Reason 'open-pr check' -WhatIf
+    if ($LASTEXITCODE -ne 0) { $chk; Write-Error "no pull request opened: #$id does not meet the policies for $toReview yet."; exit 1 }
+}
 # Each step says what it is doing, so a slow step is never mistaken for a hang.
 "open-pr: pushing to $head"
 git push -u origin "HEAD:refs/heads/$head"

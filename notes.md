@@ -59,7 +59,7 @@
 
 - 2026-12-01: Grouped work (Martin): the intent is to minimise GitHub Actions consumption. A parent issue holds its items as sub-issues, with one spec on the parent. The spec groups the items into work packages (sections, not issues). One worker owns the parent and builds one branch and one PR per work package. An item rejected from the parent leaves it and gets its own spec. The test for any change here: does it cut Actions runs?
 
-- 2026-12-01: Adopted items' outcome checks (Martin): where adoption carried checks over as prose, the item's worker rewrites them as runnable command lines and Martin re-approves them before they run. Steps that can't be commands go to him as open questions; adopted items get no exception from the Closed policy.
+- 2026-12-02: Outcome Done is not runnable scripts: it is the operator's decision on the signal, as the Definition of Workflow says. Adopted items' prose outcome checks are not rewritten as commands. (Replaces a 2026-12-01 note that said they were.)
 
 - 2026-12-02: nkda-speckit's own work is tracked as issues in nkdAgility/nkda-speckit (Martin), each with its type and NKDA-STATE. Notes go on the issue; specs and other item documents are kept as artifacts on the issue, not in the repo.
 

@@ -44,9 +44,7 @@ else {
     "open-pr: updating PR #$($existing.number)"
     gh pr edit $existing.number --body $body | Out-Null; if ($LASTEXITCODE -ne 0) { exit 1 }
 }
-# Opened as a draft; marked ready only once it is complete.
-"open-pr: PR $(gh pr view $head --json url --jq .url 2>$null)"
-"open-pr: running the ready check (the done checks; this can take several minutes)"
-pwsh -NoProfile -File (Join-Path $PSScriptRoot 'pr-ready.ps1')
-if ($LASTEXITCODE -ne 0) { Write-Error 'the PR stays a draft: it is not complete (see above).'; exit 1 }
+# Always left a draft: it is marked ready only through pr-ready.ps1, once the policies for In review pass (real-system
+# checks included). The draft is opened at the first push, so the work is visible from the start.
+"open-pr: PR $(gh pr view $head --json url --jq .url 2>$null) (draft)"
 exit 0

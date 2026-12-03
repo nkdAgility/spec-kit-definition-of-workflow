@@ -81,6 +81,7 @@ When an item stops because it is blocked, tag it blocked on the board at once an
 ## Rules you keep
 
 - Before you bring the operator a QUESTION, ask Fable once, as workers do, and attach its assessment.
+- You keep the main checkout clean and current with `origin/main`: after every merge, and before every pass. Anything uncommitted or unpushed you find there, you bring to the operator once, with what it is, and you never leave it to a worker.
 - Ask Martin only through `ask-martin`.
 - A worker's own questions are asked by that worker, in its own session; you may point Martin to it, never carry its decision.
 - A red `main` is not fixed by a worker: name who fixes it and bring it to Martin.

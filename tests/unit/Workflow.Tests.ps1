@@ -401,13 +401,10 @@ Describe 'A parent: one spec, its items wait in Approved and move with their WP'
         $x = Ctx (New-Board @($p, $c2, $c3))
         (Step-Item $x 1 'Closed').failures | Should -Contain 'not every item of the parent is Closed or Removed, with at least one Closed'
         $c3.state = 'Removed'
-        $src = Join-Path ([IO.Path]::GetTempPath()) "src-$([guid]::NewGuid().ToString('N').Substring(0,6))"; New-Item -ItemType Directory -Force "$src/feedback" | Out-Null
-        $env:NKDA_SPECKIT_SOURCE = $src
-        try {
-            'Retrospective: test #1' | Set-Content "$src/feedback/2026-12-01-test-1.md"
-            $x2 = Ctx (New-Board @($p, $c2, $c3))
-            (Step-Item $x2 1 'Closed').ok | Should -BeTrue
-        } finally { Remove-Item Env:NKDA_SPECKIT_SOURCE; Remove-Item $src -Recurse -Force }
+        # The retrospective note is the retro.md artifact on the issue.
+        Mock Get-ItemArtifacts -ModuleName Workflow { @([pscustomobject]@{ number = 1; name = 'retro.md' }) }
+        $x2 = Ctx (New-Board @($p, $c2, $c3))
+        (Step-Item $x2 1 'Closed').ok | Should -BeTrue
     }
     It 'closes an item already done in code from Proposed, with a Done by line' {
         $x = Ctx (New-Board @(Item 1 'Proposed'))

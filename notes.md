@@ -73,3 +73,5 @@
 - 2026-12-02: The manager hands work items to workers, and each worker works its item to completion: through every state to Closed, its own retro and close included. The manager makes only two moves: Proposed to Approved on the operator's word, and the first state of an item it files. It takes no other part in an item's states or its close: when a slot frees, it hands the item to a worker, and the worker moves it in.
 
 - 2026-12-03: Managers stay in their lane (the operator). They never pass nkda-speckit proposed rule changes, wording or fixes; they pass only the information needed to assess the rule (what happened, where, the evidence). nkda-speckit decides the change; the operator approves its wording.
+
+- 2026-12-03: No duplicate items, ever (the operator). A Bug, Feedback item or feature is never filed when the board already holds it.

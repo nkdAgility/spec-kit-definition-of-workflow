@@ -87,3 +87,5 @@
 - 2026-12-03: An item's documents (designs, reviews) live as artifacts on its issue, never as local files in nkda-speckit (the operator).
 
 - 2026-12-03: Prove once where it lands (the operator: 'we run the tests... they pass, we merge'). The combined result is proved in the merge queue, not each PR on its exact commit.
+
+- 2026-12-03: The operator: run all the appropriate end-to-end scenarios, then merge if they pass. No separate proof ritual.

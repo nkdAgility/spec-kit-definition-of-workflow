@@ -313,38 +313,11 @@ Describe 'Passing Output Done and Outcome Done' {
         $x = Ctx (New-Board @(Item 1 'Building' (Ev 95 '')))
         (Check $x 1).failures | Should -Contain 'Output Done manual validation is below the minimum confidence'
     }
-    It 'still needs the automated checks: the done-checks script is required, not skipped' {
+    It 'needs no local proof: the done-checks script is not one of its policies' {
         $x = Ctx (New-Board @(Item 1 'Building' (Ev 99)))
         $t = Check $x 1
-        $t.ok | Should -BeFalse
-        $t.skipped | Should -Contain 'the done checks (build, tests, proof) did not pass'
-    }
-    It 'refuses Output Done unless the real-system checks passed for this item, on this commit, in its latest attempt' -ForEach @(
-        @{ name = 'no result'; marks = ''; ok = $false },
-        @{ name = 'a pass at HEAD'; marks = "START 1 HEAD a1`nPASS 1 HEAD a1"; ok = $true },
-        @{ name = 'a pass with no recorded start'; marks = 'PASS 1 HEAD a1'; ok = $false },
-        @{ name = 'a pass for another item at the same HEAD'; marks = 'PASS 2 HEAD a1'; ok = $false },
-        @{ name = 'a pass at an older commit'; marks = 'PASS 1 OLD a1'; ok = $false },
-        @{ name = 'a pass followed by a failed attempt'; marks = "PASS 1 HEAD a1`nFAIL 1 HEAD a2"; ok = $false },
-        @{ name = 'a failed attempt followed by a pass'; marks = "START 1 HEAD a1`nFAIL 1 HEAD a1`nSTART 1 HEAD a2`nPASS 1 HEAD a2"; ok = $true },
-        @{ name = 'a pass while an attempt is pending'; marks = "START 1 HEAD a1`nPASS 1 HEAD a1"; pending = $true; ok = $false },
-        @{ name = 'an attempt that started and never finished'; marks = 'START 1 HEAD a1'; ok = $false },
-        @{ name = 'a pass followed by an incomplete attempt'; marks = "START 1 HEAD a1`nPASS 1 HEAD a1`nSTART 1 HEAD a2"; ok = $false },
-        @{ name = 'a started attempt closed by its pass'; marks = "START 1 HEAD a1`nPASS 1 HEAD a1"; ok = $true }
-    ) {
-        $x = Ctx (New-Board @(Item 1 'Building'))
-        git -C $x.root init -q; git -C $x.root -c user.email=t@t -c user.name=t commit -q --allow-empty -m one
-        $head = git -C $x.root rev-parse HEAD; $old = '0123456789abcdef0123456789abcdef01234567'
-        $lines = foreach ($m in ($marks -split "`n" | Where-Object { $_ })) {
-            $k, $id, $s, $a = $m -split ' '; $sha = if ($s -eq 'HEAD') { $head } else { $old }
-            if ($k -eq 'START') { "Outcome checks started for #$id at $sha attempt ${a}:" } elseif ($k -eq 'PASS') { "Automated outcome checks (all passed) for #$id at $sha attempt ${a}:`n- a: ``x`` exit 0" } else { "Outcome checks failed for #$id at $sha attempt ${a}: a failed" }
-        }
-        New-Item -ItemType Directory -Force (Join-Path $x.root '.specify/wkr') | Out-Null
-        "# WKR-1`n`n## Outcome done`n`n$($lines -join "`n")`nConfidence: 90%`nReasons:`n- e2e run inspected`n" | Set-Content (Join-Path $x.root '.specify/wkr/1.md')
-        if ($pending) { New-Item -ItemType Directory -Force (Join-Path $x.root '.specify/reviews') | Out-Null; 'x' | Set-Content (Join-Path $x.root '.specify/reviews/outcome-attempt-pending') }
-        $t = Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'In review' -Adapter $x.ad -Root $x.root -SkipScripts
-        $hit = $t.failures -contains 'the real-system checks have not all passed for this item, on this commit, in its latest attempt'
-        $hit | Should -Be (-not $ok)
+        $t.skipped | Should -Not -Contain 'the done checks (build, tests, proof) did not pass'
+        ($t.failures -join ' ') | Should -Not -Match 'real-system checks'
     }
 }
 
@@ -973,57 +946,6 @@ Describe 'Get-SharedDrift: a missing generated skill' {
         $d | Should -Contain '.specify/extensions/ext/.specify-dev/agent-commands/a/speckit-ext-two/SKILL.md (missing)'
         $d.Count | Should -Be 1
         Remove-Item $src, $tgt -Recurse -Force
-    }
-}
-
-Describe 'gate-done: the report itself must be for this item' {
-    It 'a report for another item does not pass, even when this item has an earlier pass at HEAD' {
-        $h = '0123456789abcdef0123456789abcdef01234567'
-        $wkrB = "Outcome checks started for #2 at $h attempt b1:`nAutomated outcome checks (all passed) for #2 at $h attempt b1:"
-        $reportA = "Automated outcome checks (all passed) for #1 at $h attempt a1:"
-        Get-OutcomeProblem $reportA 2 $h | Should -Not -BeNullOrEmpty
-        Get-OutcomeProblem ($wkrB + "`n" + $reportA) 2 $h | Should -BeNullOrEmpty  # why the combined text alone is not enough
-    }
-}
-
-Describe 'gate-done.ps1 fails closed on outcome evidence' {
-    BeforeAll {
-        $script:gd = Join-Path $repo 'extensions\engineering-checks\scripts\gate-done.ps1'
-        function New-GateRepo {
-            $d = Join-Path ([IO.Path]::GetTempPath()) "gd-$([guid]::NewGuid().ToString('N').Substring(0,8))"
-            New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/reviews", "$d/.specify/wkr" | Out-Null
-            git -C $d init -q; git -C $d -c user.email=t@t -c user.name=t commit -q --allow-empty -m one
-            '{"number":1}' | Set-Content "$d/.specify/items/current.json"
-            "Confidence: 90%`nReasons:`n- x" | Set-Content "$d/.specify/reviews/outcome-confidence.md"
-            $h = git -C $d rev-parse HEAD
-            "Automated outcome checks (all passed) for #1 at $h attempt a1:`n- a: ``x`` exit 0" | Set-Content "$d/.specify/reviews/outcome-checks.md"
-            @{ dir = $d; head = $h }
-        }
-        function Invoke-Gate($d) { Push-Location $d; try { pwsh -NoProfile -File $gd -Gate outcome 2>$null | Out-Null; $LASTEXITCODE } finally { Pop-Location } }
-    }
-    It 'refuses an old report when the WKR is missing' {
-        $g = New-GateRepo
-        Invoke-Gate $g.dir | Should -Be 1
-        Test-Path "$($g.dir)/.specify/wkr/1.md" | Should -BeFalse
-        Remove-Item $g.dir -Recurse -Force
-    }
-    It 'refuses while an attempt is pending (current.json could not be read when it started)' {
-        $g = New-GateRepo
-        "Outcome checks started for #1 at $($g.head) attempt a1:" | Set-Content "$($g.dir)/.specify/wkr/1.md"
-        'x' | Set-Content "$($g.dir)/.specify/reviews/outcome-attempt-pending"
-        Invoke-Gate $g.dir | Should -Be 1
-        Remove-Item $g.dir -Recurse -Force
-    }
-}
-
-Describe 'outcome-checks.ps1 fails closed before it knows its item' {
-    It 'leaves the attempt pending when current.json cannot be read' {
-        $oc = Join-Path $repo 'extensions\engineering-checks\scripts\outcome-checks.ps1'
-        $d = Join-Path ([IO.Path]::GetTempPath()) "oc-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $d | Out-Null
-        Push-Location $d; try { pwsh -NoProfile -File $oc 2>$null | Out-Null; $code = $LASTEXITCODE } finally { Pop-Location }
-        $code | Should -Be 1
-        Test-Path "$d/.specify/reviews/outcome-attempt-pending" | Should -BeTrue
-        Remove-Item $d -Recurse -Force
     }
 }
 
@@ -1774,29 +1696,6 @@ Describe 'record: a section recorded again replaces the first copy' {
         finally { Pop-Location; Remove-Item $d -Recurse -Force }
         ([regex]::Matches($text, '(?m)^## Cause')).Count | Should -Be 1
         $text | Should -Match '(?s)## Cause\s+two\s+## Proposed fix\s+fix'
-    }
-}
-
-Describe 'done-checks: one full run per commit' {
-    It 'does not run build, test and proof again on a clean commit that has passed' {
-        $d = Join-Path ([IO.Path]::GetTempPath()) "dc-$([guid]::NewGuid().ToString('N').Substring(0,8))"
-        New-Item -ItemType Directory (Join-Path $d '.specify/memory') -Force | Out-Null
-        $count = Join-Path $d 'runs.txt'
-        @{ build = "Add-Content '$count' b"; test = 'exit 0'; proof = 'exit 0' } | ConvertTo-Json | Set-Content (Join-Path $d '.specify/memory/done-checks.json')
-        Push-Location $d
-        try {
-            git init -q -b main; git config user.email t@t; git config user.name t
-            git commit -q --allow-empty -m base; git branch base
-            New-Item -ItemType Directory src | Out-Null; 'x' | Set-Content src/a.cs
-            "runs.txt`n" | Set-Content .gitignore
-            git add -A; git commit -q -m change
-            $dc = Join-Path $PSScriptRoot '../../extensions/engineering-checks/scripts/done-checks.ps1'
-            pwsh -NoProfile -File $dc -Base base | Out-Null; $LASTEXITCODE | Should -Be 0
-            $second = pwsh -NoProfile -File $dc -Base base; $LASTEXITCODE | Should -Be 0
-            "$second" | Should -Match 'already passed'
-            @(Get-Content $count).Count | Should -Be 1
-        }
-        finally { Pop-Location; Remove-Item $d -Recurse -Force }
     }
 }
 

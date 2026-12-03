@@ -77,3 +77,5 @@
 - 2026-12-03: No duplicate items, ever (the operator). A Bug, Feedback item or feature is never filed when the board already holds it.
 
 - 2026-12-03: The Hub sync goes directly to the Hub's main (the operator), not through a pull request.
+
+- 2026-12-03: A detached HEAD is not approved (the operator). A worker's worktree is always on its item's branch.

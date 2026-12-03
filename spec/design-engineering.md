@@ -77,7 +77,8 @@ Everything sits in Spec Kit's extension points. We own no copy of any Spec Kit s
 
 | Layer | Spec Kit mechanism | Holds |
 |---|---|---|
-| Policy | Constitution | The repository's own rules: architecture, test ladder, how real-system proof is run. The only per-repo layer. |
+| Practice | Constitution | How the product is built: architecture, test ladder, how real-system proof is run. Per repo. |
+| Policies | The repo's workflow (`.specify/memory/workflow.json`) and its policy files | How work flows: states, moves and the policies on them, WIP limits, and the general policies. nkda-speckit supplies the shared ones; each repo adds its own. Per repo. |
 | Process | Stock `speckit` workflow and stock `bugfix` and `assess` bundles, each with its own overlay: `engineering-speckit`, `engineering-bugfix`, `engineering-assess` | Stock supplies the stages; each overlay inserts intake, gates, check steps, the done-checks loop and board writes. Where a stock workflow declares a slot, the overlay fills the slot (`replace` on the slot id) instead of inserting beside it. Together they are the Definition of Workflow. |
 | Prompts | Preset `engineering` | `wrap`/`append`/`prepend` on the stock specify, plan, tasks and implement prompts to carry the DoR/DoD text. Strategy and priority declared for every entry. |
 | Shared skills | Extension `common` (shared with content) | Independent review of a candidate against its brief (blind review), claims labelling (verified, documented, inference, unknown), cold read, the completion report, the preview → gate → apply helper, and hash binding of evidence to an exact candidate. |
@@ -229,7 +230,7 @@ It runs on a schedule, on every new Spec Kit release, and on every change to our
 | D2 | Independence comes from a separate process per review step. | Code: each step is its own `subprocess.run`. |
 | D3 | Only `shell` steps, `gate` steps and guards count as enforcement. Prompt text is guidance. | Instruction-only DoD is today's main gap. Depends on a non-zero `shell` exit failing the step; not stated in the docs, to be confirmed by probe before building. |
 | D4 | Three overlay files, one per stock workflow, sharing one set of inserted step definitions. | Each overlay has one `extends` (docs). |
-| D5 | Repo differences live only in the constitution and its proof command. | Stops the copies drifting. |
+| D5 | Repo differences live in two places: the constitution (how the product is built) and the repo's workflow with its policies (how work flows). Nothing else is copied and changed per repo. | Stops the copies drifting. |
 | D6 | The harness plugin holds only what crosses runs or repos, and MCP servers a bundle declares; it reads run state and never writes it. | Minimum plugin; one writer. |
 | D7 | No Spec Kit version or catalogue change reaches a project without passing the upgrade test. | Constant updates without breaking running work. |
 | D8 | Presets never use `replace`. | Inference, proven by the upgrade test each release. |

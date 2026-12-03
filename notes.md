@@ -75,3 +75,5 @@
 - 2026-12-03: Managers stay in their lane (the operator). They never pass nkda-speckit proposed rule changes, wording or fixes; they pass only the information needed to assess the rule (what happened, where, the evidence). nkda-speckit decides the change; the operator approves its wording.
 
 - 2026-12-03: No duplicate items, ever (the operator). A Bug, Feedback item or feature is never filed when the board already holds it.
+
+- 2026-12-03: The Hub sync goes directly to the Hub's main (the operator), not through a pull request.

@@ -79,3 +79,5 @@
 - 2026-12-03: The Hub sync goes directly to the Hub's main (the operator), not through a pull request.
 
 - 2026-12-03: A detached HEAD is not approved (the operator). A worker's worktree is always on its item's branch.
+
+- 2026-12-03: Gatekeeper on every change this session proposes or makes (the operator): before proposing it, ask: is this a good idea? Is it good practice? Is there a better way that is more consistent with what already exists? Say the answer when it changes the proposal.

@@ -89,3 +89,5 @@
 - 2026-12-03: Prove once where it lands (the operator: 'we run the tests... they pass, we merge'). The combined result is proved in the merge queue, not each PR on its exact commit.
 
 - 2026-12-03: The operator: run all the appropriate end-to-end scenarios, then merge if they pass. No separate proof ritual.
+
+- 2026-12-03: Commits name the issues they finish with 'Fixes #N' (or 'Fixes owner/repo#N' across repos) so the issues close automatically (the operator).

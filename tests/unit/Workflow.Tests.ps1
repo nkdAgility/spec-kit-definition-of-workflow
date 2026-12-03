@@ -1641,6 +1641,13 @@ Describe 'status.ps1 reports the facts for each WP' {
         $t | Should -Match '(?m)^- WKR-9 #2: Q-1, blocked'
         $t | Should -Match '\| Worker state \|'; $t | Should -Match '\| \(not checked\) \|'
     }
+    It 'shows the board''s state in a stored [WKR#n][State] label, not the state it was stored with' -Skip:(-not $IsWindows) {
+        $bs = "$sr/.specify/manager/board-state.json"; $keep = Get-Content $bs -Raw
+        try {
+            @{ '1' = @{ wkr = '[WKR#1][Refining]'; moves = @() } } | ConvertTo-Json -Depth 5 | Set-Content $bs
+            ((Invoke-St -J | Out-String | ConvertFrom-Json).rows | Where-Object item -eq 1).wkr | Should -Be '[WKR#1][Building]'
+        } finally { Set-Content $bs $keep }
+    }
 }
 
 Describe 'move-state: a worker moves only its own item' {

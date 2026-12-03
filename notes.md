@@ -83,3 +83,5 @@
 - 2026-12-03: Gatekeeper on every change this session proposes or makes (the operator): before proposing it, ask: is this a good idea? Is it good practice? Is there a better way that is more consistent with what already exists? Say the answer when it changes the proposal.
 
 - 2026-12-03: Policies, not rules (the operator). Some policies are general; some belong to a workflow move. nkda-speckit defines the general policies and those for its own states; each repo's workflow adds its own move policies and further general ones. Every policy is referable by an ID.
+
+- 2026-12-03: An item's documents (designs, reviews) live as artifacts on its issue, never as local files in nkda-speckit (the operator).

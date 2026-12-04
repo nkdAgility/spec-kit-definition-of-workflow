@@ -351,7 +351,8 @@ $writes = ($call.tool_name -match '^(Write|Edit|MultiEdit|NotebookEdit)$') -or (
 if ($writes) {
     # The branch being edited is the one the write lands in. A shell command that only writes files elsewhere (temp
     # files, say) leaves this branch's pull request alone; git, dotnet and npm commands change the repo they run in.
-    $repoCmd = $isShell -and $cmd -match '(?i)\bgit\b|\bdotnet\s+(format|new|add)\b|\bnpm\s+(install|i|ci)\b|\bsed\s+-i'
+    # A git command that only reads (git status, git worktree list) does not make the command one that changes this repo (#145).
+    $repoCmd = $isShell -and $cmd -match '(?i)\bgit\s+(commit|push|merge|rebase|reset|cherry-pick|revert|am|apply|checkout|switch|restore|rm|mv|stash|pull|add|clean|worktree\s+(add|remove|move|prune))\b|\bdotnet\s+(format|new|add)\b|\bnpm\s+(install|i|ci)\b|\bsed\s+-i'
     $shellTargets = if ($isShell -and -not $repoCmd) { @(Get-ShellWriteTargets $cmd | Where-Object { $_ }) } else { @() }
     $dir = if ($inputs.file_path) { Split-Path ([string]$inputs.file_path) -Parent } elseif ($inputs.notebook_path) { Split-Path ([string]$inputs.notebook_path) -Parent } else { "$($call.cwd)" }
     if ($shellTargets.Count) {

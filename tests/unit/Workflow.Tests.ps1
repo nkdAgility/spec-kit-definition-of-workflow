@@ -830,6 +830,12 @@ Describe 'guard: draft step follows where the write lands' {
             Invoke-G "Set-Content '$gd\repo\a.txt' 'x'" | Should -Match 'ready 7 --undo'
         } finally { $stub | Set-Content "$gd/bin/gh.cmd" -NoNewline }
     }
+    It 'leaves the pull request alone for a clean-up outside the repo followed by read-only git (#145)' -Skip:(-not $IsWindows) {
+        Invoke-G "Remove-Item -Recurse -Force '$gd\elsewhere\x'; git worktree list | Select-String 'x'; git status -s" | Should -Not -Match 'ready 7 --undo'
+    }
+    It 'still marks the pull request draft when the same command also commits' -Skip:(-not $IsWindows) {
+        Invoke-G "Remove-Item -Recurse -Force '$gd\elsewhere\x'; git commit -m x" | Should -Match 'ready 7 --undo'
+    }
     It 'leaves the pull request alone for a write to $env:TEMP, quoted, from inside the repo (#3365)' -Skip:(-not $IsWindows) {
         Invoke-G 'Remove-Item "$env:TEMP\amtproof-x" -Recurse -Force -ErrorAction SilentlyContinue' | Should -Not -Match 'ready 7 --undo'
         Invoke-G 'Remove-Item ~\scratch-x -Recurse' | Should -Not -Match 'ready 7 --undo'

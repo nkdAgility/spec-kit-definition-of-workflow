@@ -1757,7 +1757,12 @@ Describe 'Stuck items keep their state: blocked plus a reason' {
 Describe 'End-to-end scenarios: the spec names the ones that apply' {
     BeforeAll {
         function Spec-Body($scen) { "## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n`n## End-to-end scenarios`n`n$scen`n`n## Spec`n`nok`n`n## Personas`n`nok`n`n## Red team`n`nok`n`n## MCP story`n`nok`n`n## API story`n`nok`n`n## Refactor assessment`n`nok`n" }
-        function Check-Spec($body) { $x = Ctx (New-Board @(Item 1 'Specifying' $body)); (Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'Specified' -Adapter $x.ad -Root $x.root -SkipScripts).failures }
+        # The spec's approval is its own check (below); these tests are about the scenarios.
+        function Check-Spec($body) { $x = Ctx (New-Board @(Item 1 'Specifying' $body)); @((Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'Specified' -Adapter $x.ad -Root $x.root -SkipScripts).failures | Where-Object { $_ -notmatch 'not approved the spec' }) }
+    }
+    It 'refuses Specified for any type, a Bug included, until the operator has approved the spec (#146)' {
+        $x = Ctx (New-Board @(Item 1 'Specifying' "## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n`n## End-to-end scenarios`n`nNone: x`n`n## Cause`n`nc`n`n## Proposed fix`n`nf`n" '' 'Bug'))
+        (Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'Specified' -Adapter $x.ad -Root $x.root -SkipScripts).failures -join ' ' | Should -Match 'not approved the spec'
     }
     It 'passes with the scenarios that apply' {
         Check-Spec (Spec-Body '- Book a meeting: the invite names who and why') | Should -BeNullOrEmpty

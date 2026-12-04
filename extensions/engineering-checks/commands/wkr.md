@@ -32,6 +32,8 @@ Before any question to Martin, check every option as `ask-martin` says: a separa
 
 When a run pauses at a gate, show Martin what he is approving in full (the spec, the plan or the assessment) and ask one line: "Approve this <spec/plan/assessment> as written?" It is not a QUESTION: no options, no Fable. Use a QUESTION only for a decision with options. Resume the run with his answer as the gate's input (`specify workflow resume <run> --input <verdict input>=<his choice>`), and record his words as `Spec agreed: <his words>` where the gate is the spec's. Never answer a gate yourself.
 
+At the WP gate and the spec gate, when `autoApprove` in `workflow.json` covers your item's type, try automatic approval first. Start a subagent on the `fable` model and give it the spec, the reproduction and the rules, never your own reasoning. Ask it whether the change fixes the cause within the item's scope, and to write `Verdict: approve` or `Verdict: refer` and `Confidence: N%` to `.specify/reviews/fable-<gate>.md`. Then run `auto-approve.ps1 -Id <n> -Gate WP|Spec -Assessment <that file>`. If it passes, carry on without asking. If it fails, show Martin the gate as usual, with the conditions it named.
+
 Martin's approval of a spec or plan cannot be recorded while any step in it fails the slice check: `spec-agreed.ps1` refuses it. Fix the step that fails, never by adding steps: a plan has more than one step only when one must be done before another. Never ask him to approve a plan that fails.
 
 After Martin approves a spec, write in his answers or fix a typing mistake only as a small fix, recorded with `spec-fix.ps1`; anything larger goes back to him as a QUESTION.

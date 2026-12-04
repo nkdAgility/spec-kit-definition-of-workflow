@@ -1803,3 +1803,78 @@ Describe 'The manager folder ignores itself (#3)' {
         (Get-Content (Join-Path $d '.gitignore') -Raw).Trim() | Should -Be '*'
     }
 }
+
+Describe 'auto-approve: a Bug is approved without the operator only when all five conditions pass' {
+    BeforeAll {
+        $script:aap = Join-Path $repo 'extensions\engineering-checks\scripts\auto-approve.ps1'
+        function New-AutoRoot([string]$Type = 'Bug', [string[]]$Tags = @(), [string[]]$Paths = @('src/api/fix.cs'), [string]$Names = 'None', [string]$Extra = '', [string]$Systems) {
+            $r = Join-Path ([IO.Path]::GetTempPath()) "aa-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force "$r/.specify/memory", "$r/specs/7-fix" | Out-Null
+            git -C $r init -q 2>$null
+            $cfg = Get-Content (Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+            $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
+            $cfg | ConvertTo-Json -Depth 20 | Set-Content "$r/.specify/memory/workflow.json"
+            @{ items = @(@{ id = 7; title = 'fix'; type = $Type; state = 'Proposed'; tags = @($Tags); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @() }) } | ConvertTo-Json -Depth 6 | Set-Content "$r/board.json"
+            $p = ($Paths | ForEach-Object { "  - $_" }) -join "`n"
+            "---`npaths:`n$p`n---`n`n## Reproduction`n`nFails on main: test X red.`n`n## Permanent names`n`n$Names`n$Extra" | Set-Content "$r/specs/7-fix/item.md"
+            if ($Systems) { New-Item -ItemType Directory -Force "$r/docs/specs" | Out-Null; Set-Content "$r/docs/specs/systems.md" $Systems }
+            $a = "$r/assessment.md"; "Verdict: approve`nConfidence: 92%" | Set-Content $a
+            (Get-Item "$r/specs/7-fix/item.md").LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes(-5)
+            $r
+        }
+        function Invoke-Aa($r, $gate) { $o = pwsh -NoProfile -File $aap -Id 7 -Gate $gate -Assessment "$r/assessment.md" -Root $r 2>&1 | Out-String; @{ code = $LASTEXITCODE; out = $o } }
+        function Get-Approval($r) { & (Get-Module Workflow) { param($root) $old = $script:StoreRoot; $script:StoreRoot = $root; try { Get-StoredApproval 7 'WP' } finally { $script:StoreRoot = $old } } $r }
+    }
+    It 'approves the WP in board state' {
+        $r = New-AutoRoot
+        $x = Invoke-Aa $r 'WP'
+        $x.code | Should -Be 0 -Because $x.out
+        (Get-Approval $r).words | Should -BeLike 'auto: Fable 92%*'
+    }
+    It 'agrees the spec in the record' {
+        $r = New-AutoRoot
+        $x = Invoke-Aa $r 'Spec'
+        $x.code | Should -Be 0 -Because $x.out
+        Get-Content "$r/specs/7-fix/item.md" -Raw | Should -Match '(?m)^Spec agreed: auto: Fable 92%'
+    }
+    It 'refuses a type not switched on' {
+        $x = Invoke-Aa (New-AutoRoot -Type 'Product Backlog Item') 'WP'
+        $x.code | Should -Be 1; $x.out | Should -Match 'not switched on for Product Backlog Item'
+    }
+    It 'refuses a confidence below the bar' {
+        $r = New-AutoRoot; "Verdict: approve`nConfidence: 80%" | Set-Content "$r/assessment.md"
+        $x = Invoke-Aa $r 'WP'; $x.code | Should -Be 1; $x.out | Should -Match 'confidence 80% is below 90%'
+    }
+    It 'refuses a verdict that is not approve' {
+        $r = New-AutoRoot; "Verdict: reject`nConfidence: 95%" | Set-Content "$r/assessment.md"
+        $x = Invoke-Aa $r 'WP'; $x.code | Should -Be 1; $x.out | Should -Match "verdict is not 'approve'"
+    }
+    It 'refuses a record changed after the assessment' {
+        $r = New-AutoRoot; (Get-Item "$r/specs/7-fix/item.md").LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes(5)
+        $x = Invoke-Aa $r 'WP'; $x.code | Should -Be 1; $x.out | Should -Match 'item\.md changed after Fable assessed it'
+    }
+    It 'refuses Permanent names that are not None' {
+        $x = Invoke-Aa (New-AutoRoot -Names 'OrderId') 'WP'
+        $x.code | Should -Be 1; $x.out | Should -Match "'Permanent names' is not None"
+    }
+    It 'refuses a path under .specify/' {
+        $x = Invoke-Aa (New-AutoRoot -Paths @('src/api/fix.cs', '.specify/memory/workflow.json')) 'WP'
+        $x.code | Should -Be 1; $x.out | Should -Match 'touches workflow, rule or hook files: \.specify/memory/workflow\.json'
+    }
+    It 'refuses an open QUESTION' {
+        $x = Invoke-Aa (New-AutoRoot -Extra "`n## Questions`n`n- Q-1 which way? open`n") 'WP'
+        $x.code | Should -Be 1; $x.out | Should -Match 'an open QUESTION'
+    }
+    It 'refuses a blocked tag' {
+        $x = Invoke-Aa (New-AutoRoot -Tags @('blocked')) 'WP'
+        $x.code | Should -Be 1; $x.out | Should -Match 'tagged blocked'
+    }
+    It 'refuses paths spanning two systems' {
+        $x = Invoke-Aa (New-AutoRoot -Paths @('src/api/fix.cs', 'src/web/page.ts') -Systems "- Api: src/api, src/shared`n- Web: src/web") 'WP'
+        $x.code | Should -Be 1; $x.out | Should -Match 'paths are not within one system \(Api, Web\)'
+    }
+    It 'accepts paths within one system' {
+        $x = Invoke-Aa (New-AutoRoot -Paths @('src/api/fix.cs', 'src/shared/x.cs') -Systems "- Api: src/api, src/shared`n- Web: src/web") 'WP'
+        $x.code | Should -Be 0 -Because $x.out
+    }
+}

@@ -2196,3 +2196,14 @@ Describe 'publish-item-docs: no item folder' {
         $out | Should -Not -Match 'already match'
     }
 }
+
+Describe 'Resolve-SkillsFolder follows a file-type link to a folder' {
+    It 'returns the folder a link points at, even when the link is not a directory link' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "rsf-$([guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType Directory "$d/target/skills", "$d/repo/.agent" -Force | Out-Null
+        $link = "$d/repo/.agent/skills"
+        try { New-Item -ItemType SymbolicLink -Path $link -Target '..\..\target\skills' -ErrorAction Stop | Out-Null } catch { Set-ItResult -Skipped -Because 'symbolic links need privilege here'; return }
+        $r = & (Get-Module Workflow) { param($p) Resolve-SkillsFolder $p } $link
+        $r | Should -Be ([IO.Path]::GetFullPath("$d/target/skills"))
+    }
+}

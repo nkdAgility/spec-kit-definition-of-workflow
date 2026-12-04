@@ -1878,3 +1878,18 @@ Describe 'auto-approve: a Bug is approved without the operator only when all fiv
         $x.code | Should -Be 0 -Because $x.out
     }
 }
+
+Describe 'publish-item-docs: no item folder' {
+    It 'fails and names the folder it looked for, never reporting a match' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "p112-$([guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType Directory "$d/.specify/items", "$d/.specify/memory", "$d/specs/3391" | Out-Null
+        '{"number":3391}' | Set-Content "$d/.specify/items/current.json"
+        '{"itemDocs":"artifacts"}' | Set-Content "$d/.specify/memory/workflow.json"
+        $script = Join-Path $PSScriptRoot '../../extensions/engineering-checks/scripts/publish-item-docs.ps1'
+        Push-Location $d
+        try { $out = (pwsh -NoProfile -File $script 2>&1 | Out-String); $code = $LASTEXITCODE } finally { Pop-Location }
+        $code | Should -Be 1
+        $out | Should -Match 'no item folder for #3391'
+        $out | Should -Not -Match 'already match'
+    }
+}

@@ -95,3 +95,7 @@
 - 2026-12-04: Applying Expedite to an item requires the operator's explicit approval (the operator).
 
 - 2026-12-04: Before the operator is asked to approve a spec, every assumption in it is listed and validated (the operator).
+
+- 2026-12-04: Every number an agent writes says whether it is an issue or a pull request (and its repo when not obvious), and is a link wherever it can be (the operator).
+
+- 2026-12-04: At the start of every session, and before any sync, check the latest Spec Kit release (gh api repos/github/spec-kit/releases/latest) against the version pinned in wkr.md, and tell the operator, with a link, when a newer one is out (the operator).

@@ -59,7 +59,7 @@ The merge method is the repo's `mergeMethod` in `workflow.json`: `squash` (the d
 
 **Validating always follows merge and release:** In review, merged and deployed, then Validating. An outcome can only be read after release.
 
-**Pull order:** an item tagged `Expedite` first, and it may enter a state that is full; then an item in the current focus (the repo's `focus` tag); then the oldest.
+**Pull order:** an item tagged `Expedite` first, and it may enter a state that is full; then an item in the current focus (the repo's `focus` tag); then the oldest. `Expedite` counts only with the operator's explicit approval, recorded in his words (`record-approval.ps1 -Id <n> -Name Expedite -Words "<his words>"`). An agent never adds the tag on its own. Without the approval, the tag is ignored and the item is pulled in the usual order.
 
 **Moving forward.** An item moves to the next state as soon as the policy to leave its current one passes; nobody has to move it. Checks that a script can run are run automatically. A decision of the operator's pauses the item until he gives it. A pull from a wait column happens as soon as the next state has a free slot, in the pull order. Every move records its reason. The policy is checked whenever the item's evidence changes (the `auto-advance` hook, after each write to the item's record or reviews), on every manager pass, and on the watch timer while the item waits; a worker never says a stage is done unless the move has succeeded.
 
@@ -165,7 +165,7 @@ The guard enforces this. Before an edit, or a shell command that writes, on a br
 
 | Tag | Meaning |
 |---|---|
-| `Expedite` | Pulled first; not held by a WIP limit. |
+| `Expedite` | Pulled first; not held by a WIP limit. Only with the operator's recorded approval. |
 | `focus` (the repo's own tag) | Pulled after `Expedite`, before the rest; held by WIP limits. |
 | `blocked` | Stuck; it keeps its state. A second tag says why. |
 | `spec-reconcile-required` | The agreed spec cannot be met as written; a revised spec waits for the operator's approval. Product code is locked. |

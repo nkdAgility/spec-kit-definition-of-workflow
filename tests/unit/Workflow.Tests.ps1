@@ -21,12 +21,12 @@ Words: the test words" | Set-Content (Join-Path $root '.specify/memory/product-o
     function Step-Item($x, $id, $to, $why = 'test') { Move-WorkItem -Config $x.cfg -Id $id -To $to -Reason $why -Adapter $x.ad -Root $x.root }
     function StateOf($x, $id) { (& $x.ad.GetItem $id).state }
     # Board state, not evidence lines, holds an item's WKR and Martin's approvals.
-    function Set-BoardRecord($root, $id, [string]$Wkr, [switch]$WpApproved, [string]$Worktree) {
+    function Set-BoardRecord($root, $id, [string]$Wkr, [switch]$WpApproved, [string]$Worktree, [switch]$Expedite) {
         & (Get-Module Workflow) {
-            param($r, $i, $w, $a, $wt)
+            param($r, $i, $w, $a, $wt, $e)
             $old = $script:StoreRoot; $script:StoreRoot = $r
-            try { if ($w) { Set-StoredWkr $i $w }; if ($a) { Set-StoredApproval $i 'WP' 'yes (Martin)' }; if ($wt) { Set-StoredWorktree $i $wt } } finally { $script:StoreRoot = $old }
-        } $root $id $Wkr $WpApproved.IsPresent $Worktree
+            try { if ($w) { Set-StoredWkr $i $w }; if ($a) { Set-StoredApproval $i 'WP' 'yes (Martin)' }; if ($wt) { Set-StoredWorktree $i $wt }; if ($e) { Set-StoredApproval $i 'Expedite' 'expedite it, the client is down (Martin)' } } finally { $script:StoreRoot = $old }
+        } $root $id $Wkr $WpApproved.IsPresent $Worktree $Expedite.IsPresent
     }
 }
 
@@ -191,10 +191,16 @@ Describe 'Move-WorkItem: the policy decides' {
         $r.ok | Should -BeFalse
         ($r.failures -join ' ') | Should -Match 'Refining is full \(2 of 2\)'
     }
-    It 'lets an Expedite item enter a full state' {
+    It 'lets an Expedite item with the operator''s recorded approval enter a full state' {
         $x = Ctx (New-Board @((Item 1 'Refining'), (Item 2 'Refining'), (Item 3 'Approved' '' -tags @('Expedite'))))
+        Set-BoardRecord $x.root 3 -Expedite
         $r = Step-Item $x 3 'Refining'
         ($r.failures -join ' ') | Should -Not -Match 'is full'
+    }
+    It 'holds an item tagged Expedite without the recorded approval at the WIP limit (#147)' {
+        $x = Ctx (New-Board @((Item 1 'Refining'), (Item 2 'Refining'), (Item 3 'Approved' '' -tags @('Expedite'))))
+        $r = Step-Item $x 3 'Refining'
+        ($r.failures -join ' ') | Should -Match 'Refining is full \(2 of 2\)'
     }
     It 'applies type-specific checks only to that type' {
         $body = "## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n"
@@ -252,12 +258,24 @@ Describe 'Invoke-WorkflowManager' {
             (Item 2 'Approved' '' 'Bug' @() '2026-10-01T00:00:00Z'),
             (Item 3 'Approved' '' 'Bug' @('Expedite') '2026-11-10T00:00:00Z'),
             (Item 4 'Refining')))
+        Set-BoardRecord $x.root 3 -Expedite
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
         $r.pulls.Count | Should -Be 1
         $r.pulls[0].id | Should -Be 3
         StateOf $x 3 | Should -Be 'Approved'
         StateOf $x 2 | Should -Be 'Approved'
         ($r.actions | Where-Object { $_.action -eq 'start-wkr' }).id | Should -Be 3
+    }
+    It 'pulls an item tagged Expedite without the recorded approval in the usual order, and lists it under attention (#147)' {
+        $x = Ctx (New-Board @(
+            (Item 1 'Approved' '' 'Bug' @() '2026-11-01T00:00:00Z'),
+            (Item 2 'Approved' '' 'Bug' @() '2026-10-01T00:00:00Z'),
+            (Item 3 'Approved' '' 'Bug' @('Expedite') '2026-11-10T00:00:00Z'),
+            (Item 4 'Refining')))
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        @($r.pulls.id) | Should -Be @(2)
+        @($r.attention | Where-Object { $_.kind -eq 'expedite-unapproved' }).id | Should -Be 3
+        Format-AttentionList $r | Should -Match '#3 is tagged Expedite without the operator''s recorded approval; it is pulled in the usual order'
     }
     It 'reports a handed-out item''s start-wkr again while it waits, and keeps its slot counted (#144)' {
         $x = Ctx (New-Board @((Item 1 'Approved' '' 'Bug'), (Item 2 'Approved' '' 'Bug' @() '2026-11-02T00:00:00Z')))
@@ -621,14 +639,38 @@ Describe 'Pull order: Expedite, then the current focus, then the oldest' {
             (New-I 1 '2026-11-01T00:00:00Z' @()),
             (New-I 2 '2026-11-05T00:00:00Z' @('focus-x')),
             (New-I 3 '2026-11-09T00:00:00Z' @('Expedite')))
+        # Only item 3 has the operator's recorded Expedite approval, in this board state.
+        $script:poRoot = Join-Path ([IO.Path]::GetTempPath()) "po-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force $poRoot | Out-Null
+        function Get-OrderIds($cfg, $list) {
+            & (Get-Module Workflow) { param($r, $c, $l) $old = $script:StoreRoot; $script:StoreRoot = $r; try { @(Get-PullOrder $c $l | ForEach-Object { $_.id }) } finally { $script:StoreRoot = $old } } $poRoot $cfg $list
+        }
+        & (Get-Module Workflow) { param($r) $old = $script:StoreRoot; $script:StoreRoot = $r; try { Set-StoredApproval 3 'Expedite' 'expedite it (Martin)' } finally { $script:StoreRoot = $old } } $poRoot
     }
+    AfterAll { Remove-Item $poRoot -Recurse -Force -ErrorAction SilentlyContinue }
     It 'pulls Expedite, then focus, then oldest' {
         $cfg = @{ tags = @{ expedite = 'Expedite'; focus = 'focus-x' } }
-        @(Get-PullOrder $cfg $items | ForEach-Object { $_.id }) | Should -Be @(3, 2, 1)
+        Get-OrderIds $cfg $items | Should -Be @(3, 2, 1)
     }
     It 'keeps Expedite then oldest when the repo sets no focus tag' {
         $cfg = @{ tags = @{ expedite = 'Expedite' } }
-        @(Get-PullOrder $cfg $items | ForEach-Object { $_.id }) | Should -Be @(3, 1, 2)
+        Get-OrderIds $cfg $items | Should -Be @(3, 1, 2)
+    }
+    It 'ignores the Expedite tag without the operator''s recorded approval (#147)' {
+        $cfg = @{ tags = @{ expedite = 'Expedite'; focus = 'focus-x' } }
+        $other = @((New-I 1 '2026-11-01T00:00:00Z' @()), (New-I 2 '2026-11-05T00:00:00Z' @('focus-x')), (New-I 4 '2026-10-01T00:00:00Z' @('Expedite')))
+        Get-OrderIds $cfg $other | Should -Be @(2, 4, 1)
+    }
+}
+
+Describe 'Get-AssumptionProblem: every assumption listed and checked once (#148)' {
+    It 'needs the section, and each line Validated or Not validated' {
+        Get-AssumptionProblem "## Scope`n`nx" | Should -Be 'no Assumptions section'
+        Get-AssumptionProblem "## Assumptions`n`nNone" | Should -BeNullOrEmpty
+        Get-AssumptionProblem "## Assumptions`n`n- a. Validated: test T`n- b. Validated: ran it" | Should -BeNullOrEmpty
+        Get-AssumptionProblem "## Assumptions`n`n- a. Validated: test T`n- b holds" | Should -Match 'neither'
+        Get-AssumptionProblem "## Assumptions`n`n- a. Not validated: no access" | Should -Match 'is not validated'
+        Get-AssumptionProblem "## Assumptions`n`n- a. Not validated: no access" -AllowNotValidated | Should -BeNullOrEmpty
     }
 }
 
@@ -1434,7 +1476,7 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
             $d = Join-Path ([IO.Path]::GetTempPath()) "sar-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/wkr", "$d/specs/001-x" | Out-Null
             '{"number":1}' | Set-Content "$d/.specify/items/current.json"
-            'the spec as presented' | Set-Content "$d/specs/001-x/spec.md"
+            "the spec as presented`n`n## Assumptions`n`n- the API returns JSON. Validated: ran GET /x`n" | Set-Content "$d/specs/001-x/spec.md"
             $h = (Get-TextHash "$d/specs/001-x/spec.md")
             "# WKR-1`nWorking spec: ``specs/001-x/spec.md```n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n" | Set-Content "$d/.specify/wkr/1.md"
             Set-StoredSpecPresented $d 1 'specs/001-x/spec.md' $h
@@ -1484,6 +1526,33 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
         $d = New-SaRepo; Remove-Item "$d/.specify/manager" -Recurse -Force
         $h = Get-TextHash "$d/specs/001-x/spec.md"
         Add-Content "$d/.specify/wkr/1.md" "Spec presented: specs/001-x/spec.md sha256 $h`nSpec agreed: yes build it`nSpec version: specs/001-x/spec.md sha256 $h"
+        Invoke-Sa $d $null | Should -Be 0
+        Remove-Item $d -Recurse -Force
+    }
+    It 'refuses a new approval while the presented spec has no Assumptions section, or an unchecked assumption (#148)' {
+        foreach ($body in "the spec`n", "the spec`n`n## Assumptions`n`n- the API returns JSON`n") {
+            $d = New-SaRepo; $body | Set-Content "$d/specs/001-x/spec.md"
+            Set-StoredSpecPresented $d 1 'specs/001-x/spec.md' (Get-TextHash "$d/specs/001-x/spec.md")
+            Invoke-Sa $d | Should -Be 1
+            (Get-SpecRecord $d).approval | Should -BeNullOrEmpty
+            Remove-Item $d -Recurse -Force
+        }
+    }
+    It 'records a new approval when an assumption is Not validated, or the section is None (#148)' {
+        foreach ($body in "the spec`n`n## Assumptions`n`n- the API returns JSON. Not validated: no access to the API`n", "the spec`n`n## Assumptions`n`nNone`n") {
+            $d = New-SaRepo; $body | Set-Content "$d/specs/001-x/spec.md"
+            Set-StoredSpecPresented $d 1 'specs/001-x/spec.md' (Get-TextHash "$d/specs/001-x/spec.md")
+            Invoke-Sa $d | Should -Be 0
+            (Get-SpecRecord $d).approval.words | Should -Be 'yes build it as written'
+            Remove-Item $d -Recurse -Force
+        }
+    }
+    It 'does not re-check the Assumptions of an item whose approval is already recorded (#148)' {
+        $d = New-SaRepo; 'the spec, no section' | Set-Content "$d/specs/001-x/spec.md"
+        $h = Get-TextHash "$d/specs/001-x/spec.md"
+        Set-StoredSpecPresented $d 1 'specs/001-x/spec.md' $h
+        Set-StoredSpecApproval $d 1 'yes build it as written' 'specs/001-x/spec.md' $h
+        Invoke-Sa $d | Should -Be 0
         Invoke-Sa $d $null | Should -Be 0
         Remove-Item $d -Recurse -Force
     }
@@ -2269,7 +2338,7 @@ Describe 'The manager folder ignores itself (#3)' {
 Describe 'auto-approve: a Bug is approved without the operator only when all five conditions pass' {
     BeforeAll {
         $script:aap = Join-Path $repo 'extensions\engineering-checks\scripts\auto-approve.ps1'
-        function New-AutoRoot([string]$Type = 'Bug', [string[]]$Tags = @(), [string[]]$Paths = @('src/api/fix.cs'), [string]$Names = 'None', [string]$Extra = '', [string]$Systems, [string]$SpecRoot) {
+        function New-AutoRoot([string]$Type = 'Bug', [string[]]$Tags = @(), [string[]]$Paths = @('src/api/fix.cs'), [string]$Names = 'None', [string]$Extra = '', [string]$Systems, [string]$SpecRoot, [string]$Assumptions = '- the root cause is the null check. Validated: the reproduction test') {
             $r = Join-Path ([IO.Path]::GetTempPath()) "aa-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             New-Item -ItemType Directory -Force "$r/.specify/memory", "$r/specs/7-fix" | Out-Null
             git -C $r init -q 2>$null
@@ -2282,7 +2351,7 @@ Describe 'auto-approve: a Bug is approved without the operator only when all fiv
             "---`npaths:`n$p`n---`n`n## Reproduction`n`nFails on main: test X red.`n`n## Permanent names`n`n$Names`n$Extra" | Set-Content "$r/specs/7-fix/item.md"
             $sysRoot = if ($SpecRoot) { $SpecRoot } else { 'docs/specs' }
             if ($Systems) { New-Item -ItemType Directory -Force "$r/$sysRoot" | Out-Null; Set-Content "$r/$sysRoot/systems.md" $Systems }
-            'the assessment as judged' | Set-Content "$r/specs/7-fix/assessment.md"
+            "the assessment as judged`n`n## Assumptions`n`n$Assumptions`n" | Set-Content "$r/specs/7-fix/assessment.md"
             $a = "$r/assessment.md"; "Verdict: approve`nConfidence: 92%" | Set-Content $a
             (Get-Item "$r/specs/7-fix/item.md").LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes(-5)
             (Get-Item "$r/specs/7-fix/assessment.md").LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes(-5)
@@ -2347,6 +2416,18 @@ Describe 'auto-approve: a Bug is approved without the operator only when all fiv
     It 'refuses paths spanning two systems' {
         $x = Invoke-Aa (New-AutoRoot -Paths @('src/api/fix.cs', 'src/web/page.ts') -Systems "- Api: src/api, src/shared`n- Web: src/web") 'WP'
         $x.code | Should -Be 1; $x.out | Should -Match 'paths are not within one system \(Api, Web\)'
+    }
+    It 'refers the Spec gate to the operator when an assumption is not validated, or there is no Assumptions section (#148)' {
+        $x = Invoke-Aa (New-AutoRoot -Assumptions '- the root cause is the null check. Not validated: no reproduction yet') 'Spec'
+        $x.code | Should -Be 1; $x.out | Should -Match 'an assumption is not validated'
+        $r = New-AutoRoot; 'no section here' | Set-Content "$r/specs/7-fix/assessment.md"; (Get-Item "$r/specs/7-fix/assessment.md").LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes(-5)
+        $x = Invoke-Aa $r 'Spec'
+        $x.code | Should -Be 1; $x.out | Should -Match 'no Assumptions section'
+        (Get-StoredSpec $r 7).approval | Should -BeNullOrEmpty
+    }
+    It 'accepts an Assumptions section that says None (#148)' {
+        $x = Invoke-Aa (New-AutoRoot -Assumptions 'None') 'Spec'
+        $x.code | Should -Be 0 -Because $x.out
     }
     It 'accepts paths within one system' {
         $x = Invoke-Aa (New-AutoRoot -Paths @('src/api/fix.cs', 'src/shared/x.cs') -Systems "- Api: src/api, src/shared`n- Web: src/web") 'WP'

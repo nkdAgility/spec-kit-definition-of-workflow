@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| Status | **Approved by Martin, 2026-11-18.** |
-| Rule | New top-level folders, or changes to this layout, need Martin's approval. |
+| Status | **Approved by the operator, 2026-11-18.** |
+| Rule | New top-level folders, or changes to this layout, need the operator's approval. |
 
 ```
 nkda-speckit/
-├─ notes.md                      Martin's facts and decisions
+├─ notes.md                      the operator's facts and decisions
 ├─ README.md                     what the repo is, how to install it
 │
 ├─ spec/                         the specification: what the process is

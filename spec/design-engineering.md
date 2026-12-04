@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Approved by Martin, 2026-11-18**, as a starting point: approve first, adapt as each repo is adopted (`policies/workflow-change.md`). |
+| Status | **Approved by the operator, 2026-11-18**, as a starting point: approve first, adapt as each repo is adopted (`policies/workflow-change.md`). |
 | Base | GitHub Spec Kit v1.4.1, used as shipped. Nothing in its core is changed. |
 | Sources of intent | How code work is run today in NKDAContent-Hub, azure-devops-migration-tools and azure-devops-migration-platform (read for intent only; see Appendix A). |
 | Checked against | The Spec Kit documentation at `https://github.github.com/spec-kit/` (review of 2026-11-18; see Appendix B). |
@@ -25,20 +25,20 @@ One engineering process, expressed in Spec Kit's own terms, installed the same w
 1. the Definition of Workflow is the stock Spec Kit workflows plus our overlays;
 2. Ready and Done are gates that block, not text that advises;
 3. the board (GitHub, later Azure DevOps) holds the item and shows where it is;
-4. Martin's approvals are the only way through a human gate;
+4. The operator's approvals are the only way through a human gate;
 5. each repository adds only what is its own (connectors, test orgs, architecture rules).
 
 **Non-goals:** content work (it has its own design), changing Spec Kit core, and rebuilding today's plugin under a new name.
 
 ## 3. The intent being met
 
-**Approved by Martin, 2026-11-18, as worded below.**
+**Approved by the operator, 2026-11-18, as worded below.**
 
 These are what the three repositories share. Each line is the intent and the problem it prevents.
 
 | # | Intent | Prevents |
 |---|---|---|
-| I1 | Work starts only from an item Martin chose to have worked on. | Building what nobody asked for. |
+| I1 | Work starts only from an item the operator chose to have worked on. | Building what nobody asked for. |
 | I2 | Before building, the item is clear, testable, scoped, sized and agreed (Ready). | Scope creep; ambiguous or oversized work. |
 | I3 | Before building, someone other than the author attacks the spec (red team, rubber duck). | Blind spots and wrong assumptions. |
 | I4 | Tests come first, and the full suite run fresh is the only proof of green. | Green claims built on subsets. |
@@ -48,7 +48,7 @@ These are what the three repositories share. Each line is the intent and the pro
 | I8 | Done covers the system outcome, docs, cleanup and a report of what was not done. | Parts landing while the outcome stays broken. |
 | I9 | Board state changes only through the process, with a reason. | Board drift (a PR open while the item says "reported"). |
 | I10 | One item, one worktree, one branch, one PR; WIP limited; pull order fixed. | Collisions and too much in flight. |
-| I11 | Martin approves the item, the spec, the outcome, rule wording, pushes and releases, in his own words. | Relayed, stale or invented approvals. |
+| I11 | the operator approves the item, the spec, the outcome, rule wording, pushes and releases, in his own words. | Relayed, stale or invented approvals. |
 | I12 | Auto-merge only at high confidence from an independent check. | Unattended low-confidence merges. |
 | I13 | The process itself changes only through approved wording. | Rules drifting unnoticed. |
 
@@ -95,17 +95,17 @@ Specify, clarify, checklist, analyze, plan, tasks and implement are stock steps,
 | Stage | Step type | Enters when | Leaves when (enforced by) |
 |---|---|---|---|
 | Intake | `shell` | Run started with an item reference. | Item resolved from the board; item file written; board set to *Proposed*. |
-| Ready gate | `gate` | Item has outcome, testable checks, size, out-of-scope, paths. | **Martin approves** (I1, I2). Board → *Ready*. |
+| Ready gate | `gate` | Item has outcome, testable checks, size, out-of-scope, paths. | **the operator approves** (I1, I2). Board → *Ready*. |
 | Specify, clarify, checklist, analyze | stock | Ready approved. | Stock behaviour: spec written, ambiguities resolved, consistency checked. |
 | Challenge | `command` | Stock checks done. | Adversarial red-team findings file; open findings block (I3). Only what the stock clarify, checklist and analyze do not cover: attacking the idea itself (wrong assumptions, missing failure modes, unstated risks). |
 | Plan + arch-check | stock + `command` | Challenge findings answered. | Plan written; arch-check reports no open finding (I6). |
-| Spec gate | `gate` | Plan passes arch-check. | **Martin approves spec and plan** (I11). Board → *Building*. |
+| Spec gate | `gate` | Plan passes arch-check. | **the operator approves spec and plan** (I11). Board → *Building*. |
 | Tasks, implement | stock, inside `do-while` | Spec gate passed. | Loops until the done-checks pass (I4). |
 | Done checks | `shell` | Implementation claims complete. | Fresh full build and full suite; repo's real-system proof script (I4, I5, I8). Fails the step on a non-zero exit (to be confirmed by probe, §9). |
 | Blind review | `command` | Done checks green. | Reviewer given diff, item and constitution only; no open defect (I7). |
 | PR | `shell` | Review clean. | PR opened naming the item; report attached; board → *In review*. |
-| Done gate | `gate` | CI green on the PR. | **Martin approves**, or auto-merge if the verifier scored ≥ 90 % (I12). |
-| Outcome gate | `gate` | Merged and deployed. | **Martin has seen the outcome** (I8). Board → *Closed*. |
+| Done gate | `gate` | CI green on the PR. | **the operator approves**, or auto-merge if the verifier scored ≥ 90 % (I12). |
+| Outcome gate | `gate` | Merged and deployed. | **the operator has seen the outcome** (I8). Board → *Closed*. |
 
 Rework: any failed check returns to the stage that owns it, and the run state records why.
 
@@ -171,7 +171,7 @@ The rule is the minimum: put everything into Spec Kit that Spec Kit can carry, a
 | Per-repo rules and proof command | Constitution | Policy, per repo. |
 | Need for an MCP server (if a board uses one) | Spec Kit bundle `requires.mcp` | The requirement is declared in Spec Kit (docs). |
 | The MCP server itself | **Harness plugin** | Spec Kit declares the need; the plugin supplies it. |
-| Work outside any run: a view across items and repos, "who is waiting on Martin" | **Harness plugin** | A Spec Kit run is one item in one project. |
+| Work outside any run: a view across items and repos, "who is waiting on the operator" | **Harness plugin** | A Spec Kit run is one item in one project. |
 | Rules for every session in every repo (attribution, no memory, approval words) | **Harness plugin** (or user-level settings) | Spec Kit installs per project; it has no user scope. |
 
 **What the plugin must not hold:** workflow states, gates, checks or the DoR/DoD.
@@ -249,7 +249,7 @@ It runs on a schedule, on every new Spec Kit release, and on every change to our
 | Updates are not atomic. | Update between runs; retry from a clean checkout. |
 | A verdict `gate` cannot sit inside a `fan-out`. | One run per item (matches I10). |
 | No session carries between steps. | Every step reads from files. |
-| Gates on a non-TTY pause the run. | Report "waiting on Martin" from run state; phase 2 board trigger. |
+| Gates on a non-TTY pause the run. | Report "waiting on the operator" from run state; phase 2 board trigger. |
 
 ## 10. Rollout
 
@@ -260,11 +260,11 @@ It runs on a schedule, on every new Spec Kit release, and on every change to our
 5. Move azure-devops-migration-platform, then the Hub's code work, then the other code repos.
 6. Retire each repository's own machinery once its pilot meets every intent in §3 (§12).
 
-## 11. Open questions for Martin
+## 11. Open questions for the operator
 
 1. ~~Is §3 the right list of intents?~~ Approved, 2026-11-18.
 2. ~~Ready per item or per slice?~~ Default approved: one Ready gate per item; slices to be added if adoption shows the need.
-3. ~~Pilot repository?~~ Default approved: azure-devops-migration-tools, as in §10 (simplest board). Martin chose it, 2026-11-19.
+3. ~~Pilot repository?~~ Default approved: azure-devops-migration-tools, as in §10 (simplest board). The operator chose it, 2026-11-19.
 4. ~~90 % auto-merge rule?~~ Default approved: kept, through the GitHub merge queue.
 5. ~~Catalogue repo name?~~ Default approved: `nkda-speckit`.
 6. To check, not to decide: the name of the stock `speckit` workflow's request input, which carries the item reference.
@@ -273,7 +273,7 @@ It runs on a schedule, on every new Spec Kit release, and on every change to our
 
 This is the set of repositories once both processes (engineering and content) have moved. It applies to both designs.
 
-### 12.1 The catalogue repo (new repo, decided by Martin 2026-11-18; working name `nkda-speckit`, name to confirm)
+### 12.1 The catalogue repo (new repo, decided by the operator 2026-11-18; working name `nkda-speckit`, name to confirm)
 
 The only place anything shared is built. Released as one catalogue version.
 
@@ -297,9 +297,9 @@ Keeps its role as the plugin marketplace (it already holds `marketplace.json`), 
 
 | Kept | Moves out | Retired |
 |---|---|---|
-| Marketplace manifest; one thin plugin: the view across runs and repos ("who is waiting on Martin"), user-wide rules (no attribution, no memory, approval words), any MCP server a bundle declares | The engineering practice skills (architecture checks, tests-first, review) → `engineering-checks` and `common`; the delivery workflow and stage gates → the overlays | The `nkda-engineering-delivery` and `nkda-engineering-practice` plugins as they stand today |
+| Marketplace manifest; one thin plugin: the view across runs and repos ("who is waiting on the operator"), user-wide rules (no attribution, no memory, approval words), any MCP server a bundle declares | The engineering practice skills (architecture checks, tests-first, review) → `engineering-checks` and `common`; the delivery workflow and stage gates → the overlays | The `nkda-engineering-delivery` and `nkda-engineering-practice` plugins as they stand today |
 
-It does not become the catalogue repo (Martin, 2026-11-18): the catalogue is a new repo.
+It does not become the catalogue repo (the operator, 2026-11-18): the catalogue is a new repo.
 
 ### 12.3 Working repositories (one shape for all)
 
@@ -355,7 +355,7 @@ The Hub additionally keeps its content bundles (`content/`), which the content w
 | I8 full Done | definition-of-done skill | seven-point DoD in the repo's agent rules | `definition-of-done.md`, `backlog-item-dod.md` |
 | I9 board state by process | `move-work-to-next-state` | stage-gate tool and hooks | stage-gate tool |
 | I10 one item one PR, WIP | `parallel-workers.md` | definition-of-workflow (WIP 3) | WIP 1, worktree hook |
-| I11 Martin's approvals | agent rules (Agree before acting) | definition-of-workflow (Who does what) | `consent-policy.yaml` |
+| I11 the operator's approvals | agent rules (Agree before acting) | definition-of-workflow (Who does what) | `consent-policy.yaml` |
 | I12 auto-merge ≥ 90 % | external reviewers first | definition-of-workflow | independent verifier |
 | I13 approved rule wording | control-change | martin-notes | rule changes approved |
 

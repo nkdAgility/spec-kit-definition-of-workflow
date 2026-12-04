@@ -605,12 +605,12 @@ Describe 'outcomeSeen: Martin has seen each outcome working' {
         $p = Join-Path $root '.specify/memory/workflow.json'; $c = Get-Content $p -Raw | ConvertFrom-Json -AsHashtable; $c.outcomeSeen = $true; $c | ConvertTo-Json -Depth 10 | Set-Content $p
         $x = Ctx $root
         $t = Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'Closed' -Adapter $x.ad -Root $root -SkipScripts
-        $t.failures | Should -Contain "no 'Seen:' line: Martin has not yet seen each outcome working, in his words"
+        $t.failures | Should -Contain "no 'Seen:' line: the operator has not yet seen each outcome working, in his words"
     }
     It 'asks for no Seen: line when the repo does not set outcomeSeen' {
         $x = Ctx (New-Board @(Item 1 'Validating'))
         $t = Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'In review' -Adapter $x.ad -Root $x.root -SkipScripts
-        $t.failures | Should -Not -Contain "no 'Seen:' line: Martin has not yet seen each outcome working, in his words"
+        $t.failures | Should -Not -Contain "no 'Seen:' line: the operator has not yet seen each outcome working, in his words"
     }
 }
 
@@ -1321,7 +1321,7 @@ Describe 'specAgreed reads board state first' {
         Set-StoredSpecApproval $root 4 'yes build it as written' 'specs/001-x/spec.md' $h
         Get-SpecApprovalProblem '' $root 4 | Should -BeNullOrEmpty
         'the spec changed afterwards' | Set-Content "$root/specs/001-x/spec.md"
-        Get-SpecApprovalProblem '' $root 4 | Should -Match 'changed after Martin approved it'
+        Get-SpecApprovalProblem '' $root 4 | Should -Match 'changed after the operator approved it'
         Remove-Item $root -Recurse -Force
     }
     It 'ignores the legacy lines once board state holds a spec record' {
@@ -1343,7 +1343,7 @@ Describe 'Spec approval is bound to the spec Martin saw' {
         $text = "Working spec: ``specs/001-x/spec.md```nSpec presented: specs/001-x/spec.md sha256 $h`nSpec agreed: yes build it as written`nSpec version: specs/001-x/spec.md sha256 $h"
         Get-SpecApprovalProblem $text $root | Should -BeNullOrEmpty
         'the spec changed afterwards' | Set-Content "$root/specs/001-x/spec.md"
-        Get-SpecApprovalProblem $text $root | Should -Match 'changed after Martin approved it'
+        Get-SpecApprovalProblem $text $root | Should -Match 'changed after the operator approved it'
         Get-SpecApprovalProblem "Spec agreed: yes build it as written" $root | Should -Match 'not bound'
         Remove-Item $root -Recurse -Force
     }
@@ -1355,7 +1355,7 @@ Describe 'Spec approval is bound to the spec Martin saw' {
         'the spec as approved, typo fixed' | Set-Content "$root/specs/001-x/spec.md"
         $h2 = (Get-TextHash "$root/specs/001-x/spec.md")
         $base = "Spec presented: specs/001-x/spec.md sha256 $h`nSpec agreed: yes build it`nSpec version: specs/001-x/spec.md sha256 $h"
-        Get-SpecApprovalProblem $base $root | Should -Match 'changed after Martin approved it'
+        Get-SpecApprovalProblem $base $root | Should -Match 'changed after the operator approved it'
         Get-SpecApprovalProblem "$base`nSpec fix: specs/001-x/spec.md sha256 $h -> ${h2}: typo" $root | Should -BeNullOrEmpty
         Get-SpecApprovalProblem "$base`nSpec fix: specs/001-x/spec.md sha256 $('1' * 64) -> ${h2}: typo" $root | Should -Match 'did not approve'
         # An in-between version presented after approval, then replaced by a recorded fix (#3258).
@@ -1415,7 +1415,7 @@ Describe 'spec-fix.ps1 keeps the approval for a small fix only' {
         $fx.Count | Should -Be 1; $fx[0].reason | Should -Be 'fixed a typing mistake'; $fx[0].to | Should -Be (Get-TextHash "$d/specs/1-x/spec.md")
         Get-SpecApprovalProblem $rec $d | Should -BeNullOrEmpty
         $t = Get-Content "$d/specs/1-x/spec.md"; $t[5] = 'line 6 of the approved spec, corrected'; $t | Set-Content "$d/specs/1-x/spec.md"
-        Get-SpecApprovalProblem $rec $d | Should -Match 'changed after Martin approved it'
+        Get-SpecApprovalProblem $rec $d | Should -Match 'changed after the operator approved it'
         Remove-Item $d -Recurse -Force
     }
     It 'refuses a large change' {
@@ -2103,7 +2103,7 @@ Describe 'Out of Proposed to Removed or Closed: the manager''s move, with the re
     }
     It 'does not take the reason as evidence for any other move' {
         $x = Ctx (New-Board @(Item 1 'Validating'))
-        (Step-Item $x 1 'Closed' 'Outcome: met').failures | Should -Contain "no 'Outcome:' line: the item's signal read after release with Martin's decision in his words (met, not met or inconclusive), or the goal whose signal it contributes to"
+        (Step-Item $x 1 'Closed' 'Outcome: met').failures | Should -Contain "no 'Outcome:' line: the item's signal read after release with the operator's decision in his words (met, not met or inconclusive), or the goal whose signal it contributes to"
     }
 }
 
@@ -2210,9 +2210,9 @@ Describe 'Outcome Done: did we meet the intended outcome' {
     }
     It 'closes an item from Validating only with an Outcome: line' {
         $x = Ctx (New-Board @(Item 1 'Validating'))
-        (Step-Item $x 1 'Closed').failures | Should -Contain "no 'Outcome:' line: the item's signal read after release with Martin's decision in his words (met, not met or inconclusive), or the goal whose signal it contributes to"
+        (Step-Item $x 1 'Closed').failures | Should -Contain "no 'Outcome:' line: the item's signal read after release with the operator's decision in his words (met, not met or inconclusive), or the goal whose signal it contributes to"
         $x2 = Ctx (New-Board @(Item 1 'Validating' 'Outcome: met: trainers open the Brief before 9 in 10 sessions (Martin)'))
-        (Step-Item $x2 1 'Closed').failures | Should -Not -Contain "no 'Outcome:' line: the item's signal read after release with Martin's decision in his words (met, not met or inconclusive), or the goal whose signal it contributes to"
+        (Step-Item $x2 1 'Closed').failures | Should -Not -Contain "no 'Outcome:' line: the item's signal read after release with the operator's decision in his words (met, not met or inconclusive), or the goal whose signal it contributes to"
     }
 }
 

@@ -1,10 +1,10 @@
 ---
-description: "Before asking Martin anything: decide whether to ask at all, then ask so he can answer from the message alone"
+description: "Before asking the operator anything: decide whether to ask at all, then ask so he can answer from the message alone"
 ---
 
-# Asking Martin
+# Asking the operator
 
-Martin decides; agents advise and deliver. Ask only what is his to decide, and make each ask one he can answer without scrolling back.
+The operator decides; agents advise and deliver. Ask only what is his to decide, and make each ask one he can answer without scrolling back.
 
 ## Should you ask at all?
 
@@ -39,13 +39,13 @@ He approves only what he has seen. Every ask says in plain words what the thing 
 - **Impact:** for each option, what changes for the people using it, and what goes wrong if it is the wrong choice.
 - **Accept or adjust:** end with "I recommend <letter>. Accept it, or tell me which other option or what to adjust." Never phrase it as a question.
 
-**Check every decision before presenting it.** Write the question and every option, then have a separate reviewer check each option, seeing only the question, the options, the repo's architecture and core rules, the product outcome, and the item's Purpose and spec, never your reasoning. An option is valid only if it keeps the architecture and core rules, does the thing properly rather than fast (an option that cuts a corner to save time is invalid when a proper one exists), serves the product outcome, and delivers the item's Purpose and spec. With one valid option there is no question: take it, record it on the item with the dropped options and the test each failed, and say so in your report. With none, the question is wrong: rethink it. With two or more, ask Martin about those only, with one line naming each dropped option and the test it failed.
+**Check every decision before presenting it.** Write the question and every option, then have a separate reviewer check each option, seeing only the question, the options, the repo's architecture and core rules, the product outcome, and the item's Purpose and spec, never your reasoning. An option is valid only if it keeps the architecture and core rules, does the thing properly rather than fast (an option that cuts a corner to save time is invalid when a proper one exists), serves the product outcome, and delivers the item's Purpose and spec. With one valid option there is no question: take it, record it on the item with the dropped options and the test each failed, and say so in your report. With none, the question is wrong: rethink it. With two or more, ask the operator about those only, with one line naming each dropped option and the test it failed.
 
 Number DECISIONs upwards across the conversation and never reuse a number. One decision per block.
 
 ## His instruction is his approval
 
-When Martin tells you to do something, that is his approval. Quote his words once where they apply, act on them, and ask nothing more.
+When the operator tells you to do something, that is his approval. Quote his words once where they apply, act on them, and ask nothing more.
 
 ## After he answers
 

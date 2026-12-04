@@ -497,7 +497,7 @@ function Get-TopicBranch([string]$Root = '.', $Id) {
 }
 
 function Get-SpecAgreed([string]$Text) {
-    # Martin's words on the last "Spec agreed:" line, or $null when there are fewer than three characters. Words he
+    # The operator's words on the last "Spec agreed:" line, or $null when there are fewer than three characters. Words he
     # chose by clicking an offered answer count as his.
     $m = [regex]::Matches($Text, '(?m)^Spec agreed:[ \t]*(.*)$') | Select-Object -Last 1
     if (-not $m) { return $null }
@@ -594,7 +594,7 @@ function Add-StoredSpecFix([string]$Root = '.', $Id, [string]$Path, [string]$Fro
     }.GetNewClosure()
 }
 
-# Martin's spec approval as it stands: from board state, or (only when board state holds no spec record for the item)
+# The operator's spec approval as it stands: from board state, or (only when board state holds no spec record for the item)
 # from the legacy record lines, so items already in flight are not stranded. $null when there is none.
 # @{ source = 'board'|'legacy'; words; path; sha256; accepted (the approved hash and each recorded small fix's);
 #    presented (the hash last presented, or $null); recordWaivers (board only) }
@@ -620,50 +620,50 @@ function Get-SpecApproval([string]$Text, [string]$Root = '.', $Id) {
 }
 
 function Get-SpecApprovalProblem([string]$Text, [string]$Root = '.', $Id) {
-    # Why Martin's spec approval does not stand for the spec as it is now, or $null when it does. The approval is
+    # Why the operator's spec approval does not stand for the spec as it is now, or $null when it does. The approval is
     # kept in board state (approvals.Spec, recorded by spec-agreed.ps1 with his words and bound to the version he was
     # shown). Only when board state holds no spec record for the item are the legacy record lines read ("Spec agreed:",
     # "Spec version:", "Spec presented:", "Spec fix:"), so items already in flight are not stranded.
-    # A spec changed since, or an approval never bound, needs Martin's approval again: he approves only what he saw.
+    # A spec changed since, or an approval never bound, needs the operator's approval again: he approves only what he saw.
     $st = Get-StoredSpec $Root $Id
     if ($st) {
         $a = Get-SpecApproval $Text $Root $Id
-        if (-not $a -or "$($a.words)".Trim().Length -lt 3) { return "no Spec approval with Martin's own words in board state (spec-agreed.ps1 -Words records it)" }
-        if (-not $a.sha256 -or -not $a.path) { return "Martin's approval is not bound to a spec version (spec-agreed.ps1 records it)" }
-        if ($a.presented -and -not $a.accepted.Contains($a.presented)) { return "Martin has not approved the version last presented to him" }
+        if (-not $a -or "$($a.words)".Trim().Length -lt 3) { return "no Spec approval with the operator's own words in board state (spec-agreed.ps1 -Words records it)" }
+        if (-not $a.sha256 -or -not $a.path) { return "the operator's approval is not bound to a spec version (spec-agreed.ps1 records it)" }
+        if ($a.presented -and -not $a.accepted.Contains($a.presented)) { return "the operator has not approved the version last presented to him" }
         $file = Resolve-SpecPath $Root $a.path
         if (-not $file -and $st.presented) { $file = Resolve-SpecPath $Root "$($st.presented['path'])" }
         if (-not $file) { return "the approved spec $($a.path) is missing" }
-        if (-not ($a.accepted | Where-Object { Test-TextHash $file $_ })) { return "the spec changed after Martin approved it; record a small fix with spec-fix.ps1, or get his approval again" }
+        if (-not ($a.accepted | Where-Object { Test-TextHash $file $_ })) { return "the spec changed after the operator approved it; record a small fix with spec-fix.ps1, or get his approval again" }
         return $null
     }
-    if (-not (Get-SpecAgreed $Text)) { return "no 'Spec agreed:' line with Martin's own words" }
+    if (-not (Get-SpecAgreed $Text)) { return "no 'Spec agreed:' line with the operator's own words" }
     $agreed = [regex]::Matches($Text, '(?m)^Spec agreed:') | Select-Object -Last 1
     $ver = [regex]::Matches($Text, '(?m)^Spec version:[ \t]*(?<p>\S+)[ \t]+sha256[ \t]+(?<h>[0-9a-f]{64})[ \t]*$') | Select-Object -Last 1
-    if (-not $ver -or $ver.Index -lt $agreed.Index) { return "Martin's approval is not bound to a spec version (spec-agreed.ps1 records it)" }
+    if (-not $ver -or $ver.Index -lt $agreed.Index) { return "the operator's approval is not bound to a spec version (spec-agreed.ps1 records it)" }
     # The approval is bound to exactly the latest version presented to him. A presentation after his approval of the
     # same text (the file only moved, say) does not need his approval again.
     $presented = @([regex]::Matches($Text, '(?m)^Spec presented:[ \t]*(?<p>\S+)[ \t]+sha256[ \t]+(?<h>[0-9a-f]{64})[ \t]*$'))
-    if (-not $presented) { return "no 'Spec presented:' line: the spec was never presented to Martin" }
+    if (-not $presented) { return "no 'Spec presented:' line: the spec was never presented to the operator" }
     $shown = $presented[-1]
     $bound = [regex]::Matches($Text, '(?m)^Spec version:[ \t]*(?<p>\S+)[ \t]+sha256[ \t]+(?<h>[0-9a-f]{64})[ \t]*$') | Where-Object { $_.Index -gt $agreed.Index } | Select-Object -First 1
     $before = $presented | Where-Object { $_.Index -lt $agreed.Index } | Select-Object -Last 1
-    if ($before -and $bound.Groups['h'].Value -ne $before.Groups['h'].Value -and $shown.Groups['h'].Value -ne $bound.Groups['h'].Value) { return "the approval is bound to a version other than the one presented to Martin" }
-    if (-not $before -and $shown.Groups['h'].Value -ne $bound.Groups['h'].Value) { return "the approval is bound to a version other than the one presented to Martin" }
+    if ($before -and $bound.Groups['h'].Value -ne $before.Groups['h'].Value -and $shown.Groups['h'].Value -ne $bound.Groups['h'].Value) { return "the approval is bound to a version other than the one presented to the operator" }
+    if (-not $before -and $shown.Groups['h'].Value -ne $bound.Groups['h'].Value) { return "the approval is bound to a version other than the one presented to the operator" }
     # Small fixes made after his approval (his own answers written in, typing mistakes) keep it, when each is recorded
     # by spec-fix.ps1 as "Spec fix: <path> sha256 <old> -> <new>: <what was fixed>", starting from the approved version.
     $accepted = [Collections.Generic.List[string]]::new(); $accepted.Add($bound.Groups['h'].Value)
     $lastFix = $null
     foreach ($fx in [regex]::Matches($Text, '(?m)^Spec fix:[ \t]*\S+[ \t]+sha256[ \t]+(?<o>[0-9a-f]{64})[ \t]*->[ \t]*(?<n>[0-9a-f]{64}):') | Where-Object { $_.Index -gt $agreed.Index }) {
-        if (-not $accepted.Contains($fx.Groups['o'].Value)) { return "a 'Spec fix:' starts from a version Martin did not approve" }
+        if (-not $accepted.Contains($fx.Groups['o'].Value)) { return "a 'Spec fix:' starts from a version the operator did not approve" }
         $accepted.Add($fx.Groups['n'].Value); $lastFix = $fx
     }
     # A version presented after his approval needs it, unless a small fix recorded later replaced that version.
-    if ($shown.Index -gt $agreed.Index -and -not $accepted.Contains($shown.Groups['h'].Value) -and -not ($lastFix -and $lastFix.Index -gt $shown.Index)) { return "Martin has not approved the version last presented to him" }
+    if ($shown.Index -gt $agreed.Index -and -not $accepted.Contains($shown.Groups['h'].Value) -and -not ($lastFix -and $lastFix.Index -gt $shown.Index)) { return "the operator has not approved the version last presented to him" }
     $file = Resolve-SpecPath $Root $ver.Groups['p'].Value
     if (-not $file) { $file = Resolve-SpecPath $Root $shown.Groups['p'].Value }
     if (-not $file) { return "the approved spec $($ver.Groups['p'].Value) is missing" }
-    if (-not ($accepted | Where-Object { Test-TextHash $file $_ })) { return "the spec changed after Martin approved it; record a small fix with spec-fix.ps1, or get his approval again" }
+    if (-not ($accepted | Where-Object { Test-TextHash $file $_ })) { return "the spec changed after the operator approved it; record a small fix with spec-fix.ps1, or get his approval again" }
     $null
 }
 
@@ -803,7 +803,7 @@ function Get-Section([string]$Text, [string]$Name) {
 }
 
 # The workflow's own records (each move, which worker owns an item, restarts) are kept in the main checkout's
-# .specify/manager/board-state.json, never on the issue: the item being in its state is the record Martin sees.
+# .specify/manager/board-state.json, never on the issue: the item being in its state is the record the operator sees.
 function Get-BoardStatePath {
     # Read safely: a script that never set it (record-approval.ps1, say) gets the current folder.
     $sr = Get-Variable -Scope Script -Name StoreRoot -ValueOnly -ErrorAction Ignore
@@ -926,7 +926,12 @@ function Test-Check {
         'specAgreed'      { $null -eq (Get-SpecApprovalProblem $Evidence $Root $ev.id) }
         # One retrospective per worker: an item of a parent closes without a note of its own (the parent carries it).
         'retroDone'       { ($Item -is [System.Collections.IDictionary] -and $Item.Contains('parent') -and $Item['parent']) -or [bool](Get-RetroNote $Config $ev $Root) }
-        'noOpen'          { $s = Get-Section $Evidence $Check.name; $null -eq $s -or -not [regex]::IsMatch($s, '(?i)\bopen\b') }
+        'noOpen'          {
+            # "Decisions for Martin" was renamed "Decisions for the operator" (#24): either heading is read, so records
+            # and repo configs from before the rename are still checked.
+            $names = @($Check.name, ($Check.name -replace '\bMartin\b', 'the operator'), ($Check.name -replace '\bthe operator\b', 'Martin')) | Select-Object -Unique
+            -not @($names | ForEach-Object { Get-Section $Evidence $_ } | Where-Object { $null -ne $_ -and [regex]::IsMatch($_, '(?i)\bopen\b') }).Count
+        }
         'noOpenQuestions' { @(Get-OpenQuestions $Evidence).Count -eq 0 }
         'confidence'      {
             $s = Get-Section $Evidence $Check.name
@@ -936,8 +941,8 @@ function Test-Check {
             $f -and $f.Success -and [int]$f.Groups[1].Value -ge $min -and $why
         }
         'productOutcome'  {
-            # The current product outcome, in Martin's words: .specify/memory/product-outcome.md with
-            # "Outcome: <what>" and "Words: <what Martin said>".
+            # The current product outcome, in the operator's words: .specify/memory/product-outcome.md with
+            # "Outcome: <what>" and "Words: <what the operator said>".
             $f = Join-Path $Root '.specify/memory/product-outcome.md'
             if (-not (Test-Path $f)) { $false } else {
                 $t = Get-Content $f -Raw
@@ -1043,9 +1048,9 @@ function Test-Move {
             if ($r -and $r.ContainsKey('skipped')) { $skipped.Add($r.message) }
             elseif ($r) { $failures.Add($r.message) }
         }
-        # outcomeSeen: the repo also keeps an item at Outcome Done until Martin has seen each outcome working.
+        # outcomeSeen: the repo also keeps an item at Outcome Done until the operator has seen each outcome working.
         if ($Config.ContainsKey('outcomeSeen') -and $Config.outcomeSeen -and $shift.name -eq 'OutcomeDone' -and "$evidence" -notmatch '(?m)^Seen:\s*\S') {
-            $failures.Add("no 'Seen:' line: Martin has not yet seen each outcome working, in his words")
+            $failures.Add("no 'Seen:' line: the operator has not yet seen each outcome working, in his words")
         }
     }
     @{ ok = ($failures.Count -eq 0 -and $skipped.Count -eq 0); shift = $shift; failures = @($failures); skipped = @($skipped) }
@@ -1220,7 +1225,7 @@ function Get-PullOrder($Config, [object[]]$Items) {
 
 function Invoke-WorkflowManager {
     # One pass: pull from wait columns into free slots, report work whose policy to move on passes,
-    # find hung work, and list what needs Martin. Returns a report; changes only states and move records.
+    # find hung work, and list what needs the operator. Returns a report; changes only states and move records.
     param($Config, $Adapter, [string]$Root = '.', [datetime]$Now = (Get-Date).ToUniversalTime(), [switch]$WhatIf)
     if (-not $Adapter) { $Adapter = Get-BoardAdapter $Config $Root }
     $report = [ordered]@{ at = $Now.ToString('o'); pulls = @(); ready = @(); failing = @(); actions = @(); stuck = @(); attention = @(); statusFixed = @() }
@@ -1248,7 +1253,7 @@ function Invoke-WorkflowManager {
         foreach ($c in @($pf['children'])) { $grouped["$c"] = $p.id }
     }
 
-    # 1. Find work whose policy to move on passes. The manager never moves it: the item's worker does (Martin, 2026-12-02).
+    # 1. Find work whose policy to move on passes. The manager never moves it: the item's worker does (the operator, 2026-12-02).
     foreach ($item in @(& $Adapter.GetItems)) {
         if ($grouped.ContainsKey("$($item.id)")) { continue }
         $def = Get-StateDef $Config $item.state
@@ -1347,7 +1352,7 @@ function Invoke-WorkflowManager {
 }
 
 function Format-AttentionList($Report) {
-    $lines = @("# Waiting on Martin ($($Report.at))", '')
+    $lines = @("# Waiting on the operator ($($Report.at))", '')
     if (-not $Report.attention) { return ($lines + 'Nothing is waiting on you.') -join "`n" }
     foreach ($a in $Report.attention) {
         $lines += switch ($a.kind) {

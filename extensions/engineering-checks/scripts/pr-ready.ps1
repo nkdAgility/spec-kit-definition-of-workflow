@@ -79,7 +79,7 @@ if (-not $isSource) {
     }
 }
 
-# Specs are not kept (Martin): once the item is built, the item's folder, specs/<issue>-<name>/, is
+# Specs are not kept (the operator): once the item is built, the item's folder, specs/<issue>-<name>/, is
 # reconciled into the docs and deleted in this pull request, before it is marked ready.
 if (Test-Path .specify/items/current.json) {
     $curId = (Get-Content .specify/items/current.json -Raw | ConvertFrom-Json).number

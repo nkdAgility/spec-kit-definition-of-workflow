@@ -1,8 +1,8 @@
 # Lexicon: the terms every repo shares
 
-Approved by Martin, 2026-11-30. These are nkda-speckit's own terms, used the same way in every repo that syncs from it. Each repo also has its own
+Approved by the operator, 2026-11-30. These are nkda-speckit's own terms, used the same way in every repo that syncs from it. Each repo also has its own
 lexicon (`{docsRoot}/lexicon.md`) for its own terms. Read both. A repo may add terms; it never redefines one here.
-Where the two disagree, that is a question for Martin. Use the term here, never a synonym.
+Where the two disagree, that is a question for the operator. Use the term here, never a synonym.
 
 ## Work and its records
 
@@ -15,7 +15,7 @@ Where the two disagree, that is a question for Martin. Use the term here, never 
 - **Work package:** what one pull request delivers: one option on its own, or the options a parent's pre-build spec groups in one section. A parent has one pre-build spec and one pull request per work package. A work package is split, into steps or into separate packages, only when one
   part must be done before another. Two outcomes a user can see are not a reason to split: one step can show both,
   with a `Shows:` line each.
-- **Pre-build spec:** what one item will build, written before any code and approved by Martin. Kept with the item,
+- **Pre-build spec:** what one item will build, written before any code and approved by the operator. Kept with the item,
   never on `main`. Never call it "the spec" without the qualifier where post-build docs could be meant.
 - **Post-build docs:** the lasting description of how each part of the repo works, in git under `docsRoot`, updated
   by each item once it is built.
@@ -31,13 +31,13 @@ Where the two disagree, that is a question for Martin. Use the term here, never 
 - **Category:** one of four, the only fixed part: Proposed, In Progress, Completed, Removed.
 - **State:** a repo's own column, under one category.
 - **Policy:** what must be true for an item to leave its state.
-- **Gate:** a policy that needs Martin's approval in his own words, or an automatic approval `auto-approve.ps1` recorded because nothing in it needs him.
+- **Gate:** a policy that needs the operator's approval in his own words, or an automatic approval `auto-approve.ps1` recorded because nothing in it needs him.
 - **WIP limit:** the most items a state may hold at once.
 - **Expedite:** the tag that lets an item into a full state.
 
 ## Who does what
 
-- **Operator (Martin):** decides, approves, and runs the commands reserved for him (`operatorOnly`).
+- **Operator (the operator):** decides, approves, and runs the commands reserved for him (`operatorOnly`).
 - **MANAGER (`MANAGER-<repo>`):** runs one repo's board and owns its system: it pulls items, starts and checks on workers, and keeps the repo's own workflow, hooks and rule text. It never does an item's work. A change to the shared workflow (nkda-speckit) goes through `MANAGER-PROCESS-SPECKIT`, the manager of nkda-speckit.
 - **WKR (worker):** one chat that delivers one or more work packages, in its own worktree and branch.
 - **Blind reviewer:** a reviewer that sees only the diff, the item and the rules, never the worker's reasoning.

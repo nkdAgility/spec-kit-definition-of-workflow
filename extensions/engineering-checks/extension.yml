@@ -69,7 +69,7 @@ provides:
       description: "Asks a worker to rename its chat to [<type>#<id>][<state>] - <system> - <topic> when the title does not match"
     - name: speckit.engineering-checks.wkr
       file: commands/wkr.md
-      description: "Be the worker (WKR) for one item: take it through its workflow to a merged PR, asking Martin only what is his to decide"
+      description: "Be the worker (WKR) for one item: take it through its workflow to a merged PR, asking the operator only what is his to decide"
 
 events:
   pre_tool_use:

@@ -135,7 +135,7 @@ if ($call.tool_name -match 'Write|Edit' -and $text -match '\.specify[\\/]workflo
 #     - src/MigrationTools/**
 #   ---
 # An edit to a repo file that matches none of the paths, or a build, test or end-to-end command when the paths
-# include no product code (productPaths in .specify/memory/workflow.json), asks Martin. No current item, or a
+# include no product code (productPaths in .specify/memory/workflow.json), asks the operator. No current item, or a
 # record without paths, means no opinion. The workflow's own files (specs/, .specify/items, reviews, bugs) are allowed.
 function ConvertTo-GlobRegex([string]$Glob) {
     $g = $Glob.Trim().Replace('\', '/').TrimStart('/')
@@ -482,11 +482,11 @@ if ($scopeRoot -and (Test-Path (Join-Path $scopeRoot '.specify/memory/workflow.j
             # The states that may change product code are the repo's own: each is flagged "editsCode" in its workflow.json.
             if (-not (Test-StateFlag $wcfg $state 'editsCode')) {
                 $codeStates = @($wcfg.states | Where-Object { $_.ContainsKey('editsCode') -and $_.editsCode } | ForEach-Object { $_.name }) -join ', '
-                [Console]::Error.WriteLine("guard: $($productTargets[0]) is product code, and #$itemId is in $state. Product code is changed only in $($codeStates): through Refining, Martin's approval of the spec, and the Ready gate.")
+                [Console]::Error.WriteLine("guard: $($productTargets[0]) is product code, and #$itemId is in $state. Product code is changed only in $($codeStates): through Refining, the operator's approval of the spec, and the Ready gate.")
                 exit 2
             }
             if (@($gItem.tags) -contains 'spec-reconcile-required') {
-                [Console]::Error.WriteLine("guard: $($productTargets[0]) is product code, and #$itemId is tagged spec-reconcile-required. Revise the spec and get Martin's approval of the new version first; then clear the tag with set-blocked.ps1 -Clear.")
+                [Console]::Error.WriteLine("guard: $($productTargets[0]) is product code, and #$itemId is tagged spec-reconcile-required. Revise the spec and get the operator's approval of the new version first; then clear the tag with set-blocked.ps1 -Clear.")
                 exit 2
             }
         }
@@ -513,7 +513,7 @@ if ($scopeRoot -and (Test-Path (Join-Path $scopeRoot '.specify/memory/workflow.j
 
 if ($scope) {
     $outside ="This is outside the Purpose of #$($scope.id): $($scope.purpose) (paths: $($scope.paths -join ', '))."
-    $how = " If the agreed spec needs it, add it to paths: in $($scope.wkr) and ask Martin to approve; otherwise record it on the item as a proposed follow-up."
+    $how = " If the agreed spec needs it, add it to paths: in $($scope.wkr) and ask the operator to approve; otherwise record it on the item as a proposed follow-up."
     $targets = @()
     if ($call.tool_name -match '^(Write|Edit|MultiEdit|NotebookEdit)$') { $targets = @(if ($inputs.file_path) { [string]$inputs.file_path } elseif ($inputs.notebook_path) { [string]$inputs.notebook_path }) }
     elseif ($isShell) { $targets = @(Get-ShellWriteTargets $cmd) }

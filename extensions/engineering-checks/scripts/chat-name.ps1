@@ -19,7 +19,7 @@ try {
         if ($line) { $title = ($line.Line | ConvertFrom-Json).customTitle }
     }
     # The worker's number is the item it was created for (its parent, when it holds several items), fixed for its life
-    # (Martin, 2026-12-02). It is kept in .specify/items/worker.json; a worker that has none yet keeps the number its
+    # (the operator, 2026-12-02). It is kept in .specify/items/worker.json; a worker that has none yet keeps the number its
     # chat already carries, else takes its current item's.
     Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
     $cfg = Get-WorkflowConfig -Root $root

@@ -1,6 +1,6 @@
 # The facts for a status report: one row per WP that has a WKR or is In Progress, read from the board, the
 # manager's board state, each item's record and GitHub. It cannot see the WKR sessions: the manager adds each WKR's
-# state (working, waiting on Martin, waiting on CI, stuck) from its session tools, and says where a WKR's own account
+# state (working, waiting on the operator, waiting on CI, stuck) from its session tools, and says where a WKR's own account
 # disagrees with these facts.
 #   pwsh .specify/extensions/engineering-checks/scripts/status.ps1 [-Root <repo>]
 # It prints JSON only (-Json is still accepted and changes nothing).

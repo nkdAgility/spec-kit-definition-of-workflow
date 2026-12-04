@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Approved by Martin, 2026-11-18**, as a starting point: approve first, adapt as each repo is adopted (`policies/workflow-change.md`). |
+| Status | **Approved by the operator, 2026-11-18**, as a starting point: approve first, adapt as each repo is adopted (`policies/workflow-change.md`). |
 | Base | GitHub Spec Kit v1.4.1, used as shipped. Nothing in its core is changed. |
 | Source of intent | NKDAContent-Creation, used from NKDAContent-Hub (read for intent only; see Appendix A). |
 | Checked against | The Spec Kit documentation at `https://github.github.com/spec-kit/` (review of 2026-11-18; see engineering design Appendix B). |
@@ -13,7 +13,7 @@ Evidence labels: **docs** = stated in the Spec Kit documentation; **code** = rea
 
 ## 1. Problem
 
-The content system turns Martin's ideas into pieces that sound like him, have a clear point, deal honestly with evidence and survive challenge before they ship. Today it runs on its own runtime: a PowerShell workflow tool, JSON workflow files, schemas, a hook, and a plugin carrying skills and reviewer agents. Its own notes record two gaps:
+The content system turns the operator's ideas into pieces that sound like him, have a clear point, deal honestly with evidence and survive challenge before they ship. Today it runs on its own runtime: a PowerShell workflow tool, JSON workflow files, schemas, a hook, and a plugin carrying skills and reviewer agents. Its own notes record two gaps:
 
 - one host (Codex) has no hook, so the store/apply consent rule is instruction only there;
 - direct file writes are caught afterwards by validation, not prevented.
@@ -23,7 +23,7 @@ The content system turns Martin's ideas into pieces that sound like him, have a 
 The same content process, on the Spec Kit engine shared with engineering, with:
 
 1. the item's stages as a Spec Kit workflow;
-2. Martin's approvals (settings, thesis, store, apply, per-item approvals) as blocking gates;
+2. The operator's approvals (settings, thesis, store, apply, per-item approvals) as blocking gates;
 3. stale approvals detected by hash in `shell` steps, not by judgement;
 4. reviewers that cannot rewrite and cannot see the author's reasoning;
 5. the smallest possible harness plugin.
@@ -32,23 +32,23 @@ The same content process, on the Spec Kit engine shared with engineering, with:
 
 ## 3. The intent being met
 
-**Approved by Martin, 2026-11-18, as worded below.**
+**Approved by the operator, 2026-11-18, as worded below.**
 
 | # | Intent | Prevents |
 |---|---|---|
-| C1 | Settings are chosen explicitly and approved, bound by hash. | Defaults standing in for Martin's choices. |
+| C1 | Settings are chosen explicitly and approved, bound by hash. | Defaults standing in for the operator's choices. |
 | C2 | No draft until the thesis is approved against the current settings. | Drafting against an intent that has moved. |
-| C3 | Writes to context need "store"; writes to the content need "apply"; each as a word in Martin's latest message. | Edits without consent; vague agreement taken as consent. |
+| C3 | Writes to context need "store"; writes to the content need "apply"; each as a word in the operator's latest message. | Edits without consent; vague agreement taken as consent. |
 | C4 | Reviewers diagnose only, each lens separately, none averaged. | The piece silently rewritten into someone else's argument. |
 | C5 | A cold read by a reader that did not write the text. | Authors supplying context the reader lacks. |
 | C6 | Every claim is labelled verified, documented, inference, opinion, experience or unknown; references only from the evidence ledger. | Inference read as fact. |
 | C7 | Reviews are bound to the exact candidate and go stale when it changes. | Stale reviews certifying a new candidate. |
-| C8 | Revisions only from explicit findings or Martin's decision, every disposition logged. | Drift away from the thesis. |
+| C8 | Revisions only from explicit findings or the operator's decision, every disposition logged. | Drift away from the thesis. |
 | C9 | Publication-ready is an assessment of a frozen candidate, never permission to publish. | Checks read as approval. |
 | C10 | Derivatives add no substantive claim. | Copy that outruns its source. |
 | C11 | Links, references and images approved one by one. | Decoration and borrowed arguments. |
 | C12 | The bundle is committed whole. | Half-committed items. |
-| C13 | One system for every host. | Each host growing its own idea of Martin's voice. |
+| C13 | One system for every host. | Each host growing its own idea of the operator's voice. |
 
 ## 4. Architecture
 
@@ -78,26 +78,26 @@ Content has its own workflow, because Spec Kit has no stock content workflow to 
 | Shared skills | Extension `common` (shared with engineering) | Independent review of a candidate against its brief, claims labelling, cold read, the completion report, the preview → gate → apply helper, and hash binding of reviews and approvals to an exact candidate. |
 | Checks | Extension `content` | Content-only commands: one per panel lens, settings, thesis, derive, syndicate, and the bundle-commit check. Calls `common` for claims, cold read, hash binding and approval. |
 | Packaging | Bundle `content` (schema 1.1) | Lists `common` (same version as the engineering bundle), `content`, the preset and the `content-item` workflow (workflows are a bundle component kind, docs). |
-| Guards | Runtime events on the canonical `user_prompt_submit` and `pre_tool_use` | `user_prompt_submit` records whether Martin's latest message contains "store" or "apply"; `pre_tool_use` refuses writes to `context/` or the body without the matching word. Only matters in interactive sessions (§10a). |
+| Guards | Runtime events on the canonical `user_prompt_submit` and `pre_tool_use` | `user_prompt_submit` records whether the operator's latest message contains "store" or "apply"; `pre_tool_use` refuses writes to `context/` or the body without the matching word. Only matters in interactive sessions (§10a). |
 | Per item | Files in the bundle | Settings, thesis, research, reviews, revision log, as today. |
 
-**Store and apply inside a run.** Every workflow step is headless, so there is no message from Martin for the guard to read. Inside a run, store and apply are gates: each write step is a preview `shell` step, then a `gate` naming what will be written and where, then an apply `shell` step (the `common` helper). This is the pattern the community `ado-lifecycle` workflow uses for every board write.
+**Store and apply inside a run.** Every workflow step is headless, so there is no message from the operator for the guard to read. Inside a run, store and apply are gates: each write step is a preview `shell` step, then a `gate` naming what will be written and where, then an apply `shell` step (the `common` helper). This is the pattern the community `ado-lifecycle` workflow uses for every board write.
 
 ## 5. The workflow
 
 | Stage | Step type | Leaves when (enforced by) |
 |---|---|---|
 | Settings | `command` | Settings proposed in `context/notes.md`. |
-| Settings gate | `gate` | **Martin approves**; `shell` writes the settings hash (C1). |
+| Settings gate | `gate` | **the operator approves**; `shell` writes the settings hash (C1). |
 | Thesis loop | `do-while` of research, challenge | Thesis and research written (each write through preview → gate → apply). |
-| Thesis gate | `gate` + `shell` | **Martin approves**; hash of settings at approval recorded (C2). |
+| Thesis gate | `gate` + `shell` | **the operator approves**; hash of settings at approval recorded (C2). |
 | Draft | `command`, then preview → gate → apply | `shell` confirms settings and thesis hashes still match; body written only after the apply gate (C2, C3). |
 | Supporting work | `command` per kind, then one batched `gate` | Each link, reference, image listed with accept/reject per item (C11). |
 | Panel | `fan-out` of lens commands, then `fan-in` | Each lens a separate process given only the candidate and its brief; findings file per lens, never merged (C4, C5, C6). |
-| Revise | `do-while` | Only findings Martin accepted; revision log entry with before/after hash (C8). |
+| Revise | `do-while` | Only findings the operator accepted; revision log entry with before/after hash (C8). |
 | Freeze | `shell` | Candidate hash recorded; any review not bound to it marked stale (C7). |
 | Publication checks | `shell` + `command` | Mechanical checks by exit code; voice, claims, links by separate-process review. |
-| Verdict | `gate` | **Martin decides**. The workflow never publishes (C9). |
+| Verdict | `gate` | **the operator decides**. The workflow never publishes (C9). |
 | Commit | `shell` | Whole bundle staged and committed, or the step fails (C12). |
 | Derive / syndicate | `switch` route | Claim set of derivative ⊆ source, checked by a claims review (C10). |
 
@@ -118,7 +118,7 @@ Minimum rule: Spec Kit carries everything it can; a plugin carries only what Spe
 | Lens commands, settings, thesis, derive | Spec Kit extension `content` | Rendered into every harness Spec Kit integrates with. A separate process per step gives independence without host agent files (code). |
 | Voice, registers, rulings, panel definitions | Spec Kit preset `content` | Text; versioned once. |
 | store/apply guard in interactive sessions | Spec Kit extension runtime events | Spec Kit writes the host hooks itself (docs). The docs map runtime events for Codex (`.codex/config.toml`) as well as the agent harness, which closes today's Codex gap in principle. Fail-closed behaviour is code, not docs; the upgrade test asserts it on each host. |
-| Ideation in a free chat, outside any run | **Harness plugin** (thin), or an extension command | Martin's scratchpad is deliberately ungated. Plugin only if it must work outside a Spec Kit project. |
+| Ideation in a free chat, outside any run | **Harness plugin** (thin), or an extension command | the operator's scratchpad is deliberately ungated. Plugin only if it must work outside a Spec Kit project. |
 | Cross-item status ("which items wait on me") | **Harness plugin** | Reads run state across items; never writes. |
 | User-scope rules (no attribution, approval words) | **Harness plugin** or user settings | Spec Kit has no user scope. |
 
@@ -148,10 +148,10 @@ Minimum rule: Spec Kit carries everything it can; a plugin carries only what Spe
 | E3 | Each lens is its own process. | Independence is structural, not instructed (C4, C5). Code: each step is its own `subprocess.run`. |
 | E4 | Knowledge moves into a preset unchanged. | It is content, not machinery. |
 | E5 | The workflow never publishes. | C9. |
-| E6 | Content runs on the Spec Kit engine, shared with engineering (Martin, 2026-11-18). | One engine, one upgrade test, one way to ship. |
+| E6 | Content runs on the Spec Kit engine, shared with engineering (the operator, 2026-11-18). | One engine, one upgrade test, one way to ship. |
 | E7 | Own workflow, own commands; no stock stage replaced. | No stock content stage exists; replacing software stages would break upgrades. The docs endorse processes "beyond software development". |
 | E8 | Skills shared with engineering live once, in `common`; the `content` bundle lists it at the same version as the engineering bundle. | Extensions cannot declare each other (docs); bundles share a component when version, source, priority and strategy agree (docs). |
-| E9 | Inside a run, store and apply are preview → gate → apply; the runtime-event guard covers interactive sessions only. | Headless steps have no message from Martin to read. |
+| E9 | Inside a run, store and apply are preview → gate → apply; the runtime-event guard covers interactive sessions only. | Headless steps have no message from the operator to read. |
 | E10 | Apply steps are idempotent. | Resume may repeat a side effect (docs). |
 
 ## 9. Risks
@@ -205,14 +205,14 @@ Minimum rule: Spec Kit carries everything it can; a plugin carries only what Spe
 | Independent reviewers | Through agent definitions | A separate process per lens, as a property of the engine |
 | Ongoing cost | We maintain a runtime | We track Spec Kit's engine schema |
 
-**Decision (Martin, 2026-11-18): one engine is better.** Content moves to the Spec Kit engine, shared with engineering. Consequences:
+**Decision (the operator, 2026-11-18): one engine is better.** Content moves to the Spec Kit engine, shared with engineering. Consequences:
 
 - Content has its own `content-item` workflow, because no stock Spec Kit workflow exists to overlay. It uses only stock step types.
 - The upgrade test (engineering design §7b) also installs the content bundle and runs each content route with the scripted fake agent. No Spec Kit version moves for either process until both pass.
 - Content ships from the same catalogue repo and the same catalogue version as engineering.
 - The preset never uses `replace`. Content commands are our own, in the extension, so no stock prompt is overridden.
 
-## 11. Open questions for Martin
+## 11. Open questions for the operator
 
 1. ~~Is §3 the right list of intents?~~ Approved, 2026-11-18.
 2. ~~Ideation?~~ Default approved: stays outside the workflow.

@@ -48,6 +48,11 @@ function Get-DirectToMainRefusal([string]$dir, [string[]]$pa) {
             $fromOrigin = @($parents | Select-Object -Skip 1 | Where-Object { git -C $dir merge-base --is-ancestor $_ "origin/$branch" 2>$null; $LASTEXITCODE -eq 0 })
             if ($fromOrigin.Count -eq $parents.Count - 1) { continue }
         }
+        # The files nkda-speckit syncs are control paths: a commit changing them goes to main only as the sync itself,
+        # whatever its kind (a worker once committed a one-line edit to them as 'chore' and nothing stopped it).
+        Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
+        $syncWhy = Get-SyncedChangeRefusal $dir $c (Get-SharedSource (Get-Content $cfgPath -Raw | ConvertFrom-Json -AsHashtable) $dir)
+        if ($syncWhy) { return $syncWhy }
         $subject = git -C $dir log -1 --format=%s $c
         $k = $kinds | Where-Object { $p = if ($_.prefix) { [string]$_.prefix } else { [string]$_.name }; $subject -match "^$([regex]::Escape($p))(\([^)]*\))?!?:" } | Select-Object -First 1
         if (-not $k) { return "commit $($c.Substring(0,8)) is not of a kind that may go to main directly ($(@($kinds | ForEach-Object { if ($_.prefix) { $_.prefix } else { $_.name } }) -join ', ')): $subject" }
@@ -284,8 +289,10 @@ if ($isShell) {
         [Console]::Error.WriteLine('guard: a pull request is marked ready only through pr-ready.ps1, which checks it is complete first.')
         exit 2
     }
-    if ($segs | Where-Object { $_ -match '\bgh\s+pr\s+create\b' -and $_ -notmatch '(--draft|-d)\b' }) {
-        [Console]::Error.WriteLine('guard: a pull request is opened as a draft (gh pr create --draft) and marked ready through pr-ready.ps1.')
+    # One item, one pull request: it is opened only through open-pr.ps1, on the workflow's branch, as a draft, and
+    # only when the item has no open one elsewhere (a second PR was once opened by hand on a branch a brief named).
+    if (($segs | Where-Object { $_ -match '\bgh\s+pr\s+create\b' }) -or $cmd -match '\bcreatePullRequest\b' -or ($segs | Where-Object { $_ -match '\bgh\s+api\b' -and $_ -match '/pulls\s*(["'']|\s|$)' -and $_ -match '(-X\s*|--method[\s=]+)POST\b' })) {
+        [Console]::Error.WriteLine('guard: a pull request is opened only through open-pr.ps1, which opens it as a draft on the item''s own branch and refuses a second one for the item.')
         exit 2
     }
 }
@@ -485,8 +492,26 @@ if ($scopeRoot -and (Test-Path (Join-Path $scopeRoot '.specify/memory/workflow.j
     }
 }
 
+# The files nkda-speckit syncs into a repo (.specify/extensions/** and the skills generated from them) are control
+# paths: only the nkda-speckit sync (sync-to-repo.ps1) changes them. An edit here is lost at the next sync, or drifts.
+if ($scopeRoot -and (Test-Path (Join-Path $scopeRoot '.specify/memory/workflow.json'))) {
+    $syncTargets = if ($call.tool_name -match '^(Write|Edit|MultiEdit|NotebookEdit)$') { @(if ($inputs.file_path) { [string]$inputs.file_path } elseif ($inputs.notebook_path) { [string]$inputs.notebook_path }) } elseif ($isShell) { @(Get-ShellWriteTargets $cmd) } else { @() }
+    $syncRoot = [IO.Path]::GetFullPath($scopeRoot).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
+    foreach ($t in $syncTargets) {
+        if (-not $t) { continue }
+        $full = [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($t)) { $t } else { Join-Path "$($call.cwd)" $t }))
+        if (-not $full.StartsWith($syncRoot, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        $rel = $full.Substring($syncRoot.Length).Replace('\', '/')
+        if (Test-IsSyncedPath $rel) {
+            [Console]::Error.WriteLine("guard: $rel is a file nkda-speckit syncs into this repo; only the nkda-speckit sync changes it. Raise the change with nkda-speckit instead.")
+            exit 2
+        }
+    }
+}
+
 if ($scope) {
-    $outside = "This is outside the Purpose of #$($scope.id): $($scope.purpose) (paths: $($scope.paths -join ', '))."
+    $outside ="This is outside the Purpose of #$($scope.id): $($scope.purpose) (paths: $($scope.paths -join ', '))."
     $how = " If the agreed spec needs it, add it to paths: in $($scope.wkr) and ask Martin to approve; otherwise record it on the item as a proposed follow-up."
     $targets = @()
     if ($call.tool_name -match '^(Write|Edit|MultiEdit|NotebookEdit)$') { $targets = @(if ($inputs.file_path) { [string]$inputs.file_path } elseif ($inputs.notebook_path) { [string]$inputs.notebook_path }) }

@@ -7,7 +7,7 @@ edits:
     step:
       id: nkda-intake
       type: shell
-      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/intake.ps1 -Text \"{{ inputs.spec }}\""
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/intake.ps1 -Route speckit -Text \"{{ inputs.spec }}\""
   - insert_after: specify
     step:
       id: nkda-challenge

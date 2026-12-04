@@ -449,6 +449,43 @@ function Get-WorkerPrefix([string]$Type) {
     switch ("$Type") { 'Bug' { 'BUG' } 'Product Backlog Item' { 'PBI' } 'Feedback' { 'FBK' } default { 'WKR' } }
 }
 
+# The route each item type is run down. A run on another route does work the item's gates later refuse.
+function Get-RouteMismatch([string]$Route, [string]$Type) {
+    $routes = @{ 'Bug' = 'bugfix'; 'Product Backlog Item' = 'speckit'; 'Feedback' = 'assess' }
+    if (-not $routes.ContainsKey("$Type")) { return $null }
+    $want = $routes["$Type"]
+    if ($Route -ieq $want) { return $null }
+    "a $Type is run down the $want route, not $Route. Start the $want workflow for it instead."
+}
+
+# The open pull requests of another branch that are for this item (their description links it, or their branch is the
+# item's topic/<id>-...): one item has one PR. A work package's own PR (topic/<id>-wp<n>-...) is the item's too.
+function Get-OtherItemPrs([object[]]$Pulls, $Id, [string]$Head) {
+    @($Pulls | Where-Object {
+        $_ -and "$($_.head.ref)" -ne $Head -and "$($_.head.ref)" -notmatch "^topic/$Id-wp\d+-" -and
+        ("$($_.head.ref)" -match "^topic/$Id(-|$)" -or "$($_.body)" -match "(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?)\s*:?\s+#$Id\b")
+    })
+}
+
+# Open items whose titles share most of a new title's key words: a likely duplicate (the operator: duplicates are never
+# tolerated). Key words are those of three letters or more that are not common words.
+function Get-TitleWords([string]$Title) {
+    $stop = 'the', 'and', 'for', 'not', 'are', 'but', 'with', 'from', 'that', 'this', 'into', 'when', 'its', 'has', 'have', 'was', 'were', 'any', 'all', 'one', 'can', 'out', 'new', 'item', 'items'
+    @([regex]::Matches("$Title".ToLowerInvariant(), '[a-z0-9]{3,}') | ForEach-Object { $_.Value } | Where-Object { $_ -notin $stop } | Select-Object -Unique)
+}
+function Get-DuplicateCandidates([object[]]$Items, [string]$Title, [double]$Threshold = 0.6) {
+    $mine = Get-TitleWords $Title
+    if (-not $mine.Count) { return @() }
+    @(foreach ($i in $Items) {
+        if (-not $i) { continue }
+        $theirs = Get-TitleWords "$($i.title)"
+        if (-not $theirs.Count) { continue }
+        $shared = @($mine | Where-Object { $_ -in $theirs }).Count
+        # Shared words over the shorter title's words, so a short title inside a longer one still matches.
+        if ($shared -ge 2 -and $shared / [Math]::Min($mine.Count, $theirs.Count) -ge $Threshold) { $i }
+    })
+}
+
 function Get-TopicBranch([string]$Root = '.', $Id) {
     # The item's branch on the remote: topic/<item folder> (topic/<id>-<short name>). Once the folder is removed
     # (before the pull request is marked ready), the topic/<id>-* branch already pushed, else topic/<id>.
@@ -674,6 +711,42 @@ function Get-SkillCopies([string]$Target, [string]$Extension, [string]$Name) {
     $found += @(Get-ChildItem $Target -Directory -Force -Filter '.*' -ErrorAction SilentlyContinue |
         ForEach-Object { Join-Path (Resolve-SkillsFolder (Join-Path $_.FullName 'skills')) "$Name/SKILL.md" })
     @($found | Where-Object { (Test-Path $_) -and -not (((Get-Content $_ -Raw) -replace "`r`n", "`n") -match '^\.\./') })
+}
+
+# The files nkda-speckit syncs into a repo: its extensions as copied, and the skills generated from their commands.
+# Only the nkda-speckit sync changes them; a change made in the repo is lost at the next sync, or drifts from it.
+function Test-IsSyncedPath([string]$Rel) {
+    $r = $Rel.Replace('\', '/').TrimStart('/')
+    $r -match '^\.specify/extensions/' -or $r -match '(^|/)speckit-(engineering-checks|common)-[^/]+/'
+}
+
+# Why a commit's change to synced files is not the nkda-speckit sync, or $null when it is: every synced file it
+# changes must be exactly nkda-speckit's copy at the sharedCommit the commit records (as sync-to-repo.ps1 writes it).
+function Get-SyncedChangeRefusal([string]$Dir, [string]$Commit, [string]$Source) {
+    $files = @(git -C $Dir diff-tree --no-commit-id --name-only -r --root $Commit | Where-Object { Test-IsSyncedPath $_ })
+    if (-not $files) { return $null }
+    $short = $Commit.Substring(0, [Math]::Min(8, $Commit.Length))
+    $why = "commit $short changes $($files[0]), a file nkda-speckit syncs; only the nkda-speckit sync changes it"
+    $cfgText = git -C $Dir show "$($Commit):.specify/memory/workflow.json" 2>$null
+    $shared = if ($LASTEXITCODE -eq 0 -and "$cfgText" -match '"sharedCommit"\s*:\s*"([0-9a-f]{7,40})"') { $Matches[1] } else { $null }
+    if (-not $shared -or -not $Source -or -not (Test-Path $Source)) { return "$why (and it records no sharedCommit, or nkda-speckit's checkout is not found, to check it against)." }
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) "nkda-sync-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    New-Item -ItemType Directory -Force $tmp | Out-Null
+    try {
+        foreach ($f in $files) {
+            $mine = git -C $Dir show "$($Commit):$f" 2>$null; $present = $LASTEXITCODE -eq 0
+            $mine = (@($mine) -join "`n").TrimEnd("`n")
+            if ($f -match '^\.specify/extensions/(?<rel>.+)$' -and $f -notmatch '/\.specify-dev/') {
+                $want = git -C $Source show "$($shared):extensions/$($Matches['rel'])" 2>$null; $exists = $LASTEXITCODE -eq 0
+            } elseif ($f -match '(^|/)speckit-(?<ext>engineering-checks|common)-(?<name>[^/]+)/SKILL\.md$') {
+                $cmdText = git -C $Source show "$($shared):extensions/$($Matches['ext'])/commands/$($Matches['name']).md" 2>$null; $exists = $LASTEXITCODE -eq 0
+                if ($exists) { $cf = Join-Path $tmp "$($Matches['name']).md"; Set-Content $cf (@($cmdText) -join "`n") -NoNewline -Encoding utf8; $want = Get-SkillText $Matches['ext'] $cf }
+            } else { $exists = $false; $want = $null }
+            $want = (@($want) -join "`n").TrimEnd("`n")
+            if ($present -ne $exists -or ($present -and $mine -cne $want)) { return "$why, and $f is not nkda-speckit's copy at $($shared.Substring(0, 7))." }
+        }
+    } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    $null
 }
 
 function Get-SharedDriftAt([string]$Source, [string]$Target, [string]$Commit) {
@@ -1213,6 +1286,17 @@ function Invoke-WorkflowManager {
         $handed = @($all | Where-Object { $_.state -eq $w.name -and $bs.ContainsKey("$($_.id)") -and "$($bs["$($_.id)"]['pullTo'])" -eq $next.name })
         $handedIds = @($handed | ForEach-Object { "$($_.id)" })
         $free = if ($next.wipLimit) { $next.wipLimit - @($all | Where-Object { $_.state -eq $next.name }).Count - $handed.Count } else { [int]::MaxValue }
+        # A handed-out item still waiting has a worker that may never have started (its session start refused, say):
+        # its start or resume is reported again on every pass, so its slot is never held with nobody working it.
+        foreach ($h in $handed) {
+            if ($grouped.ContainsKey("$($h.id)")) { continue }
+            $hr = $bs["$($h.id)"]
+            $hw = "$($hr['wkr'])"
+            if (-not $hw -and $h.ContainsKey('parent') -and $h.parent) { $hw = "$(Get-StoredWkr $h.parent)" }
+            $firstWork = @($order | Where-Object { (Get-StateDef $Config $_).kind -eq 'work' })[0]
+            $ha = if ($hr['pullAction']) { "$($hr['pullAction'])" } elseif ($next.name -eq $firstWork -and $hw -eq "WKR-$($h.id)") { 'start-wkr' } else { 'resume-wkr' }
+            $report.actions += @{ action = $ha; id = $h.id; wkr = $hw; state = $next.name; again = $true }
+        }
         foreach ($cand in @(Get-PullOrder $Config @($all | Where-Object { $_.state -eq $w.name -and $_.tags -notcontains $blocked -and $handedIds -notcontains "$($_.id)" -and -not $grouped.ContainsKey("$($_.id)") }))) {
             # An Expedite item is pulled even into a full state; the others wait for a free slot.
             if ($free -le 0 -and -not ($Config.tags.expedite -and @($cand.tags) -contains $Config.tags.expedite)) { break }
@@ -1224,11 +1308,13 @@ function Invoke-WorkflowManager {
             if (-not $owner -and $next.name -eq $firstWork) {
                 $wkr = "WKR-$($cand.id)"
                 if (-not $WhatIf) { Set-StoredWkr $cand.id $wkr }
-                $report.actions += @{ action = 'start-wkr'; id = $cand.id; wkr = $wkr; state = $next.name }
+                $pa = @{ action = 'start-wkr'; id = $cand.id; wkr = $wkr; state = $next.name }
             }
-            else { $report.actions += @{ action = 'resume-wkr'; id = $cand.id; wkr = "$owner"; state = $next.name } }
+            else { $pa = @{ action = 'resume-wkr'; id = $cand.id; wkr = "$owner"; state = $next.name } }
+            $report.actions += $pa
             # Handed out, not moved: the worker moves the item into the slot (auto-advance does it on the worker's first step).
-            if (-not $WhatIf) { $s = Read-BoardState; (Get-ItemRecord $s $cand.id)['pullTo'] = $next.name; Write-BoardState $s }
+            # The action is kept so a later pass can report it again while the item still waits.
+            if (-not $WhatIf) { $s = Read-BoardState; $pr = Get-ItemRecord $s $cand.id; $pr['pullTo'] = $next.name; $pr['pullAction'] = $pa.action; Write-BoardState $s }
             $report.pulls += @{ id = $cand.id; from = $w.name; to = $next.name }; $free--
         }
     }
@@ -1283,6 +1369,6 @@ function Test-IsFixedApprovalPhrase([string]$Words) {
     $w -match '^(?:(?:yes|ok|okay|sure)\s)?(?:yes|y|ok|okay|sure|lgtm|go|go ahead|proceed|continue|confirm(?:ed)?|approve[ds]?|accept(?:ed)?|agree[ds]?)(?:\s(?:it|this|that|all|now|the\s)?\s?(?:revised\s)?(?:spec|plan|package|work package|wp|changes?)?(?:\s?as written|\sas is|\sand build)?)?$'
 }
 
-Export-ModuleMember -Function Test-IsFixedApprovalPhrase, Get-WorkerPrefix, New-ManagerDir, Set-StoredApproval, Get-StoredConfidence, Set-StoredConfidence, Get-BuildCommands, Get-EvidenceItem, Get-TopicBranch, Get-SupportedState, Get-AdoptionPlan, Format-AdoptionPlan, Invoke-AdoptionApply, Test-IsParent, Get-ItemOrder, Get-WorkflowConfig, Get-WorkflowConfigProblem, Get-OperatorOnlyMatch, Get-StateIndex, Get-PullOrder, Get-SharedDriftAt, Get-SliceLayers, Get-SliceProblem, Get-CategoryState, Get-EntryState, Test-StateFlag, Test-IsFinished, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
+Export-ModuleMember -Function Test-IsFixedApprovalPhrase, Get-WorkerPrefix, Get-RouteMismatch, Get-OtherItemPrs, Get-TitleWords, Get-DuplicateCandidates, Test-IsSyncedPath, Get-SyncedChangeRefusal, New-ManagerDir, Set-StoredApproval, Get-StoredConfidence, Set-StoredConfidence, Get-BuildCommands, Get-EvidenceItem, Get-TopicBranch, Get-SupportedState, Get-AdoptionPlan, Format-AdoptionPlan, Invoke-AdoptionApply, Test-IsParent, Get-ItemOrder, Get-WorkflowConfig, Get-WorkflowConfigProblem, Get-OperatorOnlyMatch, Get-StateIndex, Get-PullOrder, Get-SharedDriftAt, Get-SliceLayers, Get-SliceProblem, Get-CategoryState, Get-EntryState, Test-StateFlag, Test-IsFinished, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
     Get-ItemEvidence, Get-Section, Get-ItemMoves, Get-StateSince, Test-Check, Test-Move, Move-WorkItem, Invoke-WorkflowManager, Format-AttentionList, Get-OpenQuestions, Sync-ItemWatch,
     Get-SpecAgreed, Get-SpecApprovalProblem, Get-SpecApproval, Get-StoredSpec, Set-StoredSpecPresented, Set-StoredSpecApproval, Add-StoredSpecFix, Get-CurrentItemId, Get-StoredApproval,Resolve-SpecPath, Get-SharedSource, Get-RetroNote, Get-TextHash, Test-TextHash, Get-ItemFolder, Get-ItemRecordPath, New-ItemFolder, Get-ItemDocsMode, Get-ArtifactName, Get-ItemArtifacts, Get-ItemArtifactText, Get-ItemArtifactVersions, Get-ItemDocFiles, Publish-ItemDocs, Get-ItemDocsDrift, Restore-ItemDocs, Get-ItemDocsRepoArgs, Get-LastActivity, Get-StoredWkr, Get-ItemRoot, Get-StoredWorktree, Set-StoredWorktree, Get-FrontMatter, Get-SkillText, Get-SkillCopies, Resolve-SkillsFolder, Get-SharedDrift

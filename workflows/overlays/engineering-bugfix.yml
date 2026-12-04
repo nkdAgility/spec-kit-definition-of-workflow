@@ -6,7 +6,7 @@ edits:
     step:
       id: nkda-intake
       type: shell
-      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/intake.ps1 -Text \"{{ inputs.report }}\""
+      run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/intake.ps1 -Route bugfix -Text \"{{ inputs.report }}\""
   - insert_after: assess
     step:
       id: nkda-bug-to-item

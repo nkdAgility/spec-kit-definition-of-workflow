@@ -259,6 +259,22 @@ Describe 'Invoke-WorkflowManager' {
         StateOf $x 2 | Should -Be 'Approved'
         ($r.actions | Where-Object { $_.action -eq 'start-wkr' }).id | Should -Be 3
     }
+    It 'reports a handed-out item''s start-wkr again while it waits, and keeps its slot counted (#144)' {
+        $x = Ctx (New-Board @((Item 1 'Approved' '' 'Bug'), (Item 2 'Approved' '' 'Bug' @() '2026-11-02T00:00:00Z')))
+        $cfgPath = Join-Path $x.root '.specify/memory/workflow.json'
+        $c = Get-Content $cfgPath -Raw | ConvertFrom-Json -AsHashtable
+        ($c.states | Where-Object name -eq 'Refining').wipLimit = 1; $c | ConvertTo-Json -Depth 10 | Set-Content $cfgPath
+        $x = Ctx $x.root
+        $r1 = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        $r1.pulls.id | Should -Be 1
+        $r2 = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        $r2.pulls | Should -BeNullOrEmpty
+        $a = @($r2.actions | Where-Object id -eq 1)
+        $a.Count | Should -Be 1
+        $a[0].action | Should -Be 'start-wkr'
+        $a[0].wkr | Should -Be 'WKR-1'
+        @($r2.actions | Where-Object id -eq 2).Count | Should -Be 0
+    }
     It 'puts back a built-in Status that no longer matches the state, and leaves matching ones' {
         $x = Ctx (New-Board @((Item 1 'In review'), (Item 2 'Approved')))
         $set = [Collections.Generic.List[object]]::new()
@@ -543,6 +559,44 @@ Describe 'Shared drift is checked against the commit the repo last synced' {
         try { @(Get-SharedDriftAt "$sd/src" "$sd/tgt" $c1) | Should -Contain '.specify/extensions/x/scripts/a.ps1' } finally { 'v1' | Set-Content "$sd/tgt/.specify/extensions/x/scripts/a.ps1" }
     }
     It 'refuses a sharedCommit that is not a commit' { { Get-SharedDriftAt "$sd/src" "$sd/tgt" 'deadbeef' } | Should -Throw '*not a commit*' }
+}
+
+Describe 'Synced nkda-speckit files are control paths in a subscriber repo (#77)' {
+    BeforeAll {
+        $script:sy = Join-Path ([IO.Path]::GetTempPath()) "sy-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$sy/src/extensions/engineering-checks/commands", "$sy/hub/.specify/memory" | Out-Null
+        "---`ndescription: `"The retro`"`n---`nStep one.`n" | Set-Content "$sy/src/extensions/engineering-checks/commands/retro.md" -NoNewline
+        git -C "$sy/src" init -q; git -C "$sy/src" add -A; git -C "$sy/src" -c user.email=t@t -c user.name=t commit -q -m one
+        $script:sc = (git -C "$sy/src" rev-parse HEAD).Trim()
+        $h = "$sy/hub"; git -C $h init -q
+        "{ `"sharedCommit`": `"$sc`", `"sharedSource`": `"$($sy.Replace('\', '/'))/src`" }" | Set-Content "$h/.specify/memory/workflow.json"
+        # As the sync writes them: the extension's copy and the skill generated from its command.
+        New-Item -ItemType Directory -Force "$h/.specify/extensions/engineering-checks/commands", "$h/platform/skills/speckit-engineering-checks-retro" | Out-Null
+        Copy-Item "$sy/src/extensions/engineering-checks/commands/retro.md" "$h/.specify/extensions/engineering-checks/commands/retro.md"
+        [IO.File]::WriteAllText("$h/platform/skills/speckit-engineering-checks-retro/SKILL.md", (Get-SkillText 'engineering-checks' "$sy/src/extensions/engineering-checks/commands/retro.md"))
+        git -C $h add -A; git -C $h -c user.email=t@t -c user.name=t commit -q -m 'sync: nkda-speckit'
+        $script:syncCommit = (git -C $h rev-parse HEAD).Trim()
+        "---`ndescription: `"The retro`"`n---`nStep one, edited by hand.`n" | Set-Content "$h/.specify/extensions/engineering-checks/commands/retro.md" -NoNewline
+        git -C $h add -A; git -C $h -c user.email=t@t -c user.name=t commit -q -m 'chore: tweak retro'
+        $script:handCommit = (git -C $h rev-parse HEAD).Trim()
+    }
+    AfterAll { Remove-Item $sy -Recurse -Force -ErrorAction SilentlyContinue }
+    It 'knows the synced paths' {
+        Test-IsSyncedPath '.specify/extensions/engineering-checks/commands/retro.md' | Should -BeTrue
+        Test-IsSyncedPath 'platform/capabilities/skills/speckit-engineering-checks-retro/SKILL.md' | Should -BeTrue
+        Test-IsSyncedPath '.specify/memory/workflow.json' | Should -BeFalse
+        Test-IsSyncedPath 'system/app/a.cs' | Should -BeFalse
+    }
+    It 'passes the sync''s own commit and refuses a commit that edits a synced file by hand' {
+        Get-SyncedChangeRefusal "$sy/hub" $syncCommit "$sy/src" | Should -BeNullOrEmpty
+        Get-SyncedChangeRefusal "$sy/hub" $handCommit "$sy/src" | Should -Match 'only the nkda-speckit sync changes it'
+    }
+    It 'the guard refuses an edit to <f>' -ForEach @(
+        @{ f = '.specify/extensions/engineering-checks/commands/retro.md' }, @{ f = 'platform/skills/speckit-engineering-checks-retro/SKILL.md' }
+    ) {
+        @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path "$sy/hub" $f) }; cwd = "$sy/hub" } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null
+        $LASTEXITCODE | Should -Be 2
+    }
 }
 
 Describe 'outcomeSeen: Martin has seen each outcome working' {
@@ -939,16 +993,31 @@ Describe 'guard: pushes to main and force pushes' {
 Describe 'guard: draft until ready' {
     It 'blocks <cmd>' -ForEach @(
         @{ cmd = 'gh pr ready 12' }, @{ cmd = 'git push; gh pr ready' }, @{ cmd = 'gh pr create --title x --body y' },
-        @{ cmd = 'gh api graphql -f query="mutation { markPullRequestReadyForReview(input:{}) { clientMutationId } }"' }
+        @{ cmd = 'gh api graphql -f query="mutation { markPullRequestReadyForReview(input:{}) { clientMutationId } }"' },
+        # One item, one PR (#26): a PR is opened only through open-pr.ps1, even as a draft.
+        @{ cmd = 'gh pr create --draft --title x --body y' }, @{ cmd = 'git push -u origin topic/1-x && gh pr create -d -t x -b y' },
+        @{ cmd = 'gh api -X POST repos/o/r/pulls -f head=x -f base=main' }
     ) {
         @{ tool_name = 'Bash'; tool_input = @{ command = $cmd }; cwd = [IO.Path]::GetTempPath() } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null
         $LASTEXITCODE | Should -Be 2
     }
     It 'allows <cmd>' -ForEach @(
-        @{ cmd = 'gh pr ready 12 --undo' }, @{ cmd = 'gh pr create --draft --title x --body y' }, @{ cmd = 'pwsh -File pr-ready.ps1' }
+        @{ cmd = 'gh pr ready 12 --undo' }, @{ cmd = 'pwsh -File .specify/extensions/engineering-checks/scripts/open-pr.ps1' }, @{ cmd = 'pwsh -File pr-ready.ps1' },
+        @{ cmd = 'gh api -X GET repos/o/r/pulls -f state=open' }
     ) {
         @{ tool_name = 'Bash'; tool_input = @{ command = $cmd }; cwd = [IO.Path]::GetTempPath() } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard
         $LASTEXITCODE | Should -Be 0
+    }
+    It 'open-pr finds the item''s open PR on another branch, except a WP''s own PR (#26)' {
+        $pulls = @(
+            [pscustomobject]@{ number = 1; head = @{ ref = 'topic/7-thing' }; body = 'Refs #7' },
+            [pscustomobject]@{ number = 2; head = @{ ref = 'fix/brief-named' }; body = 'Closes #7' },
+            [pscustomobject]@{ number = 3; head = @{ ref = 'topic/7-wp2-part' }; body = 'Part of #7, WP2. Refs #9' },
+            [pscustomobject]@{ number = 4; head = @{ ref = 'topic/70-other' }; body = 'Refs #70' },
+            [pscustomobject]@{ number = 5; head = @{ ref = 'topic/8-x' }; body = 'mentions #7 only' })
+        @(Get-OtherItemPrs $pulls 7 'topic/7-thing').number | Should -Be @(2)
+        @(Get-OtherItemPrs $pulls 7 'topic/7-wp1-first').number | Should -Be @(1, 2)
+        @(Get-OtherItemPrs $pulls 70 'topic/70-other').Count | Should -Be 0
     }
     It 'allows an edit outside a git repo' {
         $f = Join-Path ([IO.Path]::GetTempPath()) "guard-$([guid]::NewGuid().ToString('N')).txt"
@@ -1608,6 +1677,44 @@ Describe 'guard: the workflow''s own files and here-strings, and intake text wit
         Push-Location $d; try { cmd /c "pwsh -NoProfile -File $s -Text '#3312 Pipelines - it''s not remapped'" | Out-Null; $code = $LASTEXITCODE } finally { Pop-Location }
         $code | Should -Be 0
         (Get-Content "$d/.specify/items/current.json" -Raw | ConvertFrom-Json).number | Should -Be 3312
+        Remove-Item $d -Recurse -Force
+    }
+    It 'new-item refuses a title that closely matches an open item, unless every match is named (#72)' {
+        $a = Item 3 'Approved'; $a.title = 'Pipeline repository not remapped after migration'
+        $b = Item 4 'Proposed'; $b.title = 'Pipeline repository remapped twice'
+        $c = Item 5 'Closed'; $c.title = 'Pipeline repository not remapped'
+        $e = Item 6 'Proposed'; $e.title = 'Chat rename asked inside a step'
+        $d = New-Board @($a, $b, $c, $e)
+        $s = Join-Path $repo 'extensions\engineering-checks\scripts\new-item.ps1'
+        'body' | Set-Content "$d/body.md"
+        $out = pwsh -NoProfile -File $s -Type Bug -Title 'Pipeline repository not remapped' -BodyFile "$d/body.md" -Root $d 2>&1; $LASTEXITCODE | Should -Be 1
+        "$out" | Should -Match 'nothing was filed'
+        "$out" | Should -Match '#3 '; "$out" | Should -Match '#4 '; "$out" | Should -Not -Match '#5 '; "$out" | Should -Not -Match '#6 '
+        $out = pwsh -NoProfile -File $s -Type Bug -Title 'Pipeline repository not remapped' -BodyFile "$d/body.md" -Root $d -NotDuplicateOf 3 2>&1
+        "$out" | Should -Match 'nothing was filed'
+        # Every match named: the search passes (and filing then stops only because the test board is not GitHub).
+        $out = pwsh -NoProfile -File $s -Type Bug -Title 'Pipeline repository not remapped' -BodyFile "$d/body.md" -Root $d -NotDuplicateOf 3,4 2>&1
+        "$out" | Should -Not -Match 'nothing was filed'
+        "$out" | Should -Match 'files GitHub issues'
+        @(Get-DuplicateCandidates @($e) 'Pipeline repository not remapped').Count | Should -Be 0
+        Remove-Item $d -Recurse -Force
+    }
+    It 'intake refuses a route that does not match the item''s type, before recording the item (#143)' {
+        Get-RouteMismatch 'bugfix' 'Bug' | Should -BeNullOrEmpty
+        Get-RouteMismatch 'speckit' 'Product Backlog Item' | Should -BeNullOrEmpty
+        Get-RouteMismatch 'assess' 'Feedback' | Should -BeNullOrEmpty
+        Get-RouteMismatch 'speckit' 'Bug' | Should -Match 'bugfix route'
+        $d = New-Board @((Item 5 'Specifying' '' 'Bug'), (Item 6 'Specifying'))
+        $s = Join-Path $repo 'extensions\engineering-checks\scripts\intake.ps1'
+        Push-Location $d
+        try {
+            $out = pwsh -NoProfile -File $s -Route speckit -Text '#5' 2>&1; $bad = $LASTEXITCODE
+            $goodOut = pwsh -NoProfile -File $s -Route speckit -Text '#6' 2>&1; $good = $LASTEXITCODE
+        } finally { Pop-Location }
+        $bad | Should -Be 1
+        "$out" | Should -Match 'bugfix route'
+        $good | Should -Be 0
+        (Get-Content "$d/.specify/items/current.json" -Raw | ConvertFrom-Json).number | Should -Be 6
         Remove-Item $d -Recurse -Force
     }
 }

@@ -37,7 +37,7 @@ try {
 
     Spec workflow add (Join-Path $repo 'workflows\refine\workflow.yml') | Out-Null; Check 'refine workflow installs' ($code -eq 0)
     $steps = Spec workflow resolve nkda-refine | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
-    Check 'refine workflow resolves' (($steps -join ',') -eq 'intake,refine,refined')
+    Check 'refine workflow resolves' (($steps -join ',') -eq 'intake,refine,approve-wp,refined')
     Spec workflow add (Join-Path $repo 'workflows\adopt\workflow.yml') | Out-Null; Check 'adopt workflow installs' ($code -eq 0)
     $steps = Spec workflow resolve nkda-adopt | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
     Check 'adopt workflow resolves' (($steps -join ',') -eq 'board,docs-plan,approve-docs,docs-apply,reconcile-plan,approve-reconcile,reconcile-apply,carry-over,check')

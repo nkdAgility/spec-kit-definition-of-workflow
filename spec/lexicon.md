@@ -31,7 +31,7 @@ Where the two disagree, that is a question for Martin. Use the term here, never 
 - **Category:** one of four, the only fixed part: Proposed, In Progress, Completed, Removed.
 - **State:** a repo's own column, under one category.
 - **Policy:** what must be true for an item to leave its state.
-- **Gate:** a policy that needs Martin's approval in his own words.
+- **Gate:** a policy that needs Martin's approval in his own words, or an automatic approval `auto-approve.ps1` recorded because nothing in it needs him.
 - **WIP limit:** the most items a state may hold at once.
 - **Expedite:** the tag that lets an item into a full state.
 

@@ -590,6 +590,36 @@ Describe 'operatorOnly: commands reserved for the operator' {
         $r = New-OpRepo $null
         Invoke-Op $r 'pwsh ./scripts/release.ps1 -Apply' | Should -Be 0
     }
+    It 'allows a reserved resume with allowWhenApproved once the approval for the paused gate is recorded' {
+        $resume = @(@{ name = 'Resume'; match = @('*specify workflow resume*'); allowWhenApproved = $true })
+        $r = New-OpRepo $resume
+        New-Item -ItemType Directory -Force "$r/.specify/items", "$r/.specify/workflows/runs/ab12cd34" | Out-Null
+        '{"number":5}' | Set-Content "$r/.specify/items/current.json"
+        @{ run_id = 'ab12cd34'; status = 'paused'; current_step_id = 'approve-wp' } | ConvertTo-Json | Set-Content "$r/.specify/workflows/runs/ab12cd34/state.json"
+        Invoke-Op $r 'specify workflow resume ab12cd34' | Should -Be 2
+        Set-BoardRecord $r 5 -WpApproved
+        Invoke-Op $r 'specify workflow resume ab12cd34' | Should -Be 0
+        # A spec review gate needs the Spec approval.
+        @{ run_id = 'ab12cd34'; status = 'paused'; current_step_id = 'review-plan' } | ConvertTo-Json | Set-Content "$r/.specify/workflows/runs/ab12cd34/state.json"
+        Invoke-Op $r 'specify workflow resume ab12cd34' | Should -Be 2
+        Set-StoredSpecApproval $r 5 'yes build it' 'specs/5-x/spec.md' ('0' * 64)
+        Invoke-Op $r 'specify workflow resume ab12cd34' | Should -Be 0
+    }
+    It 'refuses a reserved resume without allowWhenApproved, even with the approval recorded' {
+        $r = New-OpRepo @(@{ name = 'Resume'; match = @('*specify workflow resume*') })
+        New-Item -ItemType Directory -Force "$r/.specify/items", "$r/.specify/workflows/runs/ab12cd34" | Out-Null
+        '{"number":5}' | Set-Content "$r/.specify/items/current.json"
+        @{ run_id = 'ab12cd34'; status = 'paused'; current_step_id = 'approve-wp' } | ConvertTo-Json | Set-Content "$r/.specify/workflows/runs/ab12cd34/state.json"
+        Set-BoardRecord $r 5 -WpApproved
+        Invoke-Op $r 'specify workflow resume ab12cd34' | Should -Be 2
+    }
+    It 'refuses an allowWhenApproved that is not true or false' {
+        $base = @{ states = @(@{ name = 'P'; category = 'Proposed' }, @{ name = 'I'; category = 'In Progress' }, @{ name = 'C'; category = 'Completed' }, @{ name = 'R'; category = 'Removed' }); order = @('P', 'I', 'C') }
+        $base.operatorOnly = @(@{ name = 'Resume'; match = @('*resume*'); allowWhenApproved = 'yes' })
+        (Get-WorkflowConfigProblem $base) | Should -Contain "the operatorOnly entry 'Resume' has an allowWhenApproved that is not true or false"
+        $base.operatorOnly = @(@{ name = 'Resume'; match = @('*resume*'); allowWhenApproved = $true })
+        @(Get-WorkflowConfigProblem $base).Count | Should -Be 0
+    }
     It 'refuses a workflow whose entry has no name or no match' {
         $base = @{ states = @(@{ name = 'P'; category = 'Proposed' }, @{ name = 'I'; category = 'In Progress' }, @{ name = 'C'; category = 'Completed' }, @{ name = 'R'; category = 'Removed' }); order = @('P', 'I', 'C') }
         $c = $base.Clone(); $c.operatorOnly = @(@{ name = 'Apply'; match = @() })
@@ -1073,6 +1103,35 @@ Describe 'Review round: done-checks, guard scope, front matter, product outcome,
     }
 }
 
+Describe 'specAgreed reads board state first' {
+    BeforeAll {
+        function New-BsRoot {
+            $root = Join-Path ([IO.Path]::GetTempPath()) "bs-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force "$root/specs/001-x" | Out-Null
+            'the spec as approved' | Set-Content "$root/specs/001-x/spec.md"
+            $root
+        }
+    }
+    It 'passes from the approval in board state, and fails once the spec changes after it' {
+        $root = New-BsRoot; $h = Get-TextHash "$root/specs/001-x/spec.md"
+        Set-StoredSpecPresented $root 4 'specs/001-x/spec.md' $h
+        Get-SpecApprovalProblem '' $root 4 | Should -Match 'no Spec approval'
+        Set-StoredSpecApproval $root 4 'yes build it as written' 'specs/001-x/spec.md' $h
+        Get-SpecApprovalProblem '' $root 4 | Should -BeNullOrEmpty
+        'the spec changed afterwards' | Set-Content "$root/specs/001-x/spec.md"
+        Get-SpecApprovalProblem '' $root 4 | Should -Match 'changed after Martin approved it'
+        Remove-Item $root -Recurse -Force
+    }
+    It 'ignores the legacy lines once board state holds a spec record' {
+        $root = New-BsRoot; $h = Get-TextHash "$root/specs/001-x/spec.md"
+        $legacy = "Spec presented: specs/001-x/spec.md sha256 $h`nSpec agreed: yes build it`nSpec version: specs/001-x/spec.md sha256 $h"
+        Get-SpecApprovalProblem $legacy $root 4 | Should -BeNullOrEmpty   # no board record: the legacy lines stand
+        Set-StoredSpecPresented $root 4 'specs/001-x/spec.md' $h
+        Get-SpecApprovalProblem $legacy $root 4 | Should -Match 'no Spec approval'
+        Remove-Item $root -Recurse -Force
+    }
+}
+
 Describe 'Spec approval is bound to the spec Martin saw' {
     It 'passes for the approved spec, and refuses once the spec changes' {
         $root = Join-Path ([IO.Path]::GetTempPath()) "sa-$([guid]::NewGuid().ToString('N').Substring(0,8))"
@@ -1149,8 +1208,12 @@ Describe 'spec-fix.ps1 keeps the approval for a small fix only' {
         $t = Get-Content "$d/specs/1-x/spec.md"; $t[3] = 'line 4 of the approved spec, corrected'; $t | Set-Content "$d/specs/1-x/spec.md"
         Invoke-Sf $d | Should -Be 0
         $rec = (Get-Content "$d/specs/1-x/item.md" -Raw) -replace "`r`n", "`n"
-        $rec | Should -Match '(?m)^Spec fix: specs/1-x/spec.md sha256 [0-9a-f]{64} -> [0-9a-f]{64}: fixed a typing mistake'
+        $rec | Should -Not -Match 'Spec fix:'
+        $fx = @((Get-StoredSpec $d 1).approval.fixes)
+        $fx.Count | Should -Be 1; $fx[0].reason | Should -Be 'fixed a typing mistake'; $fx[0].to | Should -Be (Get-TextHash "$d/specs/1-x/spec.md")
         Get-SpecApprovalProblem $rec $d | Should -BeNullOrEmpty
+        $t = Get-Content "$d/specs/1-x/spec.md"; $t[5] = 'line 6 of the approved spec, corrected'; $t | Set-Content "$d/specs/1-x/spec.md"
+        Get-SpecApprovalProblem $rec $d | Should -Match 'changed after Martin approved it'
         Remove-Item $d -Recurse -Force
     }
     It 'refuses a large change' {
@@ -1171,21 +1234,43 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
             '{"number":1}' | Set-Content "$d/.specify/items/current.json"
             'the spec as presented' | Set-Content "$d/specs/001-x/spec.md"
             $h = (Get-TextHash "$d/specs/001-x/spec.md")
-            "# WKR-1`nWorking spec: ``specs/001-x/spec.md```n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nSpec presented: specs/001-x/spec.md sha256 $h`nSpec agreed: yes build it as written" | Set-Content "$d/.specify/wkr/1.md"
+            "# WKR-1`nWorking spec: ``specs/001-x/spec.md```n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n" | Set-Content "$d/.specify/wkr/1.md"
+            Set-StoredSpecPresented $d 1 'specs/001-x/spec.md' $h
             $d
         }
-        function Invoke-Sa($d) { Push-Location $d; try { pwsh -NoProfile -File $sa 2>$null | Out-Null; $LASTEXITCODE } finally { Pop-Location } }
+        function Invoke-Sa($d, $words = 'yes build it as written') { Push-Location $d; try { if ($words) { pwsh -NoProfile -File $sa -Words $words 2>$null | Out-Null } else { pwsh -NoProfile -File $sa 2>$null | Out-Null }; $LASTEXITCODE } finally { Pop-Location } }
+        function Get-SpecRecord($d) { Get-StoredSpec $d 1 }
     }
     It 'refuses to record the approval of a plan with a horizontal step' {
         $d = New-SaRepo; $f = "$d/.specify/wkr/1.md"
         (Get-Content $f -Raw).Replace('- Shows: page x', '- Shows: not needed: plumbing first') | Set-Content $f
         Invoke-Sa $d | Should -Be 1
-        (Get-Content $f -Raw) | Should -Not -Match '(?m)^Spec version:'
+        (Get-SpecRecord $d).approval | Should -BeNullOrEmpty
         Remove-Item $d -Recurse -Force
     }
-    It 'binds the presented version' {
+    It 'records the approval in board state, bound to the presented version, and writes no line on the record' {
         $d = New-SaRepo; Invoke-Sa $d | Should -Be 0
-        (Get-Content "$d/.specify/wkr/1.md" -Raw) | Should -Match '(?m)^Spec version: specs/001-x/spec.md sha256 [0-9a-f]{64}'
+        $a = (Get-SpecRecord $d).approval
+        $a.words | Should -Be 'yes build it as written'
+        $a.path | Should -Be 'specs/001-x/spec.md'
+        $a.sha256 | Should -Be (Get-TextHash "$d/specs/001-x/spec.md")
+        $a.at | Should -Not -BeNullOrEmpty
+        $rec = Get-Content "$d/.specify/wkr/1.md" -Raw
+        $rec | Should -Not -Match '(?m)^Spec (agreed|version|presented):'
+        Get-SpecApprovalProblem ($rec -replace "`r`n", "`n") $d 1 | Should -BeNullOrEmpty
+        Invoke-Sa $d $null | Should -Be 0   # the workflow's own step, run again without -Words
+        Remove-Item $d -Recurse -Force
+    }
+    It 'refuses without his words' {
+        $d = New-SaRepo; Invoke-Sa $d $null | Should -Be 1
+        (Get-SpecRecord $d).approval | Should -BeNullOrEmpty
+        Remove-Item $d -Recurse -Force
+    }
+    It 'passes an item in flight whose approval is in the legacy lines and board state has none' {
+        $d = New-SaRepo; Remove-Item "$d/.specify/manager" -Recurse -Force
+        $h = Get-TextHash "$d/specs/001-x/spec.md"
+        Add-Content "$d/.specify/wkr/1.md" "Spec presented: specs/001-x/spec.md sha256 $h`nSpec agreed: yes build it`nSpec version: specs/001-x/spec.md sha256 $h"
+        Invoke-Sa $d $null | Should -Be 0
         Remove-Item $d -Recurse -Force
     }
     It 'refuses to bind when the spec changed after it was presented' {
@@ -1197,10 +1282,12 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
         $d = New-SaRepo; Invoke-Sa $d | Should -Be 0
         'changed after binding' | Set-Content "$d/specs/001-x/spec.md"
         $h2 = (Get-TextHash "$d/specs/001-x/spec.md")
-        Add-Content "$d/.specify/wkr/1.md" "Spec presented: specs/001-x/spec.md sha256 $h2"
-        Invoke-Sa $d | Should -Be 1   # the old approval predates the new presentation
+        Set-StoredSpecPresented $d 1 'specs/001-x/spec.md' $h2
+        Invoke-Sa $d | Should -Be 1   # the old approval's words, for a version presented since
         $t = (Get-Content "$d/.specify/wkr/1.md" -Raw) -replace "`r`n", "`n"
-        Get-SpecApprovalProblem $t $d | Should -Not -BeNullOrEmpty
+        Get-SpecApprovalProblem $t $d 1 | Should -Match 'not approved the version last presented'
+        Invoke-Sa $d 'yes, the revised one too' | Should -Be 0   # his new approval of the version presented
+        Get-SpecApprovalProblem $t $d 1 | Should -BeNullOrEmpty
         Remove-Item $d -Recurse -Force
     }
 }
@@ -1807,22 +1894,26 @@ Describe 'The manager folder ignores itself (#3)' {
 Describe 'auto-approve: a Bug is approved without the operator only when all five conditions pass' {
     BeforeAll {
         $script:aap = Join-Path $repo 'extensions\engineering-checks\scripts\auto-approve.ps1'
-        function New-AutoRoot([string]$Type = 'Bug', [string[]]$Tags = @(), [string[]]$Paths = @('src/api/fix.cs'), [string]$Names = 'None', [string]$Extra = '', [string]$Systems) {
+        function New-AutoRoot([string]$Type = 'Bug', [string[]]$Tags = @(), [string[]]$Paths = @('src/api/fix.cs'), [string]$Names = 'None', [string]$Extra = '', [string]$Systems, [string]$SpecRoot) {
             $r = Join-Path ([IO.Path]::GetTempPath()) "aa-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             New-Item -ItemType Directory -Force "$r/.specify/memory", "$r/specs/7-fix" | Out-Null
             git -C $r init -q 2>$null
             $cfg = Get-Content (Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
             $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
+            if ($SpecRoot) { $cfg.Remove('docsRoot'); $cfg.specRoot = $SpecRoot }
             $cfg | ConvertTo-Json -Depth 20 | Set-Content "$r/.specify/memory/workflow.json"
             @{ items = @(@{ id = 7; title = 'fix'; type = $Type; state = 'Proposed'; tags = @($Tags); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @() }) } | ConvertTo-Json -Depth 6 | Set-Content "$r/board.json"
             $p = ($Paths | ForEach-Object { "  - $_" }) -join "`n"
             "---`npaths:`n$p`n---`n`n## Reproduction`n`nFails on main: test X red.`n`n## Permanent names`n`n$Names`n$Extra" | Set-Content "$r/specs/7-fix/item.md"
-            if ($Systems) { New-Item -ItemType Directory -Force "$r/docs/specs" | Out-Null; Set-Content "$r/docs/specs/systems.md" $Systems }
+            $sysRoot = if ($SpecRoot) { $SpecRoot } else { 'docs/specs' }
+            if ($Systems) { New-Item -ItemType Directory -Force "$r/$sysRoot" | Out-Null; Set-Content "$r/$sysRoot/systems.md" $Systems }
+            'the assessment as judged' | Set-Content "$r/specs/7-fix/assessment.md"
             $a = "$r/assessment.md"; "Verdict: approve`nConfidence: 92%" | Set-Content $a
             (Get-Item "$r/specs/7-fix/item.md").LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes(-5)
+            (Get-Item "$r/specs/7-fix/assessment.md").LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes(-5)
             $r
         }
-        function Invoke-Aa($r, $gate) { $o = pwsh -NoProfile -File $aap -Id 7 -Gate $gate -Assessment "$r/assessment.md" -Root $r 2>&1 | Out-String; @{ code = $LASTEXITCODE; out = $o } }
+        function Invoke-Aa($r, $gate) { $o = if ($gate -eq 'Spec') { pwsh -NoProfile -File $aap -Id 7 -Gate $gate -Assessment "$r/assessment.md" -Spec "$r/specs/7-fix/assessment.md" -Root $r 2>&1 | Out-String } else { pwsh -NoProfile -File $aap -Id 7 -Gate $gate -Assessment "$r/assessment.md" -Root $r 2>&1 | Out-String }; @{ code = $LASTEXITCODE; out = $o } }
         function Get-Approval($r) { & (Get-Module Workflow) { param($root) $old = $script:StoreRoot; $script:StoreRoot = $root; try { Get-StoredApproval 7 'WP' } finally { $script:StoreRoot = $old } } $r }
     }
     It 'approves the WP in board state' {
@@ -1831,11 +1922,20 @@ Describe 'auto-approve: a Bug is approved without the operator only when all fiv
         $x.code | Should -Be 0 -Because $x.out
         (Get-Approval $r).words | Should -BeLike 'auto: Fable 92%*'
     }
-    It 'agrees the spec in the record' {
+    It 'records the Spec approval in board state, bound to the -Spec file, and writes no line on the record' {
         $r = New-AutoRoot
         $x = Invoke-Aa $r 'Spec'
         $x.code | Should -Be 0 -Because $x.out
-        Get-Content "$r/specs/7-fix/item.md" -Raw | Should -Match '(?m)^Spec agreed: auto: Fable 92%'
+        $a = (Get-StoredSpec $r 7).approval
+        $a.words | Should -BeLike 'auto: Fable 92%*'
+        $a.path | Should -Be 'specs/7-fix/assessment.md'
+        $a.sha256 | Should -Be (Get-TextHash "$r/specs/7-fix/assessment.md")
+        Get-Content "$r/specs/7-fix/item.md" -Raw | Should -Not -Match 'Spec agreed:'
+        Get-SpecApprovalProblem '' $r 7 | Should -BeNullOrEmpty
+    }
+    It 'reads the systems from specRoot when docsRoot is not set' {
+        $x = Invoke-Aa (New-AutoRoot -Paths @('src/api/fix.cs', 'src/web/page.ts') -Systems "- Api: src/api`n- Web: src/web" -SpecRoot 'platform/specs') 'WP'
+        $x.code | Should -Be 1; $x.out | Should -Match 'paths are not within one system \(Api, Web\)'
     }
     It 'refuses a type not switched on' {
         $x = Invoke-Aa (New-AutoRoot -Type 'Product Backlog Item') 'WP'

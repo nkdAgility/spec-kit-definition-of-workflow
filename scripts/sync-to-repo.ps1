@@ -79,11 +79,11 @@ if ($settingsPath) {
     if ($changed) { $settings | ConvertTo-Json -Depth 10 | Set-Content $settingsPath -Encoding utf8 }
 }
 
-# Installed workflows and overlays: each one already installed in the target is replaced by its shared copy, so a
-# change to a workflow step reaches the repo without a reinstall. A workflow goes to .specify/workflows/<its id>/, an
+# Shared workflows and overlays: each one is installed or replaced by its shared copy, so a change to a workflow step
+# reaches the repo without a reinstall. Workflows go first, so an overlay finds the workflow it extends. A workflow goes to .specify/workflows/<its id>/, an
 # overlay to .specify/workflows/overlays/<the workflow it extends>/.
 $wfRoot = Join-Path $Target '.specify/workflows'
-foreach ($w in Get-ChildItem (Join-Path $src 'workflows') -Recurse -Filter *.yml -ErrorAction SilentlyContinue) {
+foreach ($w in Get-ChildItem (Join-Path $src 'workflows') -Recurse -Filter *.yml -ErrorAction SilentlyContinue | Sort-Object { $_.Directory.Name -eq 'overlays' }) {
     $yml = Get-Content $w.FullName -Raw
     $dest = if ($w.Directory.Name -eq 'overlays') {
         $ext = [regex]::Match($yml, '(?m)^extends:\s*"?([\w-]+)"?').Groups[1].Value
@@ -92,7 +92,13 @@ foreach ($w in Get-ChildItem (Join-Path $src 'workflows') -Recurse -Filter *.yml
         $id = [regex]::Match($yml, '(?m)^\s+id:\s*"?([\w-]+)"?').Groups[1].Value
         if ($id) { Join-Path $wfRoot "$id/workflow.yml" }
     }
-    if ($dest -and (Test-Path $dest) -and (Get-Content $dest -Raw) -ne $yml) { [IO.File]::WriteAllText($dest, $yml); "updated $($dest.Substring($Target.Length + 1))" }
+    if (-not $dest) { continue }
+    if (Test-Path $dest) { if ((Get-Content $dest -Raw) -ne $yml) { [IO.File]::WriteAllText($dest, $yml); "updated $($dest.Substring($Target.Length + 1))" }; continue }
+    # A shared workflow the repo lacks is installed (the workers' rules name it). An overlay is installed only when the
+    # workflow it extends is there, so a repo never gets an overlay for a workflow it does not run.
+    if ($w.Directory.Name -eq 'overlays' -and -not (Test-Path (Join-Path $wfRoot "$ext/workflow.yml"))) { continue }
+    New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+    [IO.File]::WriteAllText($dest, $yml); "installed $($dest.Substring($Target.Length + 1))"
 }
 
 # sharedCommit: the commit this sync copied. pr-ready checks the shared copies against it, not the live checkout,

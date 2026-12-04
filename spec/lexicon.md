@@ -12,7 +12,9 @@ Where the two disagree, that is a question for Martin. Use the term here, never 
 - **Bug:** an option for a fault that can be shown to happen.
 - **Feedback:** an option that changes an existing feature.
 - **Future:** a large item, broken down into options in refining.
-- **Work package:** the unit a worker delivers: one option, or several grouped. One pre-build spec, one pull request.
+- **Work package:** the unit a worker delivers: one option, or several grouped. One pre-build spec, one pull request. A work package is split, into steps or into separate packages, only when one
+  part must be done before another. Two outcomes a user can see are not a reason to split: one step can show both,
+  with a `Shows:` line each.
 - **Pre-build spec:** what one item will build, written before any code and approved by Martin. Kept with the item,
   never on `main`. Never call it "the spec" without the qualifier where post-build docs could be meant.
 - **Post-build docs:** the lasting description of how each part of the repo works, in git under `docsRoot`, updated
@@ -21,7 +23,7 @@ Where the two disagree, that is a question for Martin. Use the term here, never 
 - **Purpose:** the one outcome a worker exists to deliver, in one or two sentences.
 - **Permanent name:** a name that cannot easily be changed later without a lot of work. Listed in the pre-build spec
   and approved with it.
-- **Vertical slice:** a step that a user can see or use (`Shows:`) and that covers each of the repo's layers, or says
+- **Vertical slice:** a step that a user can see or use (one or more `Shows:` lines) and that covers each of the repo's layers, or says
   why one is not needed.
 
 ## The workflow

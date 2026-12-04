@@ -184,10 +184,10 @@
           "message": "a step in 'Vertical slice' is not a vertical slice: <step>: <the layer missing or empty>. Every step says where a user sees or uses the result (Shows:) and names each of the repo's layers (sliceLayers, if it sets them) or 'not needed: <reason>'."
         },
         {
-          "type": "pattern",
-          "pattern": "(?m)^WP approved:[ \\t]*\\S",
-          "message": "no 'WP approved:' line with Martin's words approving the WP as written"
-        },
+            "type": "approved",
+            "name": "WP",
+            "message": "the operator's approval of the WP as written is not recorded (record-approval.ps1 -Id <n> -Name WP -Words '<his words>')"
+          },
         {
           "type": "section",
           "name": "Rubber duck",

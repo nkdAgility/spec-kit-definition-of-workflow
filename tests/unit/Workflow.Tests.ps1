@@ -20,6 +20,14 @@ Words: the test words" | Set-Content (Join-Path $root '.specify/memory/product-o
     function Ctx($root) { $c = Get-WorkflowConfig -Root $root; @{ cfg = $c; ad = (Get-BoardAdapter $c $root); root = $root } }
     function Step-Item($x, $id, $to, $why = 'test') { Move-WorkItem -Config $x.cfg -Id $id -To $to -Reason $why -Adapter $x.ad -Root $x.root }
     function StateOf($x, $id) { (& $x.ad.GetItem $id).state }
+    # Board state, not evidence lines, holds an item's WKR and Martin's approvals.
+    function Set-BoardRecord($root, $id, [string]$Wkr, [switch]$WpApproved, [string]$Worktree) {
+        & (Get-Module Workflow) {
+            param($r, $i, $w, $a, $wt)
+            $old = $script:StoreRoot; $script:StoreRoot = $r
+            try { if ($w) { Set-StoredWkr $i $w }; if ($a) { Set-StoredApproval $i 'WP' 'yes (Martin)' }; if ($wt) { Set-StoredWorktree $i $wt } } finally { $script:StoreRoot = $old }
+        } $root $id $Wkr $WpApproved.IsPresent $Worktree
+    }
 }
 
 Describe 'Item documents: files (the default) or issue artifacts, the repo''s choice' {
@@ -178,21 +186,32 @@ Describe 'Move-WorkItem: the policy decides' {
         ($r.failures -join ' ') | Should -Match 'next state is Approved'
     }
     It 'refuses entering a full state' {
-        $x = Ctx (New-Board @((Item 1 'Refining'), (Item 2 'Refining'), (Item 3 'Approved' "WKR: WKR-3")))
+        $x = Ctx (New-Board @((Item 1 'Refining'), (Item 2 'Refining'), (Item 3 'Approved')))
         $r = Step-Item $x 3 'Refining'
         $r.ok | Should -BeFalse
         ($r.failures -join ' ') | Should -Match 'Refining is full \(2 of 2\)'
     }
     It 'lets an Expedite item enter a full state' {
-        $x = Ctx (New-Board @((Item 1 'Refining'), (Item 2 'Refining'), (Item 3 'Approved' "WKR: WKR-3" -tags @('Expedite'))))
+        $x = Ctx (New-Board @((Item 1 'Refining'), (Item 2 'Refining'), (Item 3 'Approved' '' -tags @('Expedite'))))
         $r = Step-Item $x 3 'Refining'
         ($r.failures -join ' ') | Should -Not -Match 'is full'
     }
     It 'applies type-specific checks only to that type' {
-        $body = "## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)`n"
+        $body = "## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n"
         $x = Ctx (New-Board @((Item 1 'Refining' $body 'Bug'), (Item 2 'Refining' $body 'Feedback')))
+        Set-BoardRecord $x.root 2 -WpApproved
         (Step-Item $x 1 'Refined').failures | Should -Contain "a Bug needs a 'Reproduction' section showing it fails on main"
         (Step-Item $x 2 'Refined').ok | Should -BeTrue
+    }
+    It 'counts only board state: a WKR: line does not assign a worker, and a WP approved: line does not approve' {
+        $x = Ctx (New-Board @((Item 1 'Approved' "WKR: WKR-1"), (Item 2 'Refining' "WP approved: yes (Martin)" 'Feedback')))
+        $t1 = Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'Refining' -Adapter $x.ad -Root $x.root -SkipScripts
+        $t1.failures | Should -Contain 'no WKR is assigned to manage it'
+        $t2 = Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 2) -To 'Refined' -Adapter $x.ad -Root $x.root -SkipScripts
+        ($t2.failures -join ' ') | Should -Match 'approval of the WP as written is not recorded'
+        Set-BoardRecord $x.root 1 'WKR-1'; Set-BoardRecord $x.root 2 -WpApproved
+        (Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'Refining' -Adapter $x.ad -Root $x.root -SkipScripts).failures | Should -Not -Contain 'no WKR is assigned to manage it'
+        ((Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 2) -To 'Refined' -Adapter $x.ad -Root $x.root -SkipScripts).failures -join ' ') | Should -Not -Match 'approval of the WP'
     }
     It 'treats a section marked open as missing' {
         $x = Ctx (New-Board @(Item 1 'Refining' "## Scope`n`nopen`n`n## Sources read`n`ndocs/a.md" 'Feedback'))
@@ -263,8 +282,9 @@ Describe 'Invoke-WorkflowManager' {
         (Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root).pulls.Count | Should -Be 0
     }
     It 'reports work whose policy passes as ready for its worker, and never moves it' {
-        $ok = "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)"
+        $ok = "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only"
         $x = Ctx (New-Board @((Item 1 'Refining' $ok 'Feedback'), (Item 2 'Refining' '' 'Feedback')))
+        Set-BoardRecord $x.root 1 -WpApproved
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
         StateOf $x 1 | Should -Be 'Refining'
         StateOf $x 2 | Should -Be 'Refining'; @($r.ready | Where-Object id -eq 2).Count | Should -Be 0
@@ -391,8 +411,9 @@ Describe 'Adoption: reconcile dry run and apply' {
     It 'maps old labels to new states, but only as far as the evidence supports' {
         $x = Ctx (New-Board @(
             (Item 1 'Proposed' '' 'Bug' @('triage')),
-            (Item 2 'Proposed' "Approved: yes`nWKR: WKR-2`n## Scope`n`na`n`n## Sources read`n`nb`n`n## Reproduction`n`nfails`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)" 'Bug' @('state:fixing')),
+            (Item 2 'Proposed' "Approved: yes`n## Scope`n`na`n`n## Sources read`n`nb`n`n## Reproduction`n`nfails`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only" 'Bug' @('state:fixing')),
             (Item 3 'Proposed' '' 'Bug' @('state:in-review'))))
+        Set-BoardRecord $x.root 2 'WKR-2' -WpApproved
         $plan = Get-AdoptionPlan -Config $x.cfg -Adapter $x.ad -Root $x.root
         ($plan | Where-Object id -eq 1).new | Should -Be 'Proposed'
         $p2 = $plan | Where-Object id -eq 2
@@ -1268,10 +1289,11 @@ Describe 'auto-advance: the item moves as soon as its evidence meets the policy'
         }
         function Invoke-Aa($d, $file) { @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $d $file) } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $aa }
         function StateIn($d) { ((Get-Content "$d/board.json" -Raw | ConvertFrom-Json).items | Where-Object id -eq 5).state }
-        $script:refined = "# WKR-5`n## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)"
+        $script:refined = "# WKR-5`n## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only"
     }
     It 'moves a Refining item to Refined once its record meets the policy' {
         $d = New-AaRepo 'Refining' $refined
+        Set-BoardRecord $d 5 -WpApproved
         $out = Invoke-Aa $d '.specify/wkr/5.md'
         StateIn $d | Should -Be 'Refined'
         "$out" | Should -Match 'moved from Refining to Refined'
@@ -1315,9 +1337,11 @@ Describe 'The manager reads a worker''s record from its worktree, and gives a re
         $x = Ctx (New-Board @(Item 1 'Refining' '' 'Feedback'))
         $wt = Join-Path ([IO.Path]::GetTempPath()) "wt-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$wt/.specify/wkr" | Out-Null
-        "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`nWP approved: yes (Martin)" | Set-Content "$wt/.specify/wkr/1.md"
+        "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only" | Set-Content "$wt/.specify/wkr/1.md"
         Get-ItemEvidence (& $x.ad.GetItem 1) $x.root | Should -Not -Match 'Rubber duck'
-        Set-StoredWorktree 1 $wt
+        Set-BoardRecord $x.root 1 -WpApproved -Worktree $wt
+        # Checks run against the worktree; a real git worktree resolves board state to the main checkout, this plain folder does not.
+        Set-BoardRecord $wt 1 -WpApproved
         Get-ItemEvidence (& $x.ad.GetItem 1) $x.root | Should -Match 'Rubber duck'
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
         ($r.ready | Where-Object id -eq 1).to | Should -Be 'Refined'
@@ -1620,10 +1644,10 @@ Describe 'status.ps1 reports the facts for each WP' {
         $cfg | ConvertTo-Json -Depth 20 | Set-Content "$sr/.specify/memory/workflow.json"
         @{ items = @(
             @{ id = 1; title = 'one'; type = 'Bug'; state = 'Building'; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @() },
-            @{ id = 2; title = 'two'; type = 'Bug'; state = 'Validating'; tags = @('blocked'); createdAt = '2026-11-01T00:00:00Z'; body = "WKR: WKR-9`n## Questions`n`n- Q-1 which way? open"; comments = @() },
+            @{ id = 2; title = 'two'; type = 'Bug'; state = 'Validating'; tags = @('blocked'); createdAt = '2026-11-01T00:00:00Z'; body = "## Questions`n`n- Q-1 which way? open"; comments = @() },
             @{ id = 3; title = 'three'; type = 'Bug'; state = 'Proposed'; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @() }
         ) } | ConvertTo-Json -Depth 6 | Set-Content "$sr/board.json"
-        @{ '1' = @{ wkr = 'WKR-9'; moves = @() } } | ConvertTo-Json -Depth 5 | Set-Content "$sr/.specify/manager/board-state.json"
+        @{ '1' = @{ wkr = 'WKR-9'; moves = @() }; '2' = @{ wkr = 'WKR-9'; moves = @() } } | ConvertTo-Json -Depth 5 | Set-Content "$sr/.specify/manager/board-state.json"
         # A stand-in gh: no pull requests, no runs.
         "@echo off`r`nexit /b 1" | Set-Content "$sr/bin/gh.cmd"
         function Invoke-St([switch]$J) { $o = $env:PATH; $env:PATH = "$sr\bin;$o"; try { Push-Location $sr; if ($J) { pwsh -NoProfile -File $st -Json } else { pwsh -NoProfile -File $st } } finally { Pop-Location; $env:PATH = $o } }

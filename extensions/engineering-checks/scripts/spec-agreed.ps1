@@ -25,6 +25,10 @@ if (-not $Words -and $stored -and $stored.approval) {
     Write-Error "#$id's recorded spec approval does not stand ($why)."; exit 1
 }
 $words = "$Words".Trim()
+if ($words.Length -ge 3 -and (Test-IsFixedApprovalPhrase $words)) {
+    Write-Error "'$words' is a button or fixed label, not Martin's own words; nothing was recorded. Record what he said (spec-agreed.ps1 -Words ""<what he said>"")."
+    exit 1
+}
 if ($words.Length -lt 3) {
     Write-Error "No approval with Martin's own words for #${id}: run spec-agreed.ps1 -Words ""<what he said>"", then resume the run."
     exit 1

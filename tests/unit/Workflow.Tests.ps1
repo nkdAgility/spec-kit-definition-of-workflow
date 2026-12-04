@@ -354,6 +354,20 @@ Describe 'Passing Output Done and Outcome Done' {
         ($r.failures -join ' ') | Should -Match 'build failed'
         StateOf $x 1 | Should -Be 'Building'
     }
+    It 'a -WhatIf move never starts the policy''s scripts unless asked (#74)' {
+        $root = New-Board @(Item 1 'Building' (Ev 99))
+        $sd = Join-Path $root '.specify/extensions/engineering-checks/scripts'; New-Item -ItemType Directory -Force $sd | Out-Null
+        "'ran' | Set-Content (Join-Path '$root' 'ran.txt'); exit 0" | Set-Content (Join-Path $sd 'done-checks.ps1')
+        "exit 0" | Set-Content (Join-Path $sd 'docs-check.ps1')
+        $x = Ctx $root
+        $r = Move-WorkItem -Config $x.cfg -Id 1 -To 'In review' -Reason 't' -Adapter $x.ad -Root $root -WhatIf
+        $r.ok | Should -BeTrue
+        $r.skipped | Should -Contain 'the build or the tests do not pass'
+        Test-Path (Join-Path $root 'ran.txt') | Should -BeFalse
+        (Move-WorkItem -Config $x.cfg -Id 1 -To 'In review' -Reason 't' -Adapter $x.ad -Root $root -WhatIf -RunScripts).ok | Should -BeTrue
+        Test-Path (Join-Path $root 'ran.txt') | Should -BeTrue
+        StateOf $x 1 | Should -Be 'Building'
+    }
 }
 
 Describe 'Sync-ItemWatch: questions and blocked' {
@@ -379,7 +393,9 @@ Describe 'Sync-ItemWatch: questions and blocked' {
         Step-Item $x 1 'Approved' | Out-Null
         (Sync-ItemWatch -Config $x.cfg -Id 1 -Adapter $x.ad -Root $root).newComments | Should -Be 0
     }
-}
+    It 'accepts -Once: each run of watch.ps1 is one look (#44)' {
+        (Get-Command (Join-Path $repo 'extensions\engineering-checks\scripts\watch.ps1')).Parameters.Keys | Should -Contain 'Once'
+    }}
 
 Describe 'A parent: one spec, its items wait in Approved and move with their WP' {
     It 'specifies the parent while its items stay in Approved' {
@@ -958,6 +974,13 @@ Describe 'Evidence: the current section and question status' {
         Test-Check -Check @{ type = 'noOpenQuestions'; message = 'q' } -Item @{ type = 'Bug' } -Evidence $ev | Should -BeNullOrEmpty
         Test-Check -Check @{ type = 'noOpenQuestions'; message = 'q' } -Item @{ type = 'Bug' } -Evidence "## Questions`n- Q-2 Which one? (for Martin) open" | Should -Not -BeNullOrEmpty
     }
+    It 'refuses a question the worker closed itself, and a reused id (#36)' {
+        $c = @{ type = 'noOpenQuestions'; message = 'q' }
+        $self = Test-Check -Check $c -Item @{ type = 'Bug' } -Evidence "## Questions`n- Q-1 Which org? answered"
+        $self.message | Should -Match 'Q-1: not answered by the operator'
+        $twice = "## Questions`n- Q-1 Which org? answered: ""a"" (m, now)`n- Q-1 Which repo? answered: ""b"" (m, now)"
+        (Test-Check -Check $c -Item @{ type = 'Bug' } -Evidence $twice).message | Should -Match 'Q-1: id used 2 times'
+    }
 }
 
 Describe 'Gate scripts read their markers strictly' {
@@ -1075,6 +1098,11 @@ Describe 'Review fixes: Spec agreed and the Red team footer' {
         $ok | Should -BeNullOrEmpty
         $bad = Test-Check -Check @{ type = 'section'; name = 'Red team'; message = 'm' } -Item @{ id = 1 } -Evidence "## Red team`n### F1 thing`nOpen findings: 2"
         $bad.message | Should -Be 'm'
+    }
+    It 'a section ending in any "Open ...: 0" line is not open (#139)' {
+        Test-Check -Check @{ type = 'section'; name = 'Personas'; message = 'm' } -Item @{ id = 1 } -Evidence "## Personas`n- admin`nOpen personas: 0" | Should -BeNullOrEmpty
+        Test-Check -Check @{ type = 'section'; name = 'Personas'; message = 'm' } -Item @{ id = 1 } -Evidence "## Personas`n- admin`nOpen open questions: 0" | Should -BeNullOrEmpty
+        (Test-Check -Check @{ type = 'section'; name = 'Personas'; message = 'm' } -Item @{ id = 1 } -Evidence "## Personas`n- admin`nOpen personas: 1").message | Should -Be 'm'
     }
     It 'Get-SkillText reproduces a generated skill and quotes only when needed' {
         $d = Join-Path ([IO.Path]::GetTempPath()) "sk-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $d | Out-Null
@@ -1364,6 +1392,18 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
         $d = New-SaRepo; Invoke-Sa $d $null | Should -Be 1
         (Get-SpecRecord $d).approval | Should -BeNullOrEmpty
         Remove-Item $d -Recurse -Force
+    }
+    It 'refuses a button label as his words (#35)' {
+        foreach ($w in 'Approve as written', 'Yes, approve', 'Accept as written', 'Approve revised spec') {
+            $d = New-SaRepo; Invoke-Sa $d $w | Should -Be 1
+            (Get-SpecRecord $d).approval | Should -BeNullOrEmpty
+            Remove-Item $d -Recurse -Force
+        }
+        Test-IsFixedApprovalPhrase 'Approved, build it but keep the old names' | Should -BeFalse
+        $r = Join-Path ([IO.Path]::GetTempPath()) "ra-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $r | Out-Null
+        Push-Location $r; try { pwsh -NoProfile -File (Join-Path $repo 'extensions\engineering-checks\scripts\record-approval.ps1') -Id 1 -Name WP -Words 'Approve as written' 2>$null | Out-Null; $LASTEXITCODE | Should -Be 1 } finally { Pop-Location }
+        Test-Path "$r/.specify/manager/board-state.json" | Should -BeFalse
+        Remove-Item $r -Recurse -Force
     }
     It 'passes an item in flight whose approval is in the legacy lines and board state has none' {
         $d = New-SaRepo; Remove-Item "$d/.specify/manager" -Recurse -Force
@@ -1837,6 +1877,13 @@ Describe 'Vertical slice check' {
     It 'refuses not needed with no reason' { Get-SliceProblem (S "### Step 1: x`n- Shows: s`n- Screen: page`n- API: a`n- MCP: not needed`n- Data: d") $L | Should -Match 'no reason' }
     It 'checks every step, not only the first' {
         Get-SliceProblem (S "### Step 1: a`n- Shows: s`n`n### Step 2: b`n- API: a") @() | Should -Match 'Step 2: b: no Shows line'
+    }
+    It 'shows the expected format in the refusal (#32)' {
+        $m = (Test-Check -Check @{ type = 'slice'; message = 'not sliced: <step>: <the layer missing or empty>' } -Item @{ id = 1 } -Evidence (S "### Step 1: x`n- API: a") -Config @{ sliceLayers = @('API') }).message
+        $m | Should -Match 'Step 1: x: no Shows line'
+        $m | Should -Match '### Step n:'
+        $m | Should -Match '- Shows:'
+        $m | Should -Match 'for API'
     }
     It 'uses the repo''s own layers' {
         Get-SliceLayers @{ sliceLayers = @('CLI', 'Data') } | Should -Be @('CLI', 'Data')

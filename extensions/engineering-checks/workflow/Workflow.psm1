@@ -844,7 +844,8 @@ function Test-Check {
     $ok = switch ($Check.type) {
         'pattern'         { [regex]::IsMatch($Evidence, $Check.pattern) }
         'slice'           { $script:sliceProblem = Get-SliceProblem $Evidence (Get-SliceLayers $Config); $null -eq $script:sliceProblem }
-        'section'         { $s = Get-Section $Evidence $Check.name; $null -ne $s -and $s -ne '' -and -not [regex]::IsMatch($s, '(?im)^\s*(status:\s*)?(open|tbd|todo)\b(?!\s+findings:\s*0\s*$)') }
+        # A closing count of none ("Open findings: 0", "Open personas: 0") is a closed section, whatever it counts.
+        'section'         { $s = Get-Section $Evidence $Check.name; $null -ne $s -and $s -ne '' -and -not [regex]::IsMatch($s, '(?im)^\s*(status:\s*)?(open|tbd|todo)\b(?![ \t]+\w+(?:[ \t]+\w+)*:[ \t]*0[ \t]*$)') }
         'frontMatter'     { $fm = Get-FrontMatter $Evidence; $null -ne $fm -and $fm.Contains($Check.field) -and @($fm[$Check.field] | Where-Object { "$_".Trim().Length -ge 3 }).Count -gt 0 }
         # Who manages the item and the operator's approvals are the workflow's own records (board state), never the issue.
         'wkrAssigned'     { $script:StoreRoot = $Root; [bool](Get-StoredWkr $Item.id) }
@@ -897,7 +898,16 @@ function Test-Check {
         default           { throw "Unknown check type '$($Check.type)'." }
     }
     if ($ok) { $null }
-    elseif ($Check.type -eq 'slice') { @{ message = ($Check.message -replace '<step>: <the layer missing or empty>', $script:sliceProblem) } }
+    elseif ($Check.type -eq 'slice') {
+        # The refusal shows the format, so a worker need not read this module to learn it.
+        $fmt = "expected under '## Vertical slice': '### Step n: <what a customer can do>' then '- Shows: <where a user sees or uses it>'"
+        $lay = @(Get-SliceLayers $Config); if ($lay.Count) { $fmt += " and '- <Layer>: <what>' (or 'not needed: <reason>') for $($lay -join ', ')" }
+        @{ message = "$($Check.message -replace '<step>: <the layer missing or empty>', $script:sliceProblem) ($fmt)" }
+    }
+    elseif ($Check.type -eq 'noOpenQuestions') {
+        $why = @(Get-OpenQuestions $Evidence | Where-Object { $_['why'] } | ForEach-Object { "$($_.id): $($_.why)" })
+        @{ message = if ($why.Count) { "$($Check.message) ($($why -join '; '))" } else { $Check.message } }
+    }
     elseif ($Check.type -eq 'script' -and $script:lastScriptLog) {
         $l = $script:lastScriptLog; $script:lastScriptLog = $null
         @{ message = "$($Check.message) (output in $($l.path); it ends:`n$($l.tail))" }
@@ -971,7 +981,7 @@ function Test-Move {
 function Move-WorkItem {
     # The only way an item's state changes. Checks the policy, then sets the state and records the move and its reason.
     param($Config, [Parameter(Mandatory)]$Id, [Parameter(Mandatory)][string]$To, [Parameter(Mandatory)][string]$Reason,
-          $Adapter, [string]$Root = '.', [switch]$WhatIf)
+          $Adapter, [string]$Root = '.', [switch]$WhatIf, [switch]$RunScripts)
     if (-not $Adapter) { $Adapter = Get-BoardAdapter $Config $Root }
     $item = & $Adapter.GetItem $Id
     if (-not $item) { throw "Item $Id not found." }
@@ -984,9 +994,12 @@ function Move-WorkItem {
         return @{ ok = $true; moved = $false; message = "state field was empty; set it to $To" }
     }
     $all = @(& $Adapter.GetItems)
-    $t = Test-Move -Config $Config -Item $item -To $To -Adapter $Adapter -Root $Root -AllItems $all -Reason $Reason
-    if (-not $t.ok) { return @{ ok = $false; moved = $false; from = $item.state; to = $To; failures = $t.failures } }
-    if ($WhatIf) { return @{ ok = $true; moved = $false; from = $item.state; to = $To; shift = $t.shift.name } }
+    # A -WhatIf only asks whether the item could move: it never starts the policy's scripts (done-checks.ps1 is a full
+    # live proof). -RunScripts runs them anyway, for a caller whose answer depends on them (pr-ready.ps1).
+    $skip = $WhatIf -and -not $RunScripts
+    $t = Test-Move -Config $Config -Item $item -To $To -Adapter $Adapter -Root $Root -AllItems $all -Reason $Reason -SkipScripts:$skip
+    if ($t.failures.Count -or (-not $skip -and -not $t.ok)) { return @{ ok = $false; moved = $false; from = $item.state; to = $To; failures = $t.failures } }
+    if ($WhatIf) { return @{ ok = $true; moved = $false; from = $item.state; to = $To; shift = $t.shift.name; skipped = $t.skipped } }
 
     $fromCat = (Get-StateDef $Config $item.state).category
     $toCat = (Get-StateDef $Config $To).category
@@ -1007,7 +1020,16 @@ function Move-WorkItem {
 function Get-OpenQuestions([string]$Evidence) {
     $s = Get-Section $Evidence 'Questions'
     if (-not $s) { return @() }
-    @([regex]::Matches($s, '(?im)^\s*-\s*(Q-\d+)\b(.*?)\bopen\s*$') | ForEach-Object { @{ id = $_.Groups[1].Value; text = $_.Groups[2].Value.Trim() } })
+    $open = @([regex]::Matches($s, '(?im)^\s*-\s*(Q-\d+)\b(.*?)\bopen\s*$') | ForEach-Object { @{ id = $_.Groups[1].Value; text = $_.Groups[2].Value.Trim() } })
+    # Only the watch closes a question, from the operator's reply: it writes 'answered: "<reply>" (<who>, <when>)'.
+    # A question closed any other way (a worker marking it answered to pass this check) still waits for the operator.
+    $lines = @([regex]::Matches($s, '(?im)^\s*-\s*(Q-\d+)\b([^\n]*)$'))
+    $self = @($lines | Where-Object { $_.Groups[2].Value -notmatch '(?i)\bopen\s*$' -and $_.Groups[2].Value -notmatch '(?i)\banswered:\s*".*"\s*\([^()]+,[^()]+\)\s*$' } |
+        ForEach-Object { @{ id = $_.Groups[1].Value; text = $_.Groups[2].Value.Trim(); why = 'not answered by the operator through the watch' } })
+    # An id names one question: a reused id lets an answer to one close the other.
+    $reused = @($lines | Group-Object { $_.Groups[1].Value.ToUpper() } | Where-Object Count -gt 1 |
+        ForEach-Object { @{ id = $_.Group[0].Groups[1].Value; text = ''; why = "id used $($_.Count) times" } })
+    @($open + $self + $reused)
 }
 
 function Sync-ItemWatch {
@@ -1254,6 +1276,13 @@ function Format-AttentionList($Report) {
     $lines -join "`n"
 }
 
-Export-ModuleMember -Function Get-WorkerPrefix, New-ManagerDir, Set-StoredApproval, Get-StoredConfidence, Set-StoredConfidence, Get-BuildCommands, Get-EvidenceItem, Get-TopicBranch, Get-SupportedState, Get-AdoptionPlan, Format-AdoptionPlan, Invoke-AdoptionApply, Test-IsParent, Get-ItemOrder, Get-WorkflowConfig, Get-WorkflowConfigProblem, Get-OperatorOnlyMatch, Get-StateIndex, Get-PullOrder, Get-SharedDriftAt, Get-SliceLayers, Get-SliceProblem, Get-CategoryState, Get-EntryState, Test-StateFlag, Test-IsFinished, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
+# A button or menu label the operator picked ("Approve as written", "Yes, approve") is the tool's text, not his words:
+# an approval needs what he said. True when the words are only such a fixed phrase.
+function Test-IsFixedApprovalPhrase([string]$Words) {
+    $w = (("$Words".ToLowerInvariant() -replace '[^\w\s]', ' ') -replace '\s+', ' ').Trim()
+    $w -match '^(?:(?:yes|ok|okay|sure)\s)?(?:yes|y|ok|okay|sure|lgtm|go|go ahead|proceed|continue|confirm(?:ed)?|approve[ds]?|accept(?:ed)?|agree[ds]?)(?:\s(?:it|this|that|all|now|the\s)?\s?(?:revised\s)?(?:spec|plan|package|work package|wp|changes?)?(?:\s?as written|\sas is|\sand build)?)?$'
+}
+
+Export-ModuleMember -Function Test-IsFixedApprovalPhrase, Get-WorkerPrefix, New-ManagerDir, Set-StoredApproval, Get-StoredConfidence, Set-StoredConfidence, Get-BuildCommands, Get-EvidenceItem, Get-TopicBranch, Get-SupportedState, Get-AdoptionPlan, Format-AdoptionPlan, Invoke-AdoptionApply, Test-IsParent, Get-ItemOrder, Get-WorkflowConfig, Get-WorkflowConfigProblem, Get-OperatorOnlyMatch, Get-StateIndex, Get-PullOrder, Get-SharedDriftAt, Get-SliceLayers, Get-SliceProblem, Get-CategoryState, Get-EntryState, Test-StateFlag, Test-IsFinished, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
     Get-ItemEvidence, Get-Section, Get-ItemMoves, Get-StateSince, Test-Check, Test-Move, Move-WorkItem, Invoke-WorkflowManager, Format-AttentionList, Get-OpenQuestions, Sync-ItemWatch,
     Get-SpecAgreed, Get-SpecApprovalProblem, Get-SpecApproval, Get-StoredSpec, Set-StoredSpecPresented, Set-StoredSpecApproval, Add-StoredSpecFix, Get-CurrentItemId, Get-StoredApproval,Resolve-SpecPath, Get-SharedSource, Get-RetroNote, Get-TextHash, Test-TextHash, Get-ItemFolder, Get-ItemRecordPath, New-ItemFolder, Get-ItemDocsMode, Get-ArtifactName, Get-ItemArtifacts, Get-ItemArtifactText, Get-ItemArtifactVersions, Get-ItemDocFiles, Publish-ItemDocs, Get-ItemDocsDrift, Restore-ItemDocs, Get-ItemDocsRepoArgs, Get-LastActivity, Get-StoredWkr, Get-ItemRoot, Get-StoredWorktree, Set-StoredWorktree, Get-FrontMatter, Get-SkillText, Get-SkillCopies, Resolve-SkillsFolder, Get-SharedDrift

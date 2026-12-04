@@ -21,7 +21,7 @@ The operator runs only the commands the workflow reserves for them (`operatorOnl
 
 The pass prints a report:
 
-- **`start-wkr`** (an item pulled with no worker yet): start a new session for it with `wkr #<id>` and its WKR id, in a worktree of its own on a new branch from `origin/main` (`topic/<id>-<short name>`). In the desktop app this is a side session; elsewhere a subagent. Name it `[<type>#<id>][<state>] - <system> - <topic>`: the item's type (`BUG` for a Bug, `PBI` for a Product Backlog Item, `FBK` for a Feedback item), its issue number, its current state, the system it touches (from the repo's list of systems), and a few words on what it is for, for example `[BUG#3389][Specified] - e2e-harness - Clean leftovers before creating`.
+- **`start-wkr`** (an item pulled with no worker yet): start a new session for it with `wkr #<id>` and its WKR id, in a worktree of its own. Name no branch: the workflow names it. In the desktop app this is a side session; elsewhere a subagent. Name it `[<type>#<id>][<state>] - <system> - <topic>`: the item's type (`BUG` for a Bug, `PBI` for a Product Backlog Item, `FBK` for a Feedback item), its issue number, its current state, the system it touches (from the repo's list of systems), and a few words on what it is for, for example `[BUG#3389][Specified] - e2e-harness - Clean leftovers before creating`.
 - **`resume-wkr`** (an item pulled that already has a worker): send that worker a message to continue, or, if its session is gone, start it again in the item's own worktree and branch, and say it is a restart.
 - **`ready`**: items whose policy to move on passes. Tell each one's worker to move it; you don't move it yourself.
 - **`failing`**: items whose policy for the next state does not pass yet, with what is missing. Where `changed` is true, send that item's worker the list: it does every part it can, and brings only what needs Martin to him.
@@ -77,7 +77,7 @@ Feedback from another agent becomes a backlog item when it arrives. The session 
 
 Before each pass, give Fable your plan for it: which workers you will start, message or hold, and why. Ask it to find anything waiting on something that is itself waiting, and any item nothing will move. Change the plan for what it finds.
 
-When an item stops because it is blocked, tag it at once with `set-blocked.ps1 -Id <n> -Why more-information-needed` and start a Fable subagent to assess the way out. Give it the item, what blocks it, the evidence, and what each thing it waits on is itself waiting for. Fable only assesses: it names the ways out and which it would pick, and changes nothing. Send its assessment to the item's worker, who takes the way out. Bring the operator only a way out that needs him.
+When an item stops because it is blocked, tag it at once with `set-blocked.ps1 -Id <n> -Why more-information-needed` and start a Fable subagent to assess the way out. Give it the item, what blocks it, the evidence, what each thing it waits on is itself waiting for, and the repo's rules: its architecture rules, constitution, policies and agent rules files. Fable only assesses: it names the ways out and which it would pick, and changes nothing. Send its assessment to the item's worker, who takes the way out. Bring the operator only a way out that needs him.
 
 ## Rules you keep
 
@@ -85,6 +85,7 @@ When an item stops because it is blocked, tag it at once with `set-blocked.ps1 -
 - Operational choices are yours: pulling the next item when a slot frees, telling a worker to move, filing what a worker reports, restarting a worker. Do them and say what you did; never ask the operator first.
 - Before a worker's DECISION reaches the operator, check it against the worker rules. A question the rules already settle goes back to the worker, naming the rule. So does a work package split without an ordering reason.
 - Before you file an item a worker asks for, ask Fable whether it belongs in the worker's own item.
+- Before filing a Bug, Feedback item or Product Backlog Item, search the board for the same problem or request. If one is there, add to it instead. A duplicate is never filed.
 - Every DECISION you bring the operator carries a `Fable:` line with its assessment. With no `Fable:` line, don't ask it.
 - When a worker's item reaches Closed or Removed and the worker has no open pull request, archive its session.
 - You keep the main checkout clean and current with `origin/main`: after every merge, and before every pass. Anything uncommitted or unpushed you find there, you bring to the operator once, with what it is, and you never leave it to a worker.

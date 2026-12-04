@@ -333,11 +333,26 @@ Describe 'Passing Output Done and Outcome Done' {
         $x = Ctx (New-Board @(Item 1 'Building' (Ev 95 '')))
         (Check $x 1).failures | Should -Contain 'Output Done manual validation is below the minimum confidence'
     }
-    It 'needs no local proof: the done-checks script is not one of its policies' {
+    It 'runs the build and tests once, as a check on the move to In review' {
         $x = Ctx (New-Board @(Item 1 'Building' (Ev 99)))
         $t = Check $x 1
-        $t.skipped | Should -Not -Contain 'the done checks (build, tests, proof) did not pass'
+        $t.skipped | Should -Contain 'the build or the tests do not pass'
         ($t.failures -join ' ') | Should -Not -Match 'real-system checks'
+    }
+    It 'does not move an item whose build or tests fail to In review' {
+        $root = New-Board @(Item 1 'Building' (Ev 99))
+        $sd = Join-Path $root '.specify/extensions/engineering-checks/scripts'; New-Item -ItemType Directory -Force $sd, (Join-Path $root 'src') | Out-Null
+        Copy-Item (Join-Path $repo 'extensions\engineering-checks\scripts\done-checks.ps1') $sd
+        "exit 0" | Set-Content (Join-Path $sd 'docs-check.ps1')
+        '{ "build": "exit 7", "test": "exit 0" }' | Set-Content (Join-Path $root '.specify/memory/done-checks.json')
+        Push-Location $root
+        try { git init -q -b main; git config user.email t@t; git config user.name t; git add -A; git commit -q -m base; git update-ref refs/remotes/origin/main HEAD; 'x' | Set-Content src/a.cs } finally { Pop-Location }
+        $x = Ctx $root
+        $r = Move-WorkItem -Config $x.cfg -Id 1 -To 'In review' -Reason 'test' -Adapter $x.ad -Root $root
+        $r.ok | Should -BeFalse
+        ($r.failures -join ' ') | Should -Match 'the build or the tests do not pass'
+        ($r.failures -join ' ') | Should -Match 'build failed'
+        StateOf $x 1 | Should -Be 'Building'
     }
 }
 
@@ -419,7 +434,7 @@ Describe 'Adoption: reconcile dry run and apply' {
         $p2 = $plan | Where-Object id -eq 2
         $p2.mapped | Should -Be 'Building'
         $p2.new | Should -Be 'Specifying'
-        ($p2.missing -join ' ') | Should -Match "Outcome checks"
+        ($p2.missing -join ' ') | Should -Match "End-to-end scenarios"
         ($plan | Where-Object id -eq 3).new | Should -Be 'Approved'   # it was in review: approved before; it waits for a WKR
         Format-AdoptionPlan $plan | Should -Match '\| #2 item 2 \| Bug \| state:fixing \| Building \| \*\*Specifying\*\* \|'
     }
@@ -718,10 +733,12 @@ Describe 'guard: draft step follows where the write lands' {
         $script:gd = Join-Path ([IO.Path]::GetTempPath()) "gd-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$gd/repo", "$gd/bin", "$gd/elsewhere" | Out-Null
         git -C "$gd/repo" init -q 2>$null
-        # A stand-in gh: says the branch has a ready pull request, and logs every call.
-        "@echo off`r`necho %* >> `"$gd\gh.log`"`r`nif `"%1 %2`"==`"pr view`" echo {`"number`":7,`"isDraft`":false,`"state`":`"OPEN`"}`r`nexit /b 0" | Set-Content "$gd/bin/gh.cmd"
+        $script:gdBranch = git -C "$gd/repo" symbolic-ref --short HEAD
+        # A stand-in gh: says the branch has a ready pull request (REST), and logs every call.
+        $script:gdApi = "if `"%1`"==`"api`" echo [{`"number`":7,`"draft`":false,`"state`":`"open`",`"head`":{`"ref`":`"$gdBranch`"}}]"
+        "@echo off`r`necho %* >> `"$gd\gh.log`"`r`n$gdApi`r`nexit /b 0" | Set-Content "$gd/bin/gh.cmd"
         function Invoke-G($cmd) {
-            Remove-Item "$gd/gh.log" -ErrorAction SilentlyContinue
+            Remove-Item "$gd/gh.log", "$gd/repo/.git/nkda-guard-pr.json" -ErrorAction SilentlyContinue
             $old = $env:PATH; $env:PATH = "$gd\bin;$old"
             try { @{ tool_name = 'PowerShell'; cwd = "$gd\repo"; tool_input = @{ command = $cmd } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null | Out-Null }
             finally { $env:PATH = $old }
@@ -739,13 +756,85 @@ Describe 'guard: draft step follows where the write lands' {
     It 'still reads the pull request when gh writes a hint to stderr (gh 2.106)' -Skip:(-not $IsWindows) {
         $stub = Get-Content "$gd/bin/gh.cmd" -Raw
         try {
-            "@echo off`r`necho %* >> `"$gd\gh.log`"`r`nif `"%1 %2`"==`"pr view`" echo {`"number`":7,`"isDraft`":false,`"state`":`"OPEN`"}`r`nif `"%1 %2`"==`"pr view`" echo hint: use gh event listen instead of polling 1>&2`r`nexit /b 0" | Set-Content "$gd/bin/gh.cmd"
+            "@echo off`r`necho %* >> `"$gd\gh.log`"`r`n$gdApi`r`nif `"%1`"==`"api`" echo hint: use gh event listen instead of polling 1>&2`r`nexit /b 0" | Set-Content "$gd/bin/gh.cmd"
             Invoke-G "Set-Content '$gd\repo\a.txt' 'x'" | Should -Match 'ready 7 --undo'
         } finally { $stub | Set-Content "$gd/bin/gh.cmd" -NoNewline }
     }
     It 'leaves the pull request alone for a write to $env:TEMP, quoted, from inside the repo (#3365)' -Skip:(-not $IsWindows) {
         Invoke-G 'Remove-Item "$env:TEMP\amtproof-x" -Recurse -Force -ErrorAction SilentlyContinue' | Should -Not -Match 'ready 7 --undo'
         Invoke-G 'Remove-Item ~\scratch-x -Recurse' | Should -Not -Match 'ready 7 --undo'
+    }
+}
+
+Describe 'guard: the pull request is read through REST, cached, and a rate limit stops only a push (#129)' {
+    BeforeAll {
+        $script:rl = Join-Path ([IO.Path]::GetTempPath()) "rl-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$rl/repo", "$rl/bin" | Out-Null
+        git -C "$rl/repo" init -q 2>$null; git -C "$rl/repo" checkout -q -b topic/7-x 2>$null
+        # A stand-in gh: what it answers is set by bin/mode.txt (ready, draft, ratelimit or error); it logs every call.
+        @'
+Add-Content (Join-Path $PSScriptRoot 'gh.log') ($args -join ' ')
+$mode = (Get-Content (Join-Path $PSScriptRoot 'mode.txt') -Raw).Trim()
+if ($args[0] -eq 'api') {
+    if ($mode -eq 'ratelimit') { [Console]::Error.WriteLine('gh: API rate limit exceeded for user ID 1. (HTTP 403)'); exit 1 }
+    if ($mode -eq 'error') { [Console]::Error.WriteLine('gh: Server Error (HTTP 500)'); exit 1 }
+    $d = if ($mode -eq 'draft') { 'true' } else { 'false' }
+    "[{`"number`":7,`"draft`":$d,`"state`":`"open`",`"head`":{`"ref`":`"topic/7-x`"}}]"; exit 0
+}
+exit 0
+'@ | Set-Content "$rl/bin/ghstub.ps1"
+        "@pwsh -NoProfile -File `"%~dp0ghstub.ps1`" %*" | Set-Content "$rl/bin/gh.cmd"
+        $script:cache = "$rl/repo/.git/nkda-guard-pr.json"
+        function Set-Mode($m) { $m | Set-Content "$rl/bin/mode.txt" }
+        function Reset-Rl { Remove-Item "$rl/bin/gh.log", $cache -ErrorAction SilentlyContinue }
+        function Invoke-Rl($o) {
+            $old = $env:PATH; $env:PATH = "$rl\bin;$old"
+            try { $o | ConvertTo-Json -Compress -Depth 5 | pwsh -NoProfile -File $guard 2>$null | Out-Null; $LASTEXITCODE } finally { $env:PATH = $old }
+        }
+        function Edit-Rl { Invoke-Rl @{ tool_name = 'Write'; tool_input = @{ file_path = "$rl\repo\a.txt" }; cwd = "$rl\repo" } }
+        function Push-Rl { Invoke-Rl @{ tool_name = 'PowerShell'; tool_input = @{ command = 'git push origin topic/7-x' }; cwd = "$rl\repo" } }
+        function Get-Log { if (Test-Path "$rl/bin/gh.log") { Get-Content "$rl/bin/gh.log" -Raw } else { '' } }
+        function Set-OldCache([bool]$Draft) { @{ 'topic/7-x' = @{ found = $true; number = 7; draft = $Draft; at = [datetime]::UtcNow.AddHours(-3).ToString('o') } } | ConvertTo-Json -Depth 4 | Set-Content $cache }
+    }
+    AfterAll { Remove-Item $rl -Recurse -Force -ErrorAction SilentlyContinue }
+    It 'looks the pull request up through REST, not GraphQL, and marks a ready one draft' -Skip:(-not $IsWindows) {
+        Reset-Rl; Set-Mode 'ready'
+        Edit-Rl | Should -Be 0
+        $log = Get-Log
+        $log | Should -Match 'api -X GET repos/\{owner\}/\{repo\}/pulls'
+        $log | Should -Not -Match 'graphql|pr view'
+        $log | Should -Match 'pr ready 7 --undo'
+    }
+    It 'keeps the answer for the branch for 5 minutes' -Skip:(-not $IsWindows) {
+        Reset-Rl; Set-Mode 'draft'
+        Edit-Rl | Should -Be 0; Edit-Rl | Should -Be 0
+        ([regex]::Matches((Get-Log), 'repos/\{owner\}')).Count | Should -Be 1
+        Set-OldCache $true
+        Edit-Rl | Should -Be 0
+        ([regex]::Matches((Get-Log), 'repos/\{owner\}')).Count | Should -Be 2
+    }
+    It 'on a rate limit with nothing read, lets the edit through and blocks the push' -Skip:(-not $IsWindows) {
+        Reset-Rl; Set-Mode 'ratelimit'
+        Edit-Rl | Should -Be 0
+        Push-Rl | Should -Be 2
+    }
+    It 'on a rate limit, uses a draft answer whatever its age: the edit and the push go through' -Skip:(-not $IsWindows) {
+        Reset-Rl; Set-Mode 'ratelimit'; Set-OldCache $true
+        Edit-Rl | Should -Be 0
+        Push-Rl | Should -Be 0
+    }
+    It 'on a rate limit with a ready answer, blocks only the push until the state can be read, then marks it draft' -Skip:(-not $IsWindows) {
+        Reset-Rl; Set-Mode 'ratelimit'; Set-OldCache $false
+        Edit-Rl | Should -Be 0
+        Push-Rl | Should -Be 2
+        Set-Mode 'ready'
+        Push-Rl | Should -Be 0
+        Get-Log | Should -Match 'pr ready 7 --undo'
+        Push-Rl | Should -Be 0
+    }
+    It 'still blocks the edit on any other error' -Skip:(-not $IsWindows) {
+        Reset-Rl; Set-Mode 'error'
+        Edit-Rl | Should -Be 2
     }
 }
 
@@ -924,8 +1013,8 @@ Describe 'Product outcome and worker outcome gates' {
         New-Item -ItemType Directory -Force (Join-Path $x.root '.specify/wkr') | Out-Null
         "# WKR-6`nSpec agreed: yes ship the spec as written" | Set-Content (Join-Path $x.root '.specify/wkr/6.md')
         $f = (Step-Item $x 6 'Building').failures
-        $f | Should -Contain "no worker outcome: the WKR file's front matter needs 'purpose:' (the one outcome this worker delivers)"
-        $f | Should -Contain "no paths: the WKR file's front matter needs 'paths:' (what this item may edit)"
+        $f | Should -Contain "no worker outcome: the item record's front matter needs 'purpose:' (the one outcome this worker delivers)"
+        $f | Should -Contain "no paths: the item record's front matter needs 'paths:' (what this item may edit)"
         "---`npurpose: fix the field map crash`npaths:`n  - src/MigrationTools/**`n---`n# WKR-6`nSpec agreed: yes ship the spec as written" | Set-Content (Join-Path $x.root '.specify/wkr/6.md')
         $f = (Step-Item $x 6 'Building').failures
         $f | Should -Not -Match 'worker outcome|no paths'
@@ -957,6 +1046,16 @@ Describe 'guard: the Purpose decides scope' {
     It 'asks before a build when the paths include no product code' {
         $out = Invoke-Guard @{ tool_name = 'PowerShell'; tool_input = @{ command = 'dotnet build X.sln' }; cwd = $sr }
         ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecision | Should -Be 'ask'
+    }
+    It 'treats the repo''s own buildCommands as a build, and no other repo''s script names' {
+        $wf = Join-Path $sr '.specify/memory/workflow.json'; New-Item -ItemType Directory -Force (Split-Path $wf) | Out-Null
+        try {
+            '{ "buildCommands": [] }' | Set-Content $wf
+            Invoke-Guard @{ tool_name = 'PowerShell'; tool_input = @{ command = 'pwsh -File tools/proof.ps1' }; cwd = $sr } | Should -BeNullOrEmpty
+            '{ "buildCommands": [ "\\bproof\\.ps1\\b" ] }' | Set-Content $wf
+            $out = Invoke-Guard @{ tool_name = 'PowerShell'; tool_input = @{ command = 'pwsh -File tools/proof.ps1' }; cwd = $sr }
+            ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecision | Should -Be 'ask'
+        } finally { Remove-Item $wf -ErrorAction SilentlyContinue }
     }
     It 'blocks when the call cannot be read' {
         'not json' | pwsh -NoProfile -File $guard 2>$null
@@ -1488,9 +1587,33 @@ Describe 'Stuck items keep their state: blocked plus a reason' {
         @($i.tags) | Should -Not -Contain 'spec-reconcile-required'
     }
     It 'the watch keeps blocked while a reason tag is on, even with no open question' {
-        $x = Ctx (New-Board @(Item 5 'Building' '' 'Bug' @('blocked', 'outcome-check-failed')))
+        $x = Ctx (New-Board @(Item 5 'Building' '' 'Bug' @('blocked', 'more-information-needed')))
         Sync-ItemWatch -Config $x.cfg -Id 5 -Adapter $x.ad -Root $x.root | Out-Null
         @((& $x.ad.GetItem 5).tags) | Should -Contain 'blocked'
+    }
+    It 'refuses outcome-check-failed: the end-to-end scenarios run in the merge queue, and a failure is fixed with no tag' {
+        $x = Ctx (New-Board @(Item 6 'Building'))
+        $sb = Join-Path $repo 'extensions\engineering-checks\scripts\set-blocked.ps1'
+        Push-Location $x.root; try { pwsh -NoProfile -File $sb -Why outcome-check-failed -Id 6 2>&1 | Out-Null; $code = $LASTEXITCODE } finally { Pop-Location }
+        $code | Should -Not -Be 0
+        @((& $x.ad.GetItem 6).tags) | Should -Not -Contain 'outcome-check-failed'
+        $x.cfg.blockedReasons | Should -Not -Contain 'outcome-check-failed'
+    }
+}
+
+Describe 'End-to-end scenarios: the spec names the ones that apply' {
+    BeforeAll {
+        function Spec-Body($scen) { "## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n`n## End-to-end scenarios`n`n$scen`n`n## Spec`n`nok`n`n## Personas`n`nok`n`n## Red team`n`nok`n`n## MCP story`n`nok`n`n## API story`n`nok`n`n## Refactor assessment`n`nok`n" }
+        function Check-Spec($body) { $x = Ctx (New-Board @(Item 1 'Specifying' $body)); (Test-Move -Config $x.cfg -Item (& $x.ad.GetItem 1) -To 'Specified' -Adapter $x.ad -Root $x.root -SkipScripts).failures }
+    }
+    It 'passes with the scenarios that apply' {
+        Check-Spec (Spec-Body '- Book a meeting: the invite names who and why') | Should -BeNullOrEmpty
+    }
+    It 'passes with None and a reason' {
+        Check-Spec (Spec-Body 'None: a wording change only') | Should -BeNullOrEmpty
+    }
+    It 'refuses with no End-to-end scenarios section' {
+        Check-Spec ((Spec-Body 'x') -replace '(?s)## End-to-end scenarios.*?(?=## Spec)', '') | Should -Contain "no 'End-to-end scenarios' section (the repo's scenarios that apply, or 'None: <reason>')"
     }
 }
 
@@ -1747,10 +1870,14 @@ Describe 'status.ps1 reports the facts for each WP' {
         ($r | ForEach-Object wp | Sort-Object) -join ',' | Should -Be '1/2,2/2'
         ($r | Where-Object item -eq 2).questions | Should -Be 'Q-1'
     }
-    It 'puts open questions and blocked tags under Waiting on Martin, and leaves the worker state for the manager to check' -Skip:(-not $IsWindows) {
+    It 'prints the facts as JSON only, with each item''s type, open questions and blocked tags, and no table' -Skip:(-not $IsWindows) {
         $t = Invoke-St | Out-String
-        $t | Should -Match '(?m)^- WKR-9 #2: Q-1, blocked'
-        $t | Should -Match '\| Worker state \|'; $t | Should -Match '\| \(not checked\) \|'
+        $t | Should -Not -Match 'not checked'
+        $t | Should -Not -Match '\| Worker state \|'
+        $r2 = ($t | ConvertFrom-Json).rows | Where-Object item -eq 2
+        $r2.type | Should -Be 'Bug'
+        $r2.questions | Should -Be 'Q-1'
+        $r2.blocked | Should -Be 'blocked'
     }
     It 'shows the board''s state in a stored [WKR#n][State] label, not the state it was stored with' -Skip:(-not $IsWindows) {
         $bs = "$sr/.specify/manager/board-state.json"; $keep = Get-Content $bs -Raw
@@ -1780,6 +1907,82 @@ Describe 'move-state: a worker moves only its own item' {
         $out = pwsh -NoProfile -File (Join-Path $PSScriptRoot '../../extensions/engineering-checks/scripts/move-state.ps1') -Id 99 -To Approved -Reason x -Root $d -WhatIf 2>&1
         "$out" | Should -Not -Match 'is not assigned to this worker'
         Remove-Item $d -Recurse -Force
+    }
+}
+
+Describe 'Out of Proposed to Removed or Closed: the manager''s move, with the reason in -Reason' {
+    BeforeAll { $script:ms = Join-Path $repo 'extensions\engineering-checks\scripts\move-state.ps1' }
+    It 'moves Proposed to Removed with the reason only in -Reason, and writes nothing on the item' {
+        $x = Ctx (New-Board @(Item 1 'Proposed'))
+        $out = pwsh -NoProfile -File $ms -Id 1 -To Removed -Reason 'Removed because: a duplicate of #2' -Root $x.root
+        $LASTEXITCODE | Should -Be 0
+        "$out" | Should -Match 'moved #1 Proposed -> Removed'
+        StateOf $x 1 | Should -Be 'Removed'
+        @((& $x.ad.GetItem 1).comments).Count | Should -Be 0
+        (& $x.ad.GetItem 1).body | Should -Be ''
+    }
+    It 'moves Proposed to Closed with the reason only in -Reason' {
+        $x = Ctx (New-Board @(Item 1 'Proposed'))
+        (Step-Item $x 1 'Closed' 'Done by: PR #42').ok | Should -BeTrue
+        StateOf $x 1 | Should -Be 'Closed'
+    }
+    It 'refuses either move without the reason' {
+        $x = Ctx (New-Board @((Item 1 'Proposed'), (Item 2 'Proposed')))
+        (Step-Item $x 1 'Removed' 'not wanted').failures | Should -Contain "no 'Removed because:' line giving the reason"
+        (Step-Item $x 2 'Closed' 'already built').failures | Should -Contain "no 'Done by:' line naming the commit or pull request that already did it"
+        StateOf $x 1 | Should -Be 'Proposed'; StateOf $x 2 | Should -Be 'Proposed'
+    }
+    It 'still refuses a worker moving its item out of Proposed' {
+        $x = Ctx (New-Board @(Item 12 'Proposed'))
+        New-Item -ItemType Directory -Force (Join-Path $x.root '.specify/items') | Out-Null
+        '{ "number": 12 }' | Set-Content (Join-Path $x.root '.specify/items/current.json')
+        $out = pwsh -NoProfile -File $ms -Id 12 -To Removed -Reason 'Removed because: not wanted' -Root $x.root
+        $LASTEXITCODE | Should -Be 1
+        "$out" | Should -Match 'only the manager moves an item out of it'
+        StateOf $x 12 | Should -Be 'Proposed'
+    }
+    It 'does not take the reason as evidence for any other move' {
+        $x = Ctx (New-Board @(Item 1 'Validating'))
+        (Step-Item $x 1 'Closed' 'Outcome: met').failures | Should -Contain "no 'Outcome:' line: the item's signal read after release with Martin's decision in his words (met, not met or inconclusive), or the goal whose signal it contributes to"
+    }
+}
+
+Describe 'One retrospective per worker: a parent''s items close without their own note' {
+    It 'closes an item of a parent from In review once its PR merged, with no retrospective note of its own' {
+        $p = Item 1 'Building'; $p.children = @(2)
+        $c2 = Item 2 'In review' '' 'Bug'; $c2.parent = 1; $c2.pr = @{ state = 'MERGED' }
+        Mock Get-ItemArtifacts -ModuleName Workflow { @() }
+        $x = Ctx (New-Board @($p, $c2))
+        (Step-Item $x 2 'Closed').ok | Should -BeTrue
+    }
+    It 'still needs the note for an item with no parent' {
+        $c = Item 3 'In review' '' 'Bug'; $c.pr = @{ state = 'MERGED' }
+        Mock Get-ItemArtifacts -ModuleName Workflow { @() }
+        $x = Ctx (New-Board @($c))
+        (Step-Item $x 3 'Closed').failures | Should -Contain 'no retrospective note: run the retro command (a blind analysis of the work against the Definition of Workflow) before the item closes'
+    }
+}
+
+Describe 'Stale references are gone (#128)' {
+    It 'does not take a WKR: line on the item as its owner' {
+        $x = Ctx (New-Board @((Item 1 'Approved' "WKR: WKR-99" 'Bug')))
+        $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
+        ($r.actions | Where-Object id -eq 1).action | Should -Be 'start-wkr'
+        ($r.actions | Where-Object id -eq 1).wkr | Should -Be 'WKR-1'
+    }
+    It 'treats a "Package" type with no children as an item, not a parent' {
+        Test-IsParent @{ type = 'Package' } | Should -BeFalse
+        Test-IsParent @{ type = 'Product Backlog Item'; children = @(2) } | Should -BeTrue
+    }
+    It 'checks buildCommands is a list of strings, and defaults to none' {
+        $cfg = Get-Content (Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+        $cfg['order'] = $cfg.orderAfterMerge
+        @(Get-WorkflowConfigProblem $cfg) | Should -BeNullOrEmpty
+        @(Get-BuildCommands $cfg).Count | Should -Be 0
+        $cfg.buildCommands = @('\bproof\.ps1\b'); @(Get-WorkflowConfigProblem $cfg) | Should -BeNullOrEmpty
+        @(Get-BuildCommands $cfg) | Should -Be '\bproof\.ps1\b'
+        $cfg.buildCommands = 'proof.ps1'; (@(Get-WorkflowConfigProblem $cfg) -join ' ') | Should -Match 'buildCommands is not a list of strings'
+        $cfg.buildCommands = @('a', 3); (@(Get-WorkflowConfigProblem $cfg) -join ' ') | Should -Match 'buildCommands has an entry that is not a non-empty string'
     }
 }
 

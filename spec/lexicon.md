@@ -12,7 +12,7 @@ Where the two disagree, that is a question for Martin. Use the term here, never 
 - **Bug:** an option for a fault that can be shown to happen.
 - **Feedback:** an option that changes an existing feature.
 - **Future:** a large item, broken down into options in refining.
-- **Work package:** the unit a worker delivers: one option, or several grouped. One pre-build spec, one pull request. A work package is split, into steps or into separate packages, only when one
+- **Work package:** what one pull request delivers: one option on its own, or the options a parent's pre-build spec groups in one section. A parent has one pre-build spec and one pull request per work package. A work package is split, into steps or into separate packages, only when one
   part must be done before another. Two outcomes a user can see are not a reason to split: one step can show both,
   with a `Shows:` line each.
 - **Pre-build spec:** what one item will build, written before any code and approved by Martin. Kept with the item,

@@ -16,10 +16,10 @@ Adopting a repo includes a reconcile: the workflow is set up on the repo's board
    - Install the pieces from this repo: the `common` and `engineering-checks` extensions, the `engineering` preset, the three overlays, and the `nkda-refine` and `nkda-adopt` workflows. Once the catalogues exist, this is one `specify bundle install engineering`.
    - Check that what `specify init` writes into `.agents/` fits the docs layout: `.agents/` holds agent set-up only.
 1. **Set up the workflow on the board.**
-   - Create any missing types: Product Backlog Item, Bug and Feedback, plus Package if the repo uses it. Existing items of other types are listed for Martin to decide on, not converted.
+   - Create any missing types: Product Backlog Item, Bug and Feedback. Existing items of other types are listed for Martin to decide on, not converted.
    - Add the states, each mapped to its category. On GitHub they are the options of the Status field; on Azure DevOps they are states in the process.
    - Create the tags: `Expedite`, `blocked`, `class-c-approved` and `evidence-waived`.
-   - Write the repo's settings in `.specify/memory/workflow.json`: the order, whether it uses Package, the board details and the WIP limits.
+   - Write the repo's settings in `.specify/memory/workflow.json`: the order,  the board details and the WIP limits.
 2. **Convert the docs to the docs layout** (`repo-settings.md`).
    - Move each existing source-of-truth file into `docs/specs/` with `git mv`, so its history is kept. Where one file has to be split or merged, move it first, then edit it in a separate commit, so history follows the move.
    - Leave guides for people in `docs/`, and decisions in `docs/adr/`.

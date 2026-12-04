@@ -70,7 +70,7 @@
 - 2026-12-02: Name the role, not the person: nkda-speckit's text says "the operator", not Martin's name (the operator's instruction).
 
 - Docs may carry a short ban list: a "Forbidden:" line on a rule, and a "Not:" line in the glossary for retired names, so reviews and the lint can check against them. Everything else in the docs is stated positively. (#15, ADMP adoption)
-- 2026-12-02: The manager hands work items to workers, and each worker works its item to completion: through every state to Closed, its own retro and close included. The manager makes only two moves: Proposed to Approved on the operator's word, and the first state of an item it files. It takes no other part in an item's states or its close: when a slot frees, it hands the item to a worker, and the worker moves it in.
+- 2026-12-02: The manager hands work items to workers, and each worker works its item to completion: through every state to Closed, its own retro and close included. The manager makes only these moves: an item out of Proposed on the operator's word (to Approved, to Removed with his reason, or to Closed naming what did it), and the first state of an item it files. (Changed 2026-12-04, #121.) It takes no other part in an item's states or its close: when a slot frees, it hands the item to a worker, and the worker moves it in.
 
 - 2026-12-03: Managers stay in their lane (the operator). They never pass nkda-speckit proposed rule changes, wording or fixes; they pass only the information needed to assess the rule (what happened, where, the evidence). nkda-speckit decides the change; the operator approves its wording.
 

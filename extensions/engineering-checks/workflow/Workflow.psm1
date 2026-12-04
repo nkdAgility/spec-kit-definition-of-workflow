@@ -444,6 +444,11 @@ function Get-FrontMatter([string]$Text) {
     $null
 }
 
+# A worker chat's prefix: the type of the item the worker was created for (the operator, 2026-12-04).
+function Get-WorkerPrefix([string]$Type) {
+    switch ("$Type") { 'Bug' { 'BUG' } 'Product Backlog Item' { 'PBI' } 'Feedback' { 'FBK' } default { 'WKR' } }
+}
+
 function Get-TopicBranch([string]$Root = '.', $Id) {
     # The item's branch on the remote: topic/<item folder> (topic/<id>-<short name>). Once the folder is removed
     # (before the pull request is marked ready), the topic/<id>-* branch already pushed, else topic/<id>.
@@ -1249,6 +1254,6 @@ function Format-AttentionList($Report) {
     $lines -join "`n"
 }
 
-Export-ModuleMember -Function New-ManagerDir, Set-StoredApproval, Get-StoredConfidence, Set-StoredConfidence, Get-BuildCommands, Get-EvidenceItem, Get-TopicBranch, Get-SupportedState, Get-AdoptionPlan, Format-AdoptionPlan, Invoke-AdoptionApply, Test-IsParent, Get-ItemOrder, Get-WorkflowConfig, Get-WorkflowConfigProblem, Get-OperatorOnlyMatch, Get-StateIndex, Get-PullOrder, Get-SharedDriftAt, Get-SliceLayers, Get-SliceProblem, Get-CategoryState, Get-EntryState, Test-StateFlag, Test-IsFinished, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
+Export-ModuleMember -Function Get-WorkerPrefix, New-ManagerDir, Set-StoredApproval, Get-StoredConfidence, Set-StoredConfidence, Get-BuildCommands, Get-EvidenceItem, Get-TopicBranch, Get-SupportedState, Get-AdoptionPlan, Format-AdoptionPlan, Invoke-AdoptionApply, Test-IsParent, Get-ItemOrder, Get-WorkflowConfig, Get-WorkflowConfigProblem, Get-OperatorOnlyMatch, Get-StateIndex, Get-PullOrder, Get-SharedDriftAt, Get-SliceLayers, Get-SliceProblem, Get-CategoryState, Get-EntryState, Test-StateFlag, Test-IsFinished, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
     Get-ItemEvidence, Get-Section, Get-ItemMoves, Get-StateSince, Test-Check, Test-Move, Move-WorkItem, Invoke-WorkflowManager, Format-AttentionList, Get-OpenQuestions, Sync-ItemWatch,
     Get-SpecAgreed, Get-SpecApprovalProblem, Get-SpecApproval, Get-StoredSpec, Set-StoredSpecPresented, Set-StoredSpecApproval, Add-StoredSpecFix, Get-CurrentItemId, Get-StoredApproval,Resolve-SpecPath, Get-SharedSource, Get-RetroNote, Get-TextHash, Test-TextHash, Get-ItemFolder, Get-ItemRecordPath, New-ItemFolder, Get-ItemDocsMode, Get-ArtifactName, Get-ItemArtifacts, Get-ItemArtifactText, Get-ItemArtifactVersions, Get-ItemDocFiles, Publish-ItemDocs, Get-ItemDocsDrift, Restore-ItemDocs, Get-ItemDocsRepoArgs, Get-LastActivity, Get-StoredWkr, Get-ItemRoot, Get-StoredWorktree, Set-StoredWorktree, Get-FrontMatter, Get-SkillText, Get-SkillCopies, Resolve-SkillsFolder, Get-SharedDrift

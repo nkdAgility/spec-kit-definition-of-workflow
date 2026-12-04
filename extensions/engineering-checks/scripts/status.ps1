@@ -24,7 +24,7 @@ foreach ($i in $all) {
     $ev = Get-ItemEvidence $i $Root
     if (-not $wkr -and $i.state -notin $inProgress) { continue }
     # A stored label such as [WKR#530][Refining] carries the state from when it was stored: show the board's state now.
-    if ($wkr) { $wkr = "$wkr" -replace '^(\[WKR[^\]]*\])\[[^\]]*\]', "`$1[$($i.state)]" }
+    if ($wkr) { $wkr = "$wkr" -replace '^(\[(?:WKR|BUG|PBI|FBK)[^\]]*\])\[[^\]]*\]', "`$1[$($i.state)]" }
     $iroot = Get-ItemRoot $i $Root
     $branch = Get-TopicBranch $iroot $i.id
     $pr = $null

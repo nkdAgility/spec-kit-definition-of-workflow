@@ -135,7 +135,7 @@ A worker delivers one outcome, its Purpose. The item's record, `specs/<issue>-<n
 
 Product code (`productPaths` in `.specify/memory/workflow.json`) is changed only for an item in Building, Validating or In review, which it reaches only through Refining, Martin's approval of the spec and the Agreed gate. The guard blocks any other edit to it, including one on a branch with no item.
 
-A worker's chat is named `[WKR#<id>][<state>] - <system> - <topic>`, for example `[WKR#3278][Refining] - Work items - Clean up xyz`, and renamed each time the item changes state.
+A worker's chat is named `[<type>#<id>][<state>] - <system> - <topic>`, for example `[BUG#3389][Specified] - e2e-harness - Clean leftovers before creating`. `<type>` is the type of the item the worker was created for: `BUG` for a Bug, `PBI` for a Product Backlog Item, `FBK` for a Feedback item. The chat is and renamed each time the item changes state.
 
 The guard enforces it. An edit outside the `paths`, or a build, test or end-to-end run when the `paths` include no product code (`productPaths` in `.specify/memory/workflow.json`), asks Martin. The guard fails closed: if it errors, the call is blocked. A GitHub rate limit is not an error of the guard: it uses the pull request state it last read, lets a local edit through, and blocks only a push until it can read the state again.
 

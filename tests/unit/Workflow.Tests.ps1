@@ -2001,6 +2001,13 @@ Describe 'chat-name: a worker is asked to rename a chat that does not match' {
         Invoke-ChatName $d 'anything' | Should -Be 0
         Remove-Item $d -Recurse -Force
     }
+    It 'prefixes the chat with the item''s type: BUG, PBI, FBK, else WKR' {
+        Get-WorkerPrefix 'Bug' | Should -Be 'BUG'
+        Get-WorkerPrefix 'Product Backlog Item' | Should -Be 'PBI'
+        Get-WorkerPrefix 'Feedback' | Should -Be 'FBK'
+        Get-WorkerPrefix 'Feature' | Should -Be 'WKR'
+        Get-WorkerPrefix $null | Should -Be 'WKR'
+    }
 }
 
 Describe 'record: a section recorded again replaces the first copy' {

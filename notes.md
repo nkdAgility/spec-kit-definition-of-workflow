@@ -91,3 +91,7 @@
 - 2026-12-03: The operator: run all the appropriate end-to-end scenarios, then merge if they pass. No separate proof ritual.
 
 - 2026-12-03: Commits name the issues they finish with 'Fixes #N' (or 'Fixes owner/repo#N' across repos) so the issues close automatically (the operator).
+
+- 2026-12-04: Applying Expedite to an item requires the operator's explicit approval (the operator).
+
+- 2026-12-04: Before the operator is asked to approve a spec, every assumption in it is listed and validated (the operator).

@@ -111,6 +111,20 @@ if ($commit -and (Test-Path $cfgPath)) {
     if ($new -ne $cfgText) { [IO.File]::WriteAllText($cfgPath, $new) }
 }
 
+# The permission rules the workers' rules depend on: wkr.md tells the worker to run merge.ps1 itself, so the harness
+# must allow it (#161). Each is added to the repo's .claude/settings.json if missing; nothing else there is touched.
+$allowRules = @('PowerShell(pwsh *.specify/extensions/engineering-checks/scripts/merge.ps1*)')
+$setPath = Join-Path $Target '.claude/settings.json'
+$set = if (Test-Path $setPath) { Get-Content $setPath -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
+if (-not $set.PSObject.Properties['permissions']) { $set | Add-Member permissions ([pscustomobject]@{}) }
+if (-not $set.permissions.PSObject.Properties['allow']) { $set.permissions | Add-Member allow @() }
+$missing = @($allowRules | Where-Object { $_ -notin @($set.permissions.allow) })
+if ($missing) {
+    $set.permissions.allow = @(@($set.permissions.allow) + $missing)
+    New-Item -ItemType Directory -Force (Split-Path $setPath) | Out-Null
+    [IO.File]::WriteAllText($setPath, ($set | ConvertTo-Json -Depth 20) + "`n"); "allowed in .claude/settings.json: $($missing -join ', ')"
+}
+
 $drift = Get-SharedDrift $src $Target
 if ($drift.Count) { $drift | ForEach-Object { Write-Error "still differs: $_" -ErrorAction Continue }; exit 1 }
 "shared files in step with $src$(if ($commit) { " at $($commit.Substring(0, 7))" })"

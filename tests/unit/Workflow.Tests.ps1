@@ -2061,7 +2061,8 @@ Describe 'Vertical slice check' {
         Get-SliceProblem (S "### Step 1: x`n- Shows: s`n- Screen: page`n- API: GET`n- Data: table") $L | Should -Match 'Step 1: x: no MCP line'
         Get-SliceProblem (S "### Step 1: x`n- Shows: s`n- Screen: page`n- API: tbd`n- MCP: t`n- Data: d") $L | Should -Match 'API is empty'
     }
-    It 'refuses not needed with no reason' { Get-SliceProblem (S "### Step 1: x`n- Shows: s`n- Screen: page`n- API: a`n- MCP: not needed`n- Data: d") $L | Should -Match 'no reason' }
+    It 'refuses not needed with no reason' { Get-SliceProblem (S "### Step 1: x`n- Shows: s`n- Screen: page`n- API: a`n- MCP: not needed`n- Data: d") $L | Should -Match "not in the form 'not needed: <reason>'" }
+    It 'names the expected form when a reason is written without the colon (#159)' { Get-SliceProblem (S "### Step 1: x`n- Shows: s`n- Screen: page`n- API: a`n- MCP: not needed, no MCP tool reads this`n- Data: d") $L | Should -Match "'not needed: <reason>'.*no MCP tool reads this" }
     It 'checks every step, not only the first' {
         Get-SliceProblem (S "### Step 1: a`n- Shows: s`n`n### Step 2: b`n- API: a") @() | Should -Match 'Step 2: b: no Shows line'
     }

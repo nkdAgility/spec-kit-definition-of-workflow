@@ -16,6 +16,11 @@ on:
 jobs:
   upgrade-test:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      # The pinned version, and the latest release, so a Spec Kit change shows before the pin moves.
+      matrix:
+        speckit: [pinned, latest]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -27,4 +32,5 @@ jobs:
         run: |
           $args = @()
           if ('${{ inputs.speckit }}') { $args += @('-SpecKit', '${{ inputs.speckit }}') }
+          elseif ('${{ matrix.speckit }}' -eq 'latest') { $args += @('-SpecKit', 'latest') }
           ./tests/upgrade/run.ps1 @args

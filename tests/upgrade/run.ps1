@@ -1,7 +1,10 @@
 # Upgrade test: installs our pieces on a pinned Spec Kit in a clean probe project and checks the wiring.
-# Usage: pwsh tests/upgrade/run.ps1 [-SpecKit v1.4.1] [-Integration codex]
+# Usage: pwsh tests/upgrade/run.ps1 [-SpecKit <tag>|latest] [-Integration codex|claude]
+# The pinned version is in tests/upgrade/speckit-version.txt; wkr.md names the same version (a unit test checks they agree).
 param([string]$SpecKit = (Get-Content (Join-Path $PSScriptRoot 'speckit-version.txt')).Trim(), [string]$Integration = 'codex')
 $ErrorActionPreference = 'Stop'
+if ($SpecKit -eq 'latest') { $SpecKit = (gh api repos/github/spec-kit/releases/latest --jq .tag_name).Trim() }
+"Spec Kit $SpecKit, integration $Integration"
 $env:PYTHONIOENCODING = 'utf-8'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $sk = "git+https://github.com/github/spec-kit.git@$SpecKit"
@@ -26,7 +29,7 @@ try {
     # 1. Each overlay resolves against the stock workflow (a missing anchor fails here).
     $expect = @{
         speckit = 'nkda-intake','specify','nkda-challenge','nkda-challenge-clean','plan','nkda-define-e2e-scenarios','nkda-spec-to-item','nkdatype','nkda-full-bar','nkda-api-story','nkda-mcp-story','nkda-personas','nkda-refactor-assessment','nkda-specified','review-plan','nkda-spec-agreed','nkda-ready','tasks','implement','nkda-docs-check','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkda-open-pr','nkda-merge-queue'
-        bugfix  = 'nkda-intake','assess','nkda-bug-to-item','nkda-define-e2e-scenarios','nkda-specified','review-assessment','nkda-spec-agreed','nkda-ready','fix','test','nkda-docs-check','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkda-open-pr','nkda-merge-queue'
+        bugfix  = 'nkda-intake','assess','nkda-bug-to-item','nkda-define-e2e-scenarios','nkda-auto-approve','nkda-specified','review-assessment','nkda-spec-agreed','nkda-ready','fix','test','nkda-docs-check','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkda-open-pr','nkda-merge-queue'
         assess  = 'nkda-intake','intake','research','define','shape','nkda-challenge','nkda-challenge-clean','decide','review-verdict'
     }
     foreach ($wf in $expect.Keys) {

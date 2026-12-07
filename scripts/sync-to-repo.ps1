@@ -61,6 +61,9 @@ foreach ($e in Get-ChildItem (Join-Path $src 'extensions') -Directory) {
 $native = @{ pre_tool_use = 'PreToolUse'; post_tool_use = 'PostToolUse'; session_start = 'SessionStart'; session_end = 'SessionEnd'; user_prompt_submit = 'UserPromptSubmit'; stop = 'Stop' }
 $settingsPath = Get-ChildItem $Target -Directory -Force -Filter '.*' -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'settings.json' } | Where-Object { (Test-Path $_) -and ((Get-Content $_ -Raw) -match '__speckit_event__') } | Select-Object -First 1
 if ($settingsPath) {
+    # The hooks start with python3: without it the hook fails with a code other than 2 and the guard silently does not run
+    # (github/spec-kit issue 5619, #181).
+    if (-not (Get-Command python3 -ErrorAction SilentlyContinue)) { Write-Warning "python3 is not on PATH here: the guard hook will not run in $Target until it is." }
     $settings = Get-Content $settingsPath -Raw | ConvertFrom-Json -AsHashtable
     if (-not $settings.ContainsKey('hooks')) { $settings.hooks = @{} }
     $changed = $false
@@ -74,6 +77,16 @@ if ($settingsPath) {
             if ($list | Where-Object { $_.hooks | Where-Object { $_.command -eq $cmd } }) { continue }
             $settings.hooks[$ev] = @(@($list | Where-Object { $_ }) + @(@{ matcher = '*'; hooks = @(@{ type = 'command'; command = $cmd; timeout = [int]$m.Groups['t'].Value + 5; __speckit_event__ = $true }) }))
             $changed = $true; "added the $($m.Groups['ev'].Value) event for $($m.Groups['cmd'].Value)"
+        }
+    }
+    # Each tool hook runs only on the tools it inspects, not on every read and search (#181): the guard on shell, edit and
+    # MCP calls (an archive among them), auto-advance on shell and edit calls. Spec Kit writes '*'; a reinstall puts it back.
+    $matchers = @{ 'speckit.engineering-checks.guard' = 'Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|mcp__.*'; 'speckit.engineering-checks.auto-advance' = 'Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit' }
+    foreach ($ev in 'PreToolUse', 'PostToolUse') {
+        foreach ($entry in @($settings.hooks[$ev] | Where-Object { $_ })) {
+            foreach ($k in $matchers.Keys) {
+                if (@($entry.hooks | Where-Object { "$($_.command)" -match [regex]::Escape($k) }).Count -and $entry.matcher -ne $matchers[$k]) { $entry.matcher = $matchers[$k]; $changed = $true; "$ev $k runs on: $($matchers[$k])" }
+            }
         }
     }
     if ($changed) { $settings | ConvertTo-Json -Depth 10 | Set-Content $settingsPath -Encoding utf8 }

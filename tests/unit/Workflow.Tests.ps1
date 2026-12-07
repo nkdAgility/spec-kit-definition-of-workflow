@@ -1482,7 +1482,7 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
             Set-StoredSpecPresented $d 1 'specs/001-x/spec.md' $h
             $d
         }
-        function Invoke-Sa($d, $words = 'yes build it as written') { Push-Location $d; try { if ($words) { pwsh -NoProfile -File $sa -Words $words 2>$null | Out-Null } else { pwsh -NoProfile -File $sa 2>$null | Out-Null }; $LASTEXITCODE } finally { Pop-Location } }
+        function Invoke-Sa($d, $words = 'yes build it as written') { $env:NKDA_TRANSCRIPT_DIR = Join-Path $d '.transcripts'; New-Item -ItemType Directory -Force $env:NKDA_TRANSCRIPT_DIR | Out-Null; if ($words) { (@{ type = 'user'; message = @{ role = 'user'; content = "$words" } } | ConvertTo-Json -Compress) | Add-Content (Join-Path $env:NKDA_TRANSCRIPT_DIR 's.jsonl') }; Push-Location $d; try { if ($words) { pwsh -NoProfile -File $sa -Words $words 2>$null | Out-Null } else { pwsh -NoProfile -File $sa 2>$null | Out-Null }; $LASTEXITCODE } finally { Pop-Location } }
         function Get-SpecRecord($d) { Get-StoredSpec $d 1 }
     }
     It 'refuses to record the approval of a plan with a horizontal step' {

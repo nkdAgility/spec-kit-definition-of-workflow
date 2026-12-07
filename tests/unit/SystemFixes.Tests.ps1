@@ -1,0 +1,205 @@
+BeforeAll {
+    $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+    $script:scripts = Join-Path $repo 'extensions\engineering-checks\scripts'
+    Import-Module (Join-Path $repo 'extensions\engineering-checks\workflow\Workflow.psm1') -Force
+    $script:defaultCfg = Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json'
+    function Item($id, $state, $created = '2026-11-01T00:00:00Z') { @{ id = $id; title = "item $id"; type = 'Product Backlog Item'; state = $state; tags = @(); createdAt = $created; body = ''; comments = @(); pr = $null } }
+    # A git repo holding a file board and the workflow config, so scripts and hooks find the main checkout.
+    function New-Repo([object[]]$Items) {
+        $root = Join-Path ([IO.Path]::GetTempPath()) "sf-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        git init -q -b main $root
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/memory') | Out-Null
+        $cfg = Get-Content $script:defaultCfg -Raw | ConvertFrom-Json -AsHashtable
+        $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
+        $cfg | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root '.specify/memory/workflow.json')
+        @{ items = @($Items) } | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root 'board.json')
+        git -C $root -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+        $root
+    }
+    function Ctx($root) { $c = Get-WorkflowConfig -Root $root; @{ cfg = $c; ad = (Get-BoardAdapter $c $root); root = $root } }
+    function InModule([scriptblock]$Block, $root, [object[]]$More = @()) {
+        $m = Get-Module Workflow
+        & $m { param($r) $script:StoreRoot = $r } $root
+        & ($m.NewBoundScriptBlock($Block)) @More
+    }
+    function Invoke-Script($root, $name, [string[]]$ScriptArgs) { Push-Location $root; try { $o = & pwsh -NoProfile -File (Join-Path $script:scripts $name) @ScriptArgs 2>&1; @{ out = ($o -join "`n"); code = $LASTEXITCODE } } finally { Pop-Location } }
+    function Invoke-Stop($cwd, $title, $sid = 's1', [switch]$Active) {
+        $tr = Join-Path ([IO.Path]::GetTempPath()) "tr-$([guid]::NewGuid().ToString('N').Substring(0,8)).jsonl"
+        if ($title) { (@{ type = 'custom-title'; customTitle = $title } | ConvertTo-Json -Compress) | Set-Content $tr } else { '' | Set-Content $tr }
+        $j = @{ cwd = $cwd; transcript_path = $tr; session_id = $sid; stop_hook_active = [bool]$Active } | ConvertTo-Json -Compress
+        $err = $j | pwsh -NoProfile -File (Join-Path $script:scripts 'chat-name.ps1') 2>&1
+        @{ code = $LASTEXITCODE; err = ($err -join "`n") }
+    }
+}
+
+Describe 'wait.ps1 records why an item waits (system-fixes A)' {
+    It 'records a wait, prints the line to end with, and clears it' {
+        $r = New-Repo @((Item 1 'Refining'))
+        $o = Invoke-Script $r 'wait.ps1' @('-Id', '1', '-On', 'operator', '-What', 'WP approval')
+        $o.code | Should -Be 0
+        $o.out | Should -Match 'waiting on the operator: WP approval'
+        (InModule { Get-StoredWait 1 } $r)['on'] | Should -Be 'operator'
+        (Invoke-Script $r 'wait.ps1' @('-Id', '1', '-Clear')).code | Should -Be 0
+        InModule { Get-StoredWait 1 } $r | Should -BeNullOrEmpty
+    }
+    It 'refuses a wait with no reason or an unknown kind' {
+        $r = New-Repo @((Item 1 'Refining'))
+        (Invoke-Script $r 'wait.ps1' @('-Id', '1', '-On', 'operator', '-What', ' ')).code | Should -Be 1
+        (Invoke-Script $r 'wait.ps1' @('-Id', '1', '-On', 'someone', '-What', 'x')).code | Should -Be 1
+    }
+    It 'clears itself once the item has moved on' {
+        $x = Ctx (New-Repo @((Item 1 'Refining')))
+        InModule { Set-StoredWait 1 'manager' 'a reply' 'Approved' } $x.root
+        $w = InModule { param($c, $a, $r) Get-ItemWait $c (& $a.GetItem 1) $a $r } $x.root @($x.cfg, $x.ad, $x.root)
+        $w | Should -BeNullOrEmpty
+        InModule { Get-StoredWait 1 } $x.root | Should -BeNullOrEmpty
+    }
+    It 'clears a slot wait once the next state has a free slot, and keeps it while full' {
+        $x = Ctx (New-Repo @((Item 1 'Approved'), (Item 2 'Refining'), (Item 3 'Refining')))
+        InModule { Set-StoredWait 1 'slot' 'Refining full' 'Approved' } $x.root
+        InModule { param($c, $a, $r) Get-ItemWait $c (& $a.GetItem 1) $a $r } $x.root @($x.cfg, $x.ad, $x.root) | Should -Not -BeNullOrEmpty
+        & $x.ad.SetState (& $x.ad.GetItem 3) 'Refined'
+        InModule { param($c, $a, $r) Get-ItemWait $c (& $a.GetItem 1) $a $r } $x.root @($x.cfg, $x.ad, $x.root) | Should -BeNullOrEmpty
+    }
+    It 'clears a wait on another item once that item is closed' {
+        $x = Ctx (New-Repo @((Item 1 'Refining'), (Item 2 'Building')))
+        InModule { Set-StoredWait 1 'item #2' 'its fix' 'Refining' } $x.root
+        InModule { param($c, $a, $r) Get-ItemWait $c (& $a.GetItem 1) $a $r } $x.root @($x.cfg, $x.ad, $x.root) | Should -Not -BeNullOrEmpty
+        & $x.ad.SetState (& $x.ad.GetItem 2) 'Closed'
+        InModule { param($c, $a, $r) Get-ItemWait $c (& $a.GetItem 1) $a $r } $x.root @($x.cfg, $x.ad, $x.root) | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'next.ps1 prints the one next step for every state (system-fixes C)' {
+    It '<state> gives a <kind>' -ForEach @(
+        @{ state = 'Approved'; kind = 'step'; text = 'advance\.ps1.*full.*wait\.ps1 .*-On slot' },
+        @{ state = 'Refined'; kind = 'step'; text = 'wait\.ps1 .*-On operator' },
+        @{ state = 'Specified'; kind = 'step'; text = 'wait\.ps1 .*-On operator' },
+        @{ state = 'Refining'; kind = 'step'; text = 'still needs' },
+        @{ state = 'Closed'; kind = 'none'; text = 'nothing to do' }) {
+        $r = New-Repo @((Item 1 $state))
+        $o = Invoke-Script $r 'next.ps1' @('-Id', '1', '-Json')
+        $o.code | Should -Be 0
+        $j = $o.out | ConvertFrom-Json
+        $j.kind | Should -Be $kind
+        $j.text | Should -Match $text
+    }
+    It 'prints a recorded wait instead of a step, and changes nothing' {
+        $r = New-Repo @((Item 1 'Refining'))
+        Invoke-Script $r 'wait.ps1' @('-Id', '1', '-On', 'ci', '-What', 'checks on #9') | Out-Null
+        $before = Get-Content (Join-Path $r '.specify/manager/board-state.json') -Raw
+        $j = (Invoke-Script $r 'next.ps1' @('-Id', '1', '-Json')).out | ConvertFrom-Json
+        $j.kind | Should -Be 'wait'
+        $j.text | Should -Be 'waiting on ci: checks on #9'
+        Get-Content (Join-Path $r '.specify/manager/board-state.json') -Raw | Should -Be $before
+    }
+}
+
+Describe 'A full state is a wait, never a silent stop (#187)' {
+    It 'move-state.ps1 names the wait to record when the next state is full' {
+        $r = New-Repo @((Item 1 'Approved'), (Item 2 'Refining'), (Item 3 'Refining'))
+        $o = Invoke-Script $r 'move-state.ps1' @('-Id', '1', '-To', 'Refining', '-Reason', 'pulled')
+        $o.code | Should -Be 1
+        $o.out | Should -Match 'is full'
+        $o.out | Should -Match 'wait\.ps1 -Id 1 -On slot -What "Refining full"'
+    }
+}
+
+Describe 'Questions go through the check before the operator (system-fixes E)' {
+    BeforeAll { $q = "## Questions`n`n- Q-1 Which category? open`n" }
+    It 'a question on a new item without its Reviewed line goes back to the worker, not the operator' {
+        $i = Item 1 'Refining' '2026-12-09T00:00:00Z'
+        @(Get-OpenQuestions $q $i | Where-Object { $_.kind -eq 'unreviewed' }).Count | Should -Be 1
+        @(Get-OperatorQuestions $q $i).Count | Should -Be 0
+    }
+    It 'a reviewed question on a new item waits on the operator' {
+        $i = Item 1 'Refining' '2026-12-09T00:00:00Z'
+        $rq = "## Questions`n`n- Q-1 Which category? open`n  Reviewed: architecture reviewer, 2026-12-09`n"
+        @(Get-OpenQuestions $rq $i | Where-Object { $_.kind -eq 'unreviewed' }).Count | Should -Be 0
+        @(Get-OperatorQuestions $rq $i).id | Should -Be 'Q-1'
+    }
+    It 'a question on an item filed before this release counts as reviewed' {
+        @(Get-OperatorQuestions $q (Item 1 'Refining' '2026-11-01T00:00:00Z')).id | Should -Be 'Q-1'
+    }
+    It 'the noOpenQuestions check still fails on an unreviewed question, naming why' {
+        $i = Item 1 'Refining' '2026-12-09T00:00:00Z'
+        $f = Test-Check -Check @{ type = 'noOpenQuestions'; message = 'open questions' } -Item $i -Evidence $q
+        $f.message | Should -Match 'Reviewed:'
+    }
+}
+
+Describe 'Staffing sees a restarted worker in its new worktree (#188)' {
+    It 'finds the worktree whose current.json names the item' {
+        $r = New-Repo @((Item 1 'Refining'))
+        $wt = Join-Path ([IO.Path]::GetTempPath()) "sfw-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        git -C $r worktree add -q -b agent/x $wt 2>$null
+        New-Item -ItemType Directory -Force (Join-Path $wt '.specify/items') | Out-Null
+        '{"number":"1"}' | Set-Content (Join-Path $wt '.specify/items/current.json')
+        $m = Get-ItemWorktrees $r
+        $m['1'] | Should -Be ([IO.Path]::GetFullPath($wt))
+        InModule { Set-StoredWkr 1 'WKR-1'; Set-StoredWorktree 1 'C:/gone/old-worktree' } $r
+        $row = @(Get-StaffingRows (Get-WorkflowConfig -Root $r) $r @((Item 1 'Refining'))) | Select-Object -First 1
+        $row.worktree | Should -Be ([IO.Path]::GetFullPath($wt))
+        $row.why | Should -Not -Match 'is gone'
+    }
+    It 'leaves an item with a recorded wait out of the staffing actions' {
+        $x = Ctx (New-Repo @((Item 1 'Refining')))
+        @(Get-StaffingActions $x.cfg $x.root $x.ad).Count | Should -Be 1
+        InModule { Set-StoredWait 1 'operator' 'WP approval' 'Refining' } $x.root
+        @(Get-StaffingActions $x.cfg $x.root $x.ad).Count | Should -Be 0
+    }
+}
+
+Describe 'The stop hook sends an agent back once, never loops (system-fixes D)' {
+    BeforeAll {
+        function New-WorkerCheckout {
+            $r = New-Repo @((Item 1 'Refining'))
+            New-Item -ItemType Directory -Force (Join-Path $r '.specify/items') | Out-Null
+            '{"number":"1"}' | Set-Content (Join-Path $r '.specify/items/current.json')
+            $r
+        }
+        $script:good = '[PBI#1][Refining] - sys - topic'
+    }
+    It 'sends a worker with a next step back once, and lets the same step stop the second time' {
+        $r = New-WorkerCheckout
+        $a = Invoke-Stop $r $good 'w1'
+        $a.code | Should -Be 2
+        $a.err | Should -Match 'Your item has a next step and no recorded wait: .*Do it, or record why with wait\.ps1\.'
+        (Invoke-Stop $r $good 'w1').code | Should -Be 0
+    }
+    It 'never sends back a worker whose wait is recorded' {
+        $r = New-WorkerCheckout
+        Invoke-Script $r 'wait.ps1' @('-Id', '1', '-On', 'operator', '-What', 'WP approval') | Out-Null
+        (Invoke-Stop $r $good 'w2').code | Should -Be 0
+    }
+    It 'lets the stop stand when another stop hook already sent the agent back' {
+        $r = New-WorkerCheckout
+        (Invoke-Stop $r $good 'w3' -Active).code | Should -Be 0
+    }
+    It 'still asks for the right chat name first' {
+        $r = New-WorkerCheckout
+        $a = Invoke-Stop $r '[PBI#1][Approved] - sys - topic' 'w4'
+        $a.code | Should -Be 2
+        $a.err | Should -Match 'Rename this chat'
+    }
+    It 'never checks a MANAGER session as a worker, even in a worker''s checkout (#194)' {
+        $r = New-WorkerCheckout
+        $a = Invoke-Stop $r 'MANAGER-ADMP' 'm0'
+        $a.err | Should -Not -Match 'Rename this chat'
+    }
+    It 'sends a manager back once while a WIP slot has no worker, and not for a recorded wait' {
+        $r = New-Repo @((Item 1 'Refining'))
+        $a = Invoke-Stop $r 'MANAGER-X' 'm1'
+        $a.code | Should -Be 2
+        $a.err | Should -Match 'start-wkr #1'
+        (Invoke-Stop $r 'MANAGER-X' 'm1').code | Should -Be 0
+        Invoke-Script $r 'wait.ps1' @('-Id', '1', '-On', 'operator', '-What', 'held') | Out-Null
+        (Invoke-Stop $r 'MANAGER-X' 'm2').code | Should -Be 0
+    }
+    It 'does not run the manager check outside the main checkout' {
+        $r = New-Repo @((Item 1 'Refining'))
+        $wt = Join-Path ([IO.Path]::GetTempPath()) "sfm-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        git -C $r worktree add -q -b agent/y $wt 2>$null
+        (Invoke-Stop $wt 'MANAGER-X' 'm3').code | Should -Be 0
+    }
+}

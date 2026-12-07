@@ -1526,6 +1526,13 @@ function Get-OpenQuestions([string]$Evidence, $Item = $null) {
     # An id names one question: a reused id lets an answer to one close the other.
     $reused = @($lines | Group-Object { $_.Groups[1].Value.ToUpper() } | Where-Object Count -gt 1 |
         ForEach-Object { @{ id = $_.Group[0].Groups[1].Value; text = ''; why = "id used $($_.Count) times"; kind = 'reused' } })
+    # The operator's recorded approval of the spec settles the questions raised before it: he approved the spec that
+    # answers them, and no issue comment is needed as well (#202).
+    $iid = if ($Item -is [System.Collections.IDictionary]) { $Item['id'] } elseif ($Item -and $Item.PSObject.Properties['id']) { $Item.id } else { $null }
+    if ($iid) {
+        $sp = try { Get-StoredSpec '.' $iid } catch { $null }
+        if ($sp -and $sp.approval) { return @($reused) }
+    }
     @($open + $self + $reused + $unreviewed)
 }
 

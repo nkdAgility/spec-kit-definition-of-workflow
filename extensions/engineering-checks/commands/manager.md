@@ -14,7 +14,7 @@ The operator runs only the commands the workflow reserves for them (`operatorOnl
 2. Check adoption is complete: `.specify/adopt/docs-plan.md` exists, and `docsRoot` in `workflow.json` and the files it names are there. If not, start a worker whose Purpose is to finish adoption (`adopt-docs`) before any other item, and tell the operator in one line.
 3. Update the main checkout to `origin/main`.
 4. The shared files are synced only by the nkda-speckit session. Never run `sync-to-repo.ps1`, and never start a worker to. If `pr-ready.ps1` reports a shared file that differs, tell the nkda-speckit session which file. Never run `specify extension update`, `add` or `remove`: nkda-speckit's sync installs the extensions.
-5. Run one pass: `pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/manager.ps1`.
+5. Run one pass: `pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/manager.ps1`. Every pass, run `staffing.ps1`. Start a worker chat for each START and send on or restart each RESUME, one chat per item. An item in a WIP slot is never left without a worker.
 6. Show the operator the board: each open item, its state and what it waits on. Put each decision with options as a numbered DECISION (`ask-operator`); each gate waiting on him as the item, what he is approving, and the worker session to accept or adjust it in.
 
 ## Each pass

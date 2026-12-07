@@ -18,7 +18,7 @@ $plan = @(foreach ($it in @(& $ad.GetItems)) {
     $hasSpec = $ap.ContainsKey('Spec') -or ($folder -and (Test-Path (Join-Path $folder 'spec.md')))
     $merged = "$($it.state)" -eq 'Validating' -and ((try { & $ad.GetPrState $it } catch { '' }) -eq 'MERGED')
     Get-SimpleMigration $it $ap $hasSpec $merged
-})
+}) | Where-Object { $_ }
 if (-not $plan.Count) { 'nothing to migrate'; exit 0 }
 foreach ($p in $plan) {
     $c = if ($p.carry.Count) { " (carries $(@($p.carry.Keys | ForEach-Object { "$_ approval" }) -join ', '))" } else { '' }

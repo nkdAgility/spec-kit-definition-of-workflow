@@ -113,7 +113,7 @@ steps:
   # 8b. Building -> Validating, through its policy (done checks, PR with CI passing, clean blind review).
   - id: to-validating
     type: shell
-    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -Id {{ inputs.issue }} -To Validating -Reason \"workflow run: checks, CI and blind review passed\""
+    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -Id {{ inputs.issue }} -Reason \"workflow run: checks, CI and blind review passed\""
 
   # 9. Validating: e2e proof and the merge bar, then merge.
   - id: validate
@@ -128,7 +128,7 @@ steps:
   # 9b. Validating -> Accepting, through its policy (e2e proof, merge bar, merged).
   - id: to-accepting
     type: shell
-    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -Id {{ inputs.issue }} -To Accepting -Reason \"workflow run: validated and merged\""
+    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -Id {{ inputs.issue }} -Reason \"workflow run: validated and merged\""
 
   # 9c. Agent: write the 'Outcome:' line and the retro note the Closed policy needs.
   - id: retro

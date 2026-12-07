@@ -1084,6 +1084,8 @@ function Get-SimpleMigration($Item, [hashtable]$Approvals = @{}, [bool]$HasSpec 
     $to = switch ("$($Item.state)") {
         { $_ -in 'Refining', 'Refined' } { if (-not $isBug -and $HasSpec) { 'Specifying' } else { 'Approved' } }
         'Specified' { if ($isBug) { 'Building' } else { 'Specified' } }
+        # A Bug has no Specifying under the simple workflow: its assessment is done again from Approved.
+        'Specifying' { if ($isBug) { 'Approved' } else { 'Specifying' } }
         'In review' { 'Validating' }
         'Validating' { if ($Merged) { 'Accepting' } else { 'Validating' } }
         default { "$($Item.state)" }

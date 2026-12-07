@@ -138,6 +138,14 @@ Describe 'Approval words must be the operator''s own (#182)' {
             @{ type = 'user'; timestamp = '2026-12-07T11:00:05Z'; message = @{ role = 'user'; content = 'Stop hook feedback: rename this chat' } })
         Test-OperatorSaid '.' 'accept as written' -Latest | Should -BeTrue
     }
+    It 'counts an answer he picked in a question card, but not the question text around it' {
+        $env:NKDA_TRANSCRIPT_DIR = New-Transcript @(@{ type = 'user'; timestamp = '2026-12-07T13:04:14Z'
+            message = @{ role = 'user'; content = @(@{ type = 'tool_result'; content = 'Your questions have been answered: "Approve it?"="Approve the 232 WP"' }) }
+            toolUseResult = @{ questions = @(); answers = @{ 'Approve it?' = 'Approve the 232 WP' } } })
+        Test-OperatorSaid '.' 'Approve the 232 WP' | Should -BeTrue
+        Test-OperatorSaid '.' 'Approve the 232 WP' -Latest | Should -BeTrue
+        Test-OperatorSaid '.' 'Approve it?' | Should -BeFalse
+    }
     It 'says it cannot tell when there is no transcript' {
         $env:NKDA_TRANSCRIPT_DIR = Join-Path ([IO.Path]::GetTempPath()) "none-$([guid]::NewGuid().ToString('N'))"
         Test-OperatorSaid '.' 'approve' | Should -BeNullOrEmpty

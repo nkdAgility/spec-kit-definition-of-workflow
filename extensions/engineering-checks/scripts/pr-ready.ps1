@@ -45,7 +45,9 @@ if (Test-Path .specify/items/current.json) {
 }
 if (-not $pr) { $pr = gh pr view --json number,headRefName,body 2>$null | ConvertFrom-Json }
 # The pull request names its item, so the board links them: a hand-edited description that lost the line is not ready.
-if ($pr -and $cid -and "$($pr.body)" -notmatch "(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?)\s+#$cid\b") { $fail.Add("PR #$($pr.number) does not name its item #$cid in its description (Closes #$cid for a Bug, else Refs #$cid): put the line back") }
+if ($pr -and $cid -and "$($pr.body)" -notmatch "(?i)\brefs?\s+#$cid\b") { $fail.Add("PR #$($pr.number) does not name its item #$cid in its description as 'Refs #$cid': put the line back") }
+# A closing keyword would close the item at merge, before it reaches Closed (the operator, #133).
+if ($pr -and $cid -and "$($pr.body)" -match "(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\s*:?\s+#$cid\b") { $fail.Add("PR #$($pr.number) closes #$cid on merge ('$($Matches[0])'): use 'Refs #$cid'; the item closes when it reaches Closed") }
 $up = if ($pr) { "origin/$($pr.headRefName)" } else { git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>$null }
 $remote = if ($up) { git rev-parse --verify -q "$up" 2>$null } else { $null }
 if (-not $remote) { $fail.Add("the branch has no remote branch$(if ($up) { " ($up)" }): push it first") }

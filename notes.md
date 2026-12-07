@@ -99,3 +99,5 @@
 - 2026-12-04: Every number an agent writes says whether it is an issue or a pull request (and its repo when not obvious), and is a link wherever it can be (the operator).
 
 - 2026-12-04: At the start of every session, and before any sync, check the latest Spec Kit release (gh api repos/github/spec-kit/releases/latest) against the version pinned in wkr.md, and tell the operator, with a link, when a newer one is out (the operator).
+
+- 2026-12-07: A worker's PR names its item with 'Refs #N', never a closing keyword: the merge must not close the item; it closes when it reaches Closed (the operator, #133). nkda-speckit's own commits still use 'Fixes #N' (the 2026-12-03 note).

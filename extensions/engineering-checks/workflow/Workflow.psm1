@@ -149,7 +149,11 @@ function New-GitHubBoardAdapter {
         $map = @{}
         foreach ($chunk in ($numbers | ForEach-Object -Begin { $b = @() } -Process { $b += $_; if ($b.Count -eq 50) { , $b; $b = @() } } -End { if ($b) { , $b } })) {
             $fields = ($chunk | ForEach-Object { "i$($_): issue(number:$_){number status{name} issueFieldValues(first:30){nodes{... on IssueFieldSingleSelectValue{name field{... on IssueFieldSingleSelect{name}}}}}}" }) -join ' '
-            $res = gh api graphql -f query="{repository(owner:`"$owner`",name:`"$name`"){$fields}}" | ConvertFrom-Json
+            $raw = gh api graphql -f query="{repository(owner:`"$owner`",name:`"$name`"){$fields}}" 2>&1
+            # A failed read (rate limit, bad token) must stop the caller, never stand in for Proposed (#201).
+            if ($LASTEXITCODE -ne 0) { throw "board read failed: $(@($raw) -join ' ')" }
+            $res = $raw | ConvertFrom-Json
+            if (-not $res.data -or -not $res.data.repository) { throw "board read failed: $(@($res.errors | ForEach-Object { $_.message }) -join '; ')" }
             foreach ($p in $res.data.repository.PSObject.Properties) { if ($p.Value) {
                 $fv = if ($StateField) { @($p.Value.issueFieldValues.nodes | Where-Object { $_.field -and $_.field.name -eq $StateField } | ForEach-Object { $_.name }) | Select-Object -First 1 } else { $null }
                 $map[[int]$p.Value.number] = @{ status = $p.Value.status.name; field = $fv } } }

@@ -1510,10 +1510,10 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
         (Get-SpecRecord $d).approval | Should -BeNullOrEmpty
         Remove-Item $d -Recurse -Force
     }
-    It 'refuses a button label as his words (#35)' {
+    It 'accepts a button he clicked as his latest turn' {
         foreach ($w in 'Approve as written', 'Yes, approve', 'Accept as written', 'Approve revised spec') {
-            $d = New-SaRepo; Invoke-Sa $d $w | Should -Be 1
-            (Get-SpecRecord $d).approval | Should -BeNullOrEmpty
+            $d = New-SaRepo; Invoke-Sa $d $w | Should -Be 0
+            (Get-SpecRecord $d).approval | Should -Not -BeNullOrEmpty
             Remove-Item $d -Recurse -Force
         }
         Test-IsFixedApprovalPhrase 'Approved, build it but keep the old names' | Should -BeFalse

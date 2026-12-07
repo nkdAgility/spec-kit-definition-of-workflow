@@ -127,6 +127,16 @@ Describe 'Approval words must be the operator''s own (#182)' {
             @{ type = 'assistant'; message = @{ role = 'assistant'; content = 'approve #12' } })
         Test-OperatorSaid '.' 'approve #12' | Should -BeFalse
     }
+    It 'counts a clicked button only as the whole of his latest turn' {
+        $env:NKDA_TRANSCRIPT_DIR = New-Transcript @(
+            @{ type = 'user'; timestamp = '2026-12-07T10:00:00Z'; message = @{ role = 'user'; content = 'Accept as written' } },
+            @{ type = 'user'; timestamp = '2026-12-07T11:00:00Z'; message = @{ role = 'user'; content = 'Stop the worker' } })
+        Test-OperatorSaid '.' 'accept as written' -Latest | Should -BeFalse
+        $env:NKDA_TRANSCRIPT_DIR = New-Transcript @(
+            @{ type = 'user'; timestamp = '2026-12-07T11:00:00Z'; message = @{ role = 'user'; content = 'Accept as written' } },
+            @{ type = 'user'; timestamp = '2026-12-07T11:00:05Z'; message = @{ role = 'user'; content = 'Stop hook feedback: rename this chat' } })
+        Test-OperatorSaid '.' 'accept as written' -Latest | Should -BeTrue
+    }
     It 'says it cannot tell when there is no transcript' {
         $env:NKDA_TRANSCRIPT_DIR = Join-Path ([IO.Path]::GetTempPath()) "none-$([guid]::NewGuid().ToString('N'))"
         Test-OperatorSaid '.' 'approve' | Should -BeNullOrEmpty
@@ -142,5 +152,16 @@ Describe 'The guard keeps control files to their scripts (#182)' {
     }
     It 'blocks a shell write to workflow.json' {
         Invoke-G (@{ tool_name = 'PowerShell'; tool_input = @{ command = "Set-Content .specify/memory/workflow.json '{}'" } } | ConvertTo-Json -Compress) | Should -Be 2
+    }
+}
+
+Describe 'A move back ends the hand-out, so no pass restarts a worker for it (ADMT #3447)' {
+    It 'clears pullTo and pullAction on a hand-back' {
+        $x = Ctx (New-Board @((Item 1 'Refining')))
+        & (Get-Module Workflow) { param($r) $script:StoreRoot = $r; $s = Read-BoardState; $rec = Get-ItemRecord $s 1; $rec['pullTo'] = 'Refining'; $rec['pullAction'] = 'start-wkr'; Write-BoardState $s } $x.root
+        (Move-WorkItem -Config $x.cfg -Id 1 -To 'Proposed' -Reason 'Handed back: test' -Adapter $x.ad -Root $x.root -HandBack).ok | Should -BeTrue
+        $rec = & (Get-Module Workflow) { param($r) $script:StoreRoot = $r; (Read-BoardState)['1'] } $x.root
+        $rec.ContainsKey('pullTo') | Should -BeFalse
+        $rec.ContainsKey('pullAction') | Should -BeFalse
     }
 }

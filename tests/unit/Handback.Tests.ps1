@@ -91,12 +91,13 @@ Describe 'The guard refuses an archive that archive-check.ps1 has not cleared (#
         $w = New-GitPair
         Invoke-Guard $w 'local_abc' | Should -Be 2
     }
-    It 'lets a cleared archive through once, then blocks again' {
+    It 'lets a cleared archive through, and a retry within the 15 minutes (#190)' {
         $w = New-GitPair
         $d = Join-Path $w '.specify/manager/archive-ok'; New-Item -ItemType Directory -Force $d | Out-Null
         '{}' | Set-Content (Join-Path $d 'local_abc.json')
         Invoke-Guard $w 'local_abc' | Should -Be 0
-        Invoke-Guard $w 'local_abc' | Should -Be 2
+        Invoke-Guard $w 'local_abc' | Should -Be 0
+        Invoke-Guard $w 'local_other' | Should -Be 2
     }
     It 'blocks a clearance older than 15 minutes' {
         $w = New-GitPair

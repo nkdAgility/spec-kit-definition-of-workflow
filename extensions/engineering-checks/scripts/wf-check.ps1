@@ -13,7 +13,8 @@ $Id = "$Id".TrimStart('#')
 $failures = [System.Collections.Generic.List[string]]::new()
 $run = {
     param([string]$Name, [string[]]$ArgList)
-    $out = & pwsh -NoProfile -File (Join-Path $PSScriptRoot $Name) @ArgList 2>&1 | Out-String
+    # A check that writes to stderr must not throw here: its failure goes back to the loop as text, never past it.
+    $out = try { & pwsh -NoProfile -File (Join-Path $PSScriptRoot $Name) @ArgList 2>&1 | Out-String } catch { $global:LASTEXITCODE = 1; "$_" }
     if ($LASTEXITCODE -ne 0) { $failures.Add("$($Name): $($out.Trim())") }
 }
 $rec = Get-ItemRecordPath $Root $Id

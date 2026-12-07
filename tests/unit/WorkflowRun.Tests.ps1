@@ -74,7 +74,7 @@ Describe 'a gate verdict counts as the operator approval only while bound to wha
         Set-Record $r 12 "# WKR-12`n`nCause: c`nFix: f`n"
         Push-Location $r
         try {
-            & pwsh -NoProfile -File (Join-Path $script:scripts 'wf-present.ps1') -Id 12 -What result 2>&1 | Out-Null
+            & pwsh -NoProfile -File (Join-Path $script:scripts 'wf-present.ps1') -Id 12 -What result -PullRequest '#1 test' 2>&1 | Out-Null
             Set-Said 'accept #12'
             & pwsh -NoProfile -File (Join-Path $script:scripts 'wf-record.ps1') -Id 12 -Gate accept -Verdict accept 2>&1 | Out-Null
             Import-Module (Join-Path $script:scripts '..\workflow\Workflow.psm1') -Force

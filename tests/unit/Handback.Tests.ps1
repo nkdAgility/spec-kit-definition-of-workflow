@@ -1,0 +1,107 @@
+BeforeAll {
+    $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+    Import-Module (Join-Path $repo 'extensions\engineering-checks\workflow\Workflow.psm1') -Force
+    $script:guard = Join-Path $repo 'extensions\engineering-checks\scripts\guard.ps1'
+    function New-Board([object[]]$Items) {
+        $root = Join-Path ([IO.Path]::GetTempPath()) "hb-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/memory') | Out-Null
+        $cfg = Get-Content (Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+        $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
+        $cfg | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root '.specify/memory/workflow.json')
+        @{ items = @($Items) } | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root 'board.json')
+        $root
+    }
+    function Item($id, $state) { @{ id = $id; title = "item $id"; type = 'Product Backlog Item'; state = $state; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @(); pr = $null } }
+    function Ctx($root) { $c = Get-WorkflowConfig -Root $root; @{ cfg = $c; ad = (Get-BoardAdapter $c $root); root = $root } }
+    function New-GitPair {
+        $base = Join-Path ([IO.Path]::GetTempPath()) "hbg-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        $origin = Join-Path $base 'origin.git'; $work = Join-Path $base 'work'
+        git init -q --bare -b main $origin
+        git init -q -b main $work
+        git -C $work -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+        git -C $work remote add origin $origin
+        git -C $work push -q origin main 2>$null
+        $work
+    }
+}
+
+Describe 'Hand-back: an item that has not started building goes back to the entry state (#178)' {
+    It 'moves an item in Refining back to Proposed as a HandBack' {
+        $x = Ctx (New-Board @((Item 1 'Refining')))
+        $r = Move-WorkItem -Config $x.cfg -Id 1 -To 'Proposed' -Reason 'Handed back: test' -Adapter $x.ad -Root $x.root -HandBack
+        $r.ok | Should -BeTrue
+        $r.shift | Should -Be 'HandBack'
+        (& $x.ad.GetItem 1).state | Should -Be 'Proposed'
+    }
+    It 'refuses an item that has reached Building' {
+        $x = Ctx (New-Board @((Item 1 'Building')))
+        $r = Move-WorkItem -Config $x.cfg -Id 1 -To 'Proposed' -Reason 'Handed back: test' -Adapter $x.ad -Root $x.root -HandBack
+        $r.ok | Should -BeFalse
+        ($r.failures -join ' ') | Should -Match 'before Building'
+    }
+    It 'refuses a hand-back to any state but the entry state' {
+        $x = Ctx (New-Board @((Item 1 'Specifying')))
+        (Move-WorkItem -Config $x.cfg -Id 1 -To 'Approved' -Reason 'x' -Adapter $x.ad -Root $x.root -HandBack).ok | Should -BeFalse
+    }
+    It 'leaves the ordinary route alone: Refining to Proposed without -HandBack is refused' {
+        $x = Ctx (New-Board @((Item 1 'Refining')))
+        (Move-WorkItem -Config $x.cfg -Id 1 -To 'Proposed' -Reason 'x' -Adapter $x.ad -Root $x.root).ok | Should -BeFalse
+    }
+}
+
+Describe 'Outstanding work is read from git, not from a session (#178)' {
+    It 'finds nothing when the item has no branch' {
+        $w = New-GitPair
+        @(Get-ItemOutstandingWork -Root $w -Id 5 -Pulls @()) | Should -BeNullOrEmpty
+    }
+    It 'reports a pushed topic branch with commits not on main' {
+        $w = New-GitPair
+        git -C $w checkout -q -b topic/5-thing
+        git -C $w -c user.name=t -c user.email=t@t commit -q --allow-empty -m work
+        git -C $w push -q origin topic/5-thing 2>$null
+        (@(Get-ItemOutstandingWork -Root $w -Id 5 -Pulls @()) -join ' ') | Should -Match 'topic/5-thing has 1 commit'
+    }
+    It 'does not count a branch already merged to main' {
+        $w = New-GitPair
+        git -C $w push -q origin main:refs/heads/topic/5-done 2>$null
+        @(Get-ItemOutstandingWork -Root $w -Id 5 -Pulls @()) | Should -BeNullOrEmpty
+    }
+    It 'reports an open pull request that refers to the item' {
+        $w = New-GitPair
+        $pr = [pscustomobject]@{ number = 9; head = [pscustomobject]@{ ref = 'some-branch' }; body = 'Refs #5' }
+        (@(Get-ItemOutstandingWork -Root $w -Id 5 -Pulls @($pr)) -join ' ') | Should -Match 'pull request #9'
+    }
+    It 'reports a worktree with uncommitted changes or commits not pushed' {
+        $w = New-GitPair
+        'x' | Set-Content (Join-Path $w 'f.txt')
+        (@(Get-ItemOutstandingWork -Root $w -Id 5 -Pulls @() -Worktree $w) -join ' ') | Should -Match 'uncommitted'
+        git -C $w add f.txt; git -C $w -c user.name=t -c user.email=t@t commit -q -m local
+        (@(Get-ItemOutstandingWork -Root $w -Id 5 -Pulls @() -Worktree $w) -join ' ') | Should -Match '1 commit\(s\) not on'
+    }
+}
+
+Describe 'The guard refuses an archive that archive-check.ps1 has not cleared (#178)' {
+    BeforeAll {
+        function Invoke-Guard($cwd, $sid) {
+            $j = @{ tool_name = 'mcp__ccd_session_mgmt__archive_session'; cwd = $cwd; tool_input = @{ session_id = $sid } } | ConvertTo-Json -Compress
+            $j | pwsh -NoProfile -File $script:guard 2>&1 | Out-Null; $LASTEXITCODE
+        }
+    }
+    It 'blocks an archive with no clearance' {
+        $w = New-GitPair
+        Invoke-Guard $w 'local_abc' | Should -Be 2
+    }
+    It 'lets a cleared archive through once, then blocks again' {
+        $w = New-GitPair
+        $d = Join-Path $w '.specify/manager/archive-ok'; New-Item -ItemType Directory -Force $d | Out-Null
+        '{}' | Set-Content (Join-Path $d 'local_abc.json')
+        Invoke-Guard $w 'local_abc' | Should -Be 0
+        Invoke-Guard $w 'local_abc' | Should -Be 2
+    }
+    It 'blocks a clearance older than 15 minutes' {
+        $w = New-GitPair
+        $d = Join-Path $w '.specify/manager/archive-ok'; New-Item -ItemType Directory -Force $d | Out-Null
+        $f = Join-Path $d 'local_abc.json'; '{}' | Set-Content $f; (Get-Item $f).LastWriteTime = (Get-Date).AddMinutes(-20)
+        Invoke-Guard $w 'local_abc' | Should -Be 2
+    }
+}

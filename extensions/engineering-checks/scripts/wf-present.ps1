@@ -20,6 +20,7 @@ $dir = Join-Path $Root '.specify/gates'; New-Item -ItemType Directory -Force $di
 $file = Join-Path $dir "$Id-$What.md"
 Set-Content $file $body -Encoding utf8 -NoNewline
 $hash = Get-TextHash $file
-Set-StoredGate $Root $Id $What @{ path = ".specify/gates/$Id-$What.md"; sha256 = $hash; presentedAt = (Get-Date).ToUniversalTime().ToString('o'); verdict = $null }
+$recHash = if ($rec -and (Test-Path $rec)) { Get-TextHash $rec } else { $null }
+Set-StoredGate $Root $Id $What @{ path = ".specify/gates/$Id-$What.md"; sha256 = $hash; record = $(if ($rec) { [IO.Path]::GetRelativePath((Resolve-Path $Root), $rec).Replace('\', '/') }); recordSha256 = $recHash; presentedAt = (Get-Date).ToUniversalTime().ToString('o'); verdict = $null }
 "#$Id`: $What presented, sha256 $hash"
 exit 0

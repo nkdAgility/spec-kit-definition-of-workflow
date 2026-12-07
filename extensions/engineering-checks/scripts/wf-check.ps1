@@ -25,7 +25,9 @@ switch ($Check) {
         if (-not (Get-Section $text 'Permanent names')) { $failures.Add("the item record has no 'Permanent names' section") }
         & $run 'repro-check.ps1' @('-Id', $Id, '-Root', $Root, '-Base', $Base)
         $pn = Get-Section $text 'Permanent names'
-        if ($pn) { $names = @([regex]::Matches($pn, '(?m)^\s*-\s*(.+?)\s*$') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notmatch '^(?i)none\.?$' }) }
+        $inline = [regex]::Match($text, '(?m)^Permanent names:[ \t]*(.*)$')
+        if ($inline.Success -and $inline.Groups[1].Value.Trim() -notmatch '^(?i)(none\.?|)$') { $names = @($inline.Groups[1].Value -split '\s*,\s*' | Where-Object { $_ }) }
+        elseif ($pn) { $names =@([regex]::Matches($pn, '(?m)^\s*-\s*(.+?)\s*$') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notmatch '^(?i)none\.?$' }) }
     }
     'done' {
         Push-Location $Root

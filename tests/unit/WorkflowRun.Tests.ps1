@@ -16,13 +16,20 @@ BeforeAll {
     function Item($id, $state) { @{ id = $id; title = "item $id"; type = 'Bug'; state = $state; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @(); pr = $null } }
     function Set-Record($root, $id, $text) { $d = Join-Path $root "specs/$id-x"; New-Item -ItemType Directory -Force $d | Out-Null; Set-Content (Join-Path $d 'item.md') $text }
     function Invoke-Script($root, $name, [string[]]$ScriptArgs) { Push-Location $root; try { $o = & pwsh -NoProfile -File (Join-Path $script:scripts $name) @ScriptArgs 2>&1; @{ out = ($o -join "`n"); code = $LASTEXITCODE } } finally { Pop-Location } }
+    function Set-Said([string]$Words) {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "tr-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $d | Out-Null
+        (@{ type = 'user'; timestamp = (Get-Date).ToUniversalTime().ToString('o'); message = @{ role = 'user'; content = $Words } } | ConvertTo-Json -Compress -Depth 6) | Set-Content (Join-Path $d 's.jsonl')
+        $env:NKDA_TRANSCRIPT_DIR = $d
+    }
 }
 
 Describe 'wf-present.ps1 and wf-record.ps1 bind a gate verdict to what was shown' {
+    AfterEach { Remove-Item env:NKDA_TRANSCRIPT_DIR -ErrorAction SilentlyContinue }
     It 'records a verdict on the names that were presented' {
         $r = New-Repo @((Item 5 'Building'))
         Set-Record $r 5 "# WKR-5`n`n## Permanent names`n`n- ExportNameLimit`n"
         (Invoke-Script $r 'wf-present.ps1' @('-Id', '5', '-What', 'names')).code | Should -Be 0
+        Set-Said 'approve #5'
         $o = Invoke-Script $r 'wf-record.ps1' @('-Id', '5', '-Gate', 'names', '-Verdict', 'approve')
         $o.code | Should -Be 0
         $o.out | Should -Match 'names approve, bound to sha256'
@@ -35,6 +42,23 @@ Describe 'wf-present.ps1 and wf-record.ps1 bind a gate verdict to what was shown
         $o = Invoke-Script $r 'wf-record.ps1' @('-Id', '6', '-Gate', 'names', '-Verdict', 'approve')
         $o.code | Should -Not -Be 0
         $o.out | Should -Match 'changed after it was presented'
+    }
+    It 'refuses a verdict the operator did not give in his own words' {
+        $r = New-Repo @((Item 13 'Building'))
+        Set-Record $r 13 "# WKR-13`n`n## Permanent names`n`n- A`n"
+        (Invoke-Script $r 'wf-present.ps1' @('-Id', '13', '-What', 'names')).code | Should -Be 0
+        Set-Said 'something else'
+        $o = Invoke-Script $r 'wf-record.ps1' @('-Id', '13', '-Gate', 'names', '-Verdict', 'approve')
+        $o.code | Should -Not -Be 0
+        $o.out | Should -Match "has not said 'approve #13'"
+    }
+    It 'refuses a verdict when the item record changed after it was presented' {
+        $r = New-Repo @((Item 14 'Building'))
+        Set-Record $r 14 "# WKR-14`n`n## Permanent names`n`n- A`n"
+        (Invoke-Script $r 'wf-present.ps1' @('-Id', '14', '-What', 'names')).code | Should -Be 0
+        Add-Content (Join-Path $r 'specs/14-x/item.md') '- C'
+        Set-Said 'approve #14'
+        (Invoke-Script $r 'wf-record.ps1' @('-Id', '14', '-Gate', 'names', '-Verdict', 'approve')).out | Should -Match 'item record changed'
     }
     It 'refuses a verdict when nothing was presented' {
         $r = New-Repo @((Item 7 'Building'))
@@ -51,6 +75,7 @@ Describe 'a gate verdict counts as the operator approval only while bound to wha
         Push-Location $r
         try {
             & pwsh -NoProfile -File (Join-Path $script:scripts 'wf-present.ps1') -Id 12 -What result 2>&1 | Out-Null
+            Set-Said 'accept #12'
             & pwsh -NoProfile -File (Join-Path $script:scripts 'wf-record.ps1') -Id 12 -Gate accept -Verdict accept 2>&1 | Out-Null
             Import-Module (Join-Path $script:scripts '..\workflow\Workflow.psm1') -Force
             Test-GateVerdict $r 12 'Result' | Should -BeTrue

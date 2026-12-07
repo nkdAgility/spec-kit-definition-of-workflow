@@ -711,7 +711,10 @@ function Test-GateVerdict([string]$Root = '.', $Id, [string]$Name) {
     $g = Get-StoredGate $Root $Id $map[$Name][0]
     if (-not $g -or "$($g['verdict'])" -ne $map[$Name][1]) { return $false }
     $f = Join-Path $Root "$($g['path'])"
-    (Test-Path $f) -and (Test-TextHash $f "$($g['sha256'])")
+    if (-not ((Test-Path $f) -and (Test-TextHash $f "$($g['sha256'])"))) { return $false }
+    # The item record the policy reads must be the one he was shown too (a name added after approval does not pass).
+    if ($g['recordSha256']) { $rf = Join-Path $Root "$($g['record'])"; return ((Test-Path $rf) -and (Test-TextHash $rf "$($g['recordSha256'])")) }
+    $true
 }
 function Set-StoredGate([string]$Root = '.', $Id, [string]$What, [hashtable]$Values) {
     Update-StoredSpec $Root $Id { param($r) if (-not $r.ContainsKey('gates')) { $r['gates'] = @{} }; if (-not $r['gates'].ContainsKey($What)) { $r['gates'][$What] = @{} }; foreach ($k in $Values.Keys) { $r['gates'][$What][$k] = $Values[$k] } }.GetNewClosure()

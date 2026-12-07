@@ -2353,7 +2353,7 @@ Describe 'auto-approve: a Bug is approved without the operator only when all fiv
             $sysRoot = if ($SpecRoot) { $SpecRoot } else { 'docs/specs' }
             if ($Systems) { New-Item -ItemType Directory -Force "$r/$sysRoot" | Out-Null; Set-Content "$r/$sysRoot/systems.md" $Systems }
             "the assessment as judged`n`n## Assumptions`n`n$Assumptions`n" | Set-Content "$r/specs/7-fix/assessment.md"
-            $a = "$r/assessment.md"; "Verdict: approve`nConfidence: 92%" | Set-Content $a
+            $a = "$r/assessment.md"; "Spec sha256: $(Get-TextHash "$r/specs/7-fix/assessment.md")`nVerdict: approve`nConfidence: 92%" | Set-Content $a
             (Get-Item "$r/specs/7-fix/item.md").LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes(-5)
             (Get-Item "$r/specs/7-fix/assessment.md").LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes(-5)
             $r
@@ -2381,6 +2381,16 @@ Describe 'auto-approve: a Bug is approved without the operator only when all fiv
     It 'reads the systems from specRoot when docsRoot is not set' {
         $x = Invoke-Aa (New-AutoRoot -Paths @('src/api/fix.cs', 'src/web/page.ts') -Systems "- Api: src/api`n- Web: src/web" -SpecRoot 'platform/specs') 'WP'
         $x.code | Should -Be 1; $x.out | Should -Match 'paths are not within one system \(Api, Web\)'
+    }
+    It 'refuses a Spec approval when the assessment names another version of the spec (#182)' {
+        $r = New-AutoRoot; Add-Content "$r/specs/7-fix/assessment.md" 'a line added after Fable judged it'
+        $x = Invoke-Aa $r 'Spec'
+        $x.code | Should -Be 1
+        $x.out | Should -Match 'not the version Fable assessed'
+    }
+    It 'refuses a Spec approval when the assessment has no Spec sha256 line (#182)' {
+        $r = New-AutoRoot; "Verdict: approve`nConfidence: 92%" | Set-Content "$r/assessment.md"
+        (Invoke-Aa $r 'Spec').out | Should -Match "does not start with 'Spec sha256"
     }
     It 'refuses a type not switched on' {
         $x = Invoke-Aa (New-AutoRoot -Type 'Product Backlog Item') 'WP'

@@ -44,6 +44,22 @@ Describe 'wf-present.ps1 and wf-record.ps1 bind a gate verdict to what was shown
     }
 }
 
+Describe 'a gate verdict counts as the operator approval only while bound to what was shown' {
+    It 'counts an accepted result, and stops counting once the shown file changes' {
+        $r = New-Repo @((Item 12 'Accepting'))
+        Set-Record $r 12 "# WKR-12`n`nCause: c`nFix: f`n"
+        Push-Location $r
+        try {
+            & pwsh -NoProfile -File (Join-Path $script:scripts 'wf-present.ps1') -Id 12 -What result 2>&1 | Out-Null
+            & pwsh -NoProfile -File (Join-Path $script:scripts 'wf-record.ps1') -Id 12 -Gate accept -Verdict accept 2>&1 | Out-Null
+            Import-Module (Join-Path $script:scripts '..\workflow\Workflow.psm1') -Force
+            Test-GateVerdict $r 12 'Result' | Should -BeTrue
+            Add-Content (Join-Path $r '.specify/gates/12-result.md') 'changed'
+            Test-GateVerdict $r 12 'Result' | Should -BeFalse
+        } finally { Pop-Location }
+    }
+}
+
 Describe 'wf-check.ps1 reports checks as JSON for the workflow engine' {
     It 'lists missing record sections and exits 0 without -Strict' {
         $r = New-Repo @((Item 8 'Building'))

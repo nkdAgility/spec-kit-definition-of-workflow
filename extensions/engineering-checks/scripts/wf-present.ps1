@@ -9,10 +9,11 @@ $Id = "$Id".TrimStart('#')
 $rec = Get-ItemRecordPath $Root $Id
 $text = if ($rec -and (Test-Path $rec)) { (Get-Content $rec -Raw) -replace "`r`n", "`n" } else { '' }
 $body = switch ($What) {
-    'names' { "# #$Id adds permanent names`n`n$((Get-Section $text 'Permanent names').Trim())`n" }
+    'names' { "# #$Id adds permanent names`n`n$(([string](Get-Section $text 'Permanent names')).Trim())`n" }
     'result' {
-        $pr = (& gh pr list -R (gh repo view --json nameWithOwner --jq .nameWithOwner) --state merged --search "$Id in:title" --json number,title,url --jq '.[0] | "#\(.number) \(.title) \(.url)"' 2>$null)
-        "# #$Id result`n`nPull request: $pr`n`n## Cause`n`n$(([regex]::Match($text, '(?m)^Cause:[ \t]*(.*)$')).Groups[1].Value)`n`n## Fix`n`n$(([regex]::Match($text, '(?m)^Fix:[ \t]*(.*)$')).Groups[1].Value)`n`n## Outcome`n`n$((Get-Section $text 'Outcome').Trim())`n"
+        $pr = try { $nwo = gh repo view --json nameWithOwner --jq .nameWithOwner 2>$null; if ($LASTEXITCODE -eq 0 -and $nwo) { gh pr list -R $nwo --state merged --search "$Id in:title" --json number,title,url --jq '.[0] | "#\(.number) \(.title) \(.url)"' 2>$null } } catch { $null }
+        if (-not $pr) { $pr = '(not found)' }
+        "# #$Id result`n`nPull request: $pr`n`n## Cause`n`n$(([regex]::Match($text, '(?m)^Cause:[ \t]*(.*)$')).Groups[1].Value)`n`n## Fix`n`n$(([regex]::Match($text, '(?m)^Fix:[ \t]*(.*)$')).Groups[1].Value)`n`n## Outcome`n`n$(([string](Get-Section $text 'Outcome')).Trim())`n"
     }
 }
 $dir = Join-Path $Root '.specify/gates'; New-Item -ItemType Directory -Force $dir | Out-Null

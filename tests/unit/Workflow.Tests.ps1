@@ -1529,6 +1529,15 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
         Get-SpecApprovalProblem ((Get-Content $f -Raw) -replace "`r`n", "`n") $d 1 | Should -Match 'Permanent names, Cause: or Fix: changed'
         Remove-Item $d -Recurse -Force
     }
+    It 'presents a spec changed after the approval, which then needs his approval again (#272)' {
+        $d = New-SaRepo; Invoke-Sa $d | Should -Be 0
+        Add-Content "$d/specs/001-x/spec.md" 'a revised line'
+        Push-Location $d; try { pwsh -NoProfile -File (Join-Path $repo 'extensions\engineering-checks\scripts\present-spec.ps1') -Path specs/001-x/spec.md -Id 1 2>$null | Out-Null; $LASTEXITCODE | Should -Be 0 } finally { Pop-Location }
+        Get-SpecApprovalProblem ((Get-Content "$d/.specify/wkr/1.md" -Raw) -replace "`r`n", "`n") $d 1 | Should -Not -BeNullOrEmpty
+        Invoke-Sa $d 'approved, the revised version' | Should -Be 0
+        Get-SpecApprovalProblem ((Get-Content "$d/.specify/wkr/1.md" -Raw) -replace "`r`n", "`n") $d 1 | Should -BeNullOrEmpty
+        Remove-Item $d -Recurse -Force
+    }
     It 'refuses without his words' {
         $d = New-SaRepo; Invoke-Sa $d $null | Should -Be 1
         (Get-SpecRecord $d).approval | Should -BeNullOrEmpty

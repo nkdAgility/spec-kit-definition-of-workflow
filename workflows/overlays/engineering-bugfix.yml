@@ -58,7 +58,7 @@ edits:
       type: prompt
       integration: "{{ inputs.integration }}"
       timeout: 1800
-      prompt: "You are one step inside a workflow run, not the worker: do only this step, and never rename the chat or run next.ps1 or wait.ps1. The item's issue and templates are in .specify/runs/{{ steps.nkda-inputs.output.data.id }}/; read them there, and do not run gh or any script. Follow the instructions in .specify/extensions/common/commands/blind-review.md exactly. Arguments: "
+      prompt: "You are one step inside a workflow run, not the worker: do only this step, and never rename the chat or run next.ps1 or wait.ps1. Follow the instructions in .specify/extensions/common/commands/blind-review.md exactly. Arguments: "
   - insert_after: test
     step:
       id: nkda-blind-review-clean
@@ -70,7 +70,7 @@ edits:
       type: prompt
       integration: "{{ inputs.integration }}"
       timeout: 1800
-      prompt: "You are one step inside a workflow run, not the worker: do only this step, and never rename the chat or run next.ps1 or wait.ps1. The item's issue and templates are in .specify/runs/{{ steps.nkda-inputs.output.data.id }}/; read them there, and do not run gh or any script. Follow the instructions in .specify/extensions/common/commands/confidence.md exactly. Arguments: "
+      prompt: "You are one step inside a workflow run, not the worker: do only this step, and never rename the chat or run next.ps1 or wait.ps1. Follow the instructions in .specify/extensions/common/commands/confidence.md exactly. Arguments: "
   - insert_after: test
     step:
       id: nkda-output-done

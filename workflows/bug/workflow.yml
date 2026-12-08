@@ -121,7 +121,7 @@ steps:
     type: prompt
     integration: "{{ inputs.integration }}"
     timeout: 1800
-    prompt: "You are one step inside a workflow run, not the worker: do only this step, and never rename the chat or run next.ps1 or wait.ps1. The item's issue and templates are in .specify/runs/{{ steps.inputs.output.data.id }}/; read them there, and do not run gh or any script. Follow the instructions in .specify/extensions/common/commands/blind-review.md exactly. Arguments: "
+    prompt: "You are one step inside a workflow run, not the worker: do only this step, and never rename the chat or run next.ps1 or wait.ps1. Follow the instructions in .specify/extensions/common/commands/blind-review.md exactly. Arguments: "
   - id: blind-review-clean
     type: shell
     run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/open-findings.ps1 -File .specify/reviews/blind-review.md"
@@ -129,7 +129,7 @@ steps:
     type: prompt
     integration: "{{ inputs.integration }}"
     timeout: 1800
-    prompt: "You are one step inside a workflow run, not the worker: do only this step, and never rename the chat or run next.ps1 or wait.ps1. The item's issue and templates are in .specify/runs/{{ steps.inputs.output.data.id }}/; read them there, and do not run gh or any script. Follow the instructions in .specify/extensions/common/commands/confidence.md exactly. Arguments: "
+    prompt: "You are one step inside a workflow run, not the worker: do only this step, and never rename the chat or run next.ps1 or wait.ps1. Follow the instructions in .specify/extensions/common/commands/confidence.md exactly. Arguments: "
   - id: output-done
     type: shell
     timeout: 3600

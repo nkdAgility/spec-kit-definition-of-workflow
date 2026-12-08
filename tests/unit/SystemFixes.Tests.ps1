@@ -261,3 +261,15 @@ Describe 'A parent''s Refined and Specified are inherited by its items' {
         @($r.children.moved) | Should -Be @('#2 -> Refined', '#2 -> Specified')
     }
 }
+
+Describe 'A nkda-bug run can start where the Bug is' {
+    It 'refuses a start state the item is not in, and accepts the one it is in' {
+        $root = New-Repo @((Item 7 'Specifying'))
+        $r = Invoke-Script $root 'wf-start.ps1' @('-Id', '7', '-From', 'Approved')
+        $r.code | Should -Be 1
+        $r.out | Should -Match 'is in Specifying, not Approved'
+        $r = Invoke-Script $root 'wf-start.ps1' @('-Id', '7', '-From', 'Specifying')
+        $r.code | Should -Be 0
+        (Get-Content (Join-Path $root '.specify/items/current.json') -Raw | ConvertFrom-Json).number | Should -Be 7
+    }
+}

@@ -137,6 +137,28 @@ Describe 'advance.ps1 -From treats a move already made as done (#230)' {
     }
 }
 
+Describe 'the end-to-end proof is bound to the head commit (#266)' {
+    It 'records a proof on a clean tree, and refuses once the head moves on' {
+        $r = New-Repo @((Item 18 'Building'))
+        $o = Invoke-Script $r 'record-proof.ps1' @('-Id', '18', '-Summary', 'wicore passed')
+        $o.code | Should -Be 0
+        Import-Module (Join-Path $script:scripts '..\workflow\Workflow.psm1') -Force
+        $cfg = @{ e2eProof = 'pwsh -File .specify/memory/proof.ps1' }
+        $head = "$(git -C $r rev-parse HEAD)".Trim()
+        & (Get-Module Workflow) { param($x) $script:StoreRoot = $x } $r
+        Get-E2EProofProblem $cfg 18 $head | Should -BeNullOrEmpty
+        git -C $r -c user.name=t -c user.email=t@t commit -q --allow-empty -m next
+        Get-E2EProofProblem $cfg 18 "$(git -C $r rev-parse HEAD)".Trim() | Should -Match 'not on the head commit'
+        Get-E2EProofProblem @{} 18 'x' | Should -BeNullOrEmpty
+    }
+    It 'refuses to record a proof with uncommitted changes' {
+        $r = New-Repo @((Item 19 'Building'))
+        git -C $r add -A; git -C $r -c user.name=t -c user.email=t@t commit -q -m files
+        Set-Content (Join-Path $r 'board.json') ((Get-Content (Join-Path $r 'board.json') -Raw) + ' ')
+        (Invoke-Script $r 'record-proof.ps1' @('-Id', '19', '-Summary', 'x')).code | Should -Be 1
+    }
+}
+
 Describe 'wf-start.ps1 makes the item current and moves it' {
     It 'writes current.json' {
         $r = New-Repo @((Item 11 'Approved'))

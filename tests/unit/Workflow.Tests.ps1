@@ -2018,6 +2018,18 @@ Describe 'Docs say what the item added, and no temporary file reaches main' {
         (Get-Content "$d/specs/6-thing/item.md" -Raw) | Should -Match 'Working spec: `specs/6-thing/assessment.md`'
         Remove-Item $d -Recurse -Force
     }
+    It 'bug-to-item writes the one-line Cause and Fix the spec approval needs' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "bt-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/bugs/slug", "$d/specs/6-thing" | Out-Null
+        '{"number":6}' | Set-Content "$d/.specify/items/current.json"; '# 6' | Set-Content "$d/specs/6-thing/item.md"
+        "## Reproduction`nfails`n## Root Cause Hypothesis`n- **The driver drops WorkItemIDs.**`nmore`n## Proposed Remediation`n1. Pass the IDs through.`n" | Set-Content "$d/.specify/bugs/slug/assessment.md"
+        $bt = Join-Path $repo 'extensions\engineering-checks\scripts\bug-to-item.ps1'
+        Push-Location $d; try { pwsh -NoProfile -File $bt 2>$null | Out-Null } finally { Pop-Location }
+        $t = Get-Content "$d/specs/6-thing/item.md" -Raw
+        $t | Should -Match '(?m)^Cause: The driver drops WorkItemIDs\.\s*$'
+        $t | Should -Match '(?m)^Fix: Pass the IDs through\.\s*$'
+        Remove-Item $d -Recurse -Force
+    }
 }
 
 Describe 'An approved assessment moved into the item''s folder keeps its approval' {

@@ -1480,7 +1480,15 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
             $h = (Get-TextHash "$d/specs/001-x/spec.md")
             "# WKR-1`nWorking spec: ``specs/001-x/spec.md```n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n" | Set-Content "$d/.specify/wkr/1.md"
             Set-StoredSpecPresented $d 1 'specs/001-x/spec.md' $h
+            Set-SaBoard $d 'Product Backlog Item'
             $d
+        }
+        function Set-SaBoard($d, $type) {
+            New-Item -ItemType Directory -Force "$d/.specify/memory" | Out-Null
+            $cfg = Get-Content (Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+            $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
+            $cfg | ConvertTo-Json -Depth 10 | Set-Content "$d/.specify/memory/workflow.json"
+            @{ items = @(@{ id = 1; title = 'item 1'; type = $type; state = 'Specifying'; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @(); pr = $null }) } | ConvertTo-Json -Depth 10 | Set-Content "$d/board.json"
         }
         function Invoke-Sa($d, $words = 'yes build it as written') { $env:NKDA_TRANSCRIPT_DIR = Join-Path $d '.transcripts'; New-Item -ItemType Directory -Force $env:NKDA_TRANSCRIPT_DIR | Out-Null; if ($words) { (@{ type = 'user'; message = @{ role = 'user'; content = "$words" } } | ConvertTo-Json -Compress) | Add-Content (Join-Path $env:NKDA_TRANSCRIPT_DIR 's.jsonl') }; Push-Location $d; try { if ($words) { pwsh -NoProfile -File $sa -Words $words 2>$null | Out-Null } else { pwsh -NoProfile -File $sa 2>$null | Out-Null }; $LASTEXITCODE } finally { Pop-Location } }
         function Get-SpecRecord($d) { Get-StoredSpec $d 1 }
@@ -1503,6 +1511,22 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
         $rec | Should -Not -Match '(?m)^Spec (agreed|version|presented):'
         Get-SpecApprovalProblem ($rec -replace "`r`n", "`n") $d 1 | Should -BeNullOrEmpty
         Invoke-Sa $d $null | Should -Be 0   # the workflow's own step, run again without -Words
+        Remove-Item $d -Recurse -Force
+    }
+    It 'refuses a Bug whose record has no Cause: or Fix: line (#248)' {
+        $d = New-SaRepo; Set-SaBoard $d 'Bug'
+        Invoke-Sa $d | Should -Be 1
+        (Get-SpecRecord $d).approval | Should -BeNullOrEmpty
+        Add-Content "$d/.specify/wkr/1.md" "`nCause: c`nFix: f"
+        Invoke-Sa $d | Should -Be 0
+        Remove-Item $d -Recurse -Force
+    }
+    It 'stops standing once Permanent names change after the approval (#248)' {
+        $d = New-SaRepo; Invoke-Sa $d | Should -Be 0
+        $f = "$d/.specify/wkr/1.md"
+        Get-SpecApprovalProblem ((Get-Content $f -Raw) -replace "`r`n", "`n") $d 1 | Should -BeNullOrEmpty
+        ((Get-Content $f -Raw) -replace "`r`n", "`n").Replace("## Permanent names`n`nNone", "## Permanent names`n`n- ExportNameLimit") | Set-Content $f
+        Get-SpecApprovalProblem ((Get-Content $f -Raw) -replace "`r`n", "`n") $d 1 | Should -Match 'Permanent names, Cause: or Fix: changed'
         Remove-Item $d -Recurse -Force
     }
     It 'refuses without his words' {

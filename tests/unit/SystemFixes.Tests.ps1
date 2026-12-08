@@ -210,3 +210,17 @@ Describe 'The stop hook sends an agent back once, never loops (system-fixes D)' 
         (Invoke-Stop $wt 'MANAGER-X' 'm3').code | Should -Be 0
     }
 }
+
+Describe 'Rework run for a Bug sent back to Building (#240)' {
+    It 'refuses to start a rework run for an item not in Building' {
+        $root = New-Repo @((Item 9 'Refining'))
+        $r = Invoke-Script $root 'wf-check.ps1' @('-Id', '9', '-Check', 'building', '-Strict')
+        $r.code | Should -Be 1
+        $r.out | Should -Match 'is in Refining, not Building'
+    }
+    It 'runs Building to Closed with the same steps as nkda-bug' {
+        $wf = Join-Path $PSScriptRoot '..\..\workflows'
+        $tail = { param($p) $t = (Get-Content $p -Raw) -replace "`r`n", "`n"; $t.Substring($t.IndexOf('  # Building: fix until')) -replace '\{\{ inputs\.findings \}\} ', '' }
+        (& $tail (Join-Path $wf 'bug-rework\workflow.yml')) | Should -BeExactly (& $tail (Join-Path $wf 'bug\workflow.yml'))
+    }
+}

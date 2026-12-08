@@ -519,9 +519,9 @@
     "Approved>Refined": {
       "checks": [
         {
+          "state": "Refined",
           "type": "parentAtLeast",
-          "message": "the item's parent has not finished Specifying: its items are refined and specified with it",
-          "state": "Specified"
+          "message": "the item's parent is not yet Refined: its items are refined with it"
         }
       ],
       "name": "RefinedWithParent"
@@ -529,23 +529,23 @@
     "Refined>Specified": {
       "checks": [
         {
+          "state": "Specified",
           "type": "parentAtLeast",
-          "message": "the item's parent has not finished Specifying: its items are refined and specified with it",
-          "state": "Specified"
+          "message": "the item's parent is not yet Specified: its items are specified with it"
         }
       ],
       "name": "SpecifiedWithParent"
     },
     "Specified>Building": {
-      "name": "BatchStarted",
-      "records": "started",
       "checks": [
         {
-          "type": "parentInState",
-          "message": "the item's parent is not in Building: an item of a parent is built in a batch once the parent is in Building",
-          "state": "Building"
+          "state": "Building",
+          "type": "parentAtLeast",
+          "message": "the item's parent is not in Building: its items are built, each on its own, once the parent's build has started"
         }
-      ]
+      ],
+      "name": "BatchStarted",
+      "records": "started"
     }
   }
 }

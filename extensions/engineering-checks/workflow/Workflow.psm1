@@ -72,8 +72,8 @@ function Get-StateIndex($Order, [string]$State) { $o = @($Order); for ($k = 0; $
 function Test-IsParent($Item) { $Item.ContainsKey('children') -and @($Item.children).Count -gt 0 }
 
 function Get-ItemOrder($Config, $Item) {
-    # An item of a parent waits in Approved, then goes straight to Building with its WP (the parent's one spec covers it):
-    # the states in childSkips are left out. A parent goes from Building to Closed once all its items are finished.
+    # An item of a parent skips the states in childSkips: the parent's one spec covers it. The states it keeps before Building
+    # (Refined, Specified) it inherits when the parent reaches them (Move-WorkItem). A parent goes from Building to Closed once all its items are finished.
     # A type may skip states (a Bug has no outcome to read, so it skips Validating).
     $skip = if ($Config.ContainsKey('typeSkips') -and $Item.type -and $Config.typeSkips.ContainsKey("$($Item.type)")) { @($Config.typeSkips["$($Item.type)"]) } else { @() }
     if ($Item -is [System.Collections.IDictionary] -and $Item.Contains('parent') -and $Item['parent'] -and $Config.ContainsKey('childSkips')) { @($Config.order | Where-Object { $_ -notin @($Config.childSkips) -and $_ -notin $skip }) }
@@ -1499,7 +1499,29 @@ function Move-WorkItem {
     }
     # Moves are never written on the issue unless a repo turns moveComments on.
     if ($Config.board.moveComments -eq $true) { & $Adapter.AddComment $item $text }
-    @{ ok = $true; moved = $true; from = $item.state; to = $To; shift = $t.shift.name; records = $record['records'] }
+    $result = @{ ok = $true; moved = $true; from = $item.state; to = $To; shift = $t.shift.name; records = $record['records'] }
+    # Inheritance: a parent's Refined and Specified are its items' too. Each item still behind the parent is moved up
+    # to the parent's state, one policy-checked move at a time (childShifts), with the reason saying it was inherited.
+    # From Building on, each item moves on its own evidence. The parent's move reports what moved and what did not.
+    if (-not $WhatIf -and $Config.ContainsKey('childShifts') -and $item -is [System.Collections.IDictionary] -and @($item['children']).Count) {
+        $full = @($Config.order); $ti = Get-StateIndex $full $To
+        $moved = [Collections.Generic.List[string]]::new(); $held = [Collections.Generic.List[string]]::new()
+        foreach ($cid in @($item['children'])) {
+            for ($n = 0; $n -lt $full.Count; $n++) {
+                $child = & $Adapter.GetItem $cid
+                if (-not $child) { break }
+                $order = Get-ItemOrder $Config $child; $ci = Get-StateIndex $order "$($child.state)"
+                if ($ci -lt 0 -or $ci -ge $order.Count - 1) { break }
+                $next = $order[$ci + 1]
+                if ((Get-StateIndex $full $next) -gt $ti -or -not $Config.childShifts.ContainsKey((Get-ShiftKey $Config "$($child.state)" $next))) { break }
+                $m = Move-WorkItem -Config $Config -Id $cid -To $next -Reason "$next by inheritance from #$($item.id): $Reason" -Adapter $Adapter -Root $Root
+                if (-not $m.ok) { $held.Add("#$cid ($($child.state) -> $next): $(@($m.failures) -join '; ')"); break }
+                $moved.Add("#$cid -> $next")
+            }
+        }
+        $result.children = @{ moved = @($moved); held = @($held) }
+    }
+    $result
 }
 
 # ---------------------------------------------------------------- watching and questions

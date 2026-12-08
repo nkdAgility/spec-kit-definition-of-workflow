@@ -226,18 +226,38 @@ Describe 'Rework run for a Bug sent back to Building (#240)' {
 }
 
 Describe 'Items of a parent move with the parent (childShifts)' {
-    It 'moves a child to Refined and Specified only once its parent has finished Specifying, and to Building only with the parent in Building' {
-        $p = Item 1 'Specifying'; $c = Item 2 'Approved'; $c.parent = 1
+    It 'refines and specifies a child by inheritance from its parent, and builds it once the parent is in Building' {
+        $p = Item 1 'Refining'; $c = Item 2 'Approved'; $c.parent = 1
         $root = New-Repo @($p, $c); $x = Ctx $root
         $x.cfg.childSkips = @('Refining', 'Specifying')
         $r = Test-Move $x.cfg $c 'Refined' $x.ad $root -SkipScripts
         $r.ok | Should -BeFalse
-        ($r.failures -join ';') | Should -Match 'has not finished Specifying'
-        & $x.ad.SetState $p 'Specified'
+        ($r.failures -join ';') | Should -Match 'not yet Refined'
+        & $x.ad.SetState $p 'Refined'
         (Test-Move $x.cfg $c 'Refined' $x.ad $root -SkipScripts).ok | Should -BeTrue
-        $c.state = 'Refined'; (Test-Move $x.cfg $c 'Specified' $x.ad $root -SkipScripts).ok | Should -BeTrue
+        $c.state = 'Refined'; (Test-Move $x.cfg $c 'Specified' $x.ad $root -SkipScripts).ok | Should -BeFalse
+        & $x.ad.SetState $p 'Specified'
+        (Test-Move $x.cfg $c 'Specified' $x.ad $root -SkipScripts).ok | Should -BeTrue
         $c.state = 'Specified'; (Test-Move $x.cfg $c 'Building' $x.ad $root -SkipScripts).ok | Should -BeFalse
         & $x.ad.SetState $p 'Building'
         (Test-Move $x.cfg $c 'Building' $x.ad $root -SkipScripts).ok | Should -BeTrue
+        # Each child then goes on alone: a sibling's state, or the parent's, does not hold it once it is building.
+        $c.state = 'Building'; (Test-Move $x.cfg $c 'In review' $x.ad $root -SkipScripts).failures -join ';' | Should -Not -Match 'parent'
+    }
+}
+
+Describe 'A parent''s Refined and Specified are inherited by its items' {
+    It 'moves every item behind the parent up to its state, and reports what moved' {
+        $p = Item 1 'Specifying'; $p.children = @(2, 3)
+        $a = Item 2 'Approved'; $a.parent = 1
+        $b = Item 3 'Building'; $b.parent = 1
+        $root = New-Repo @($p, $a, $b); $x = Ctx $root
+        $x.cfg.childSkips = @('Refining', 'Specifying')
+        $x.cfg.shifts['Specifying>Specified'] = @{ name = 'T'; checks = @() }
+        $r = InModule { param($c, $ad, $rt) Move-WorkItem -Config $c -Id 1 -To 'Specified' -Reason 'spec agreed' -Adapter $ad -Root $rt } $root @($x.cfg, $x.ad, $root)
+        $r.ok | Should -BeTrue
+        (& $x.ad.GetItem 2).state | Should -Be 'Specified'
+        (& $x.ad.GetItem 3).state | Should -Be 'Building'
+        @($r.children.moved) | Should -Be @('#2 -> Refined', '#2 -> Specified')
     }
 }

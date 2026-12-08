@@ -1772,6 +1772,9 @@ Describe 'guard: the workflow''s own files and here-strings, and intake text wit
     It 'lets the workflow write <f> without asking' -ForEach @(@{ f = '.specify/bugs/x/assessment.md' }, @{ f = '.specify/assessments/x/brief.md' }, @{ f = 'specs/001-x/spec.md' }) {
         Ask @{ tool_name = 'Write'; tool_input = @{ file_path = (Join-Path $gr $f) } } | Should -BeFalse
     }
+    It 'lets a step create the workflow''s own folder <f> without asking' -ForEach @(@{ f = '.specify/reviews' }, @{ f = '.specify/bugs' }) {
+        Ask @{ tool_name = 'PowerShell'; tool_input = @{ command = "New-Item -ItemType Directory -Force $f" }; cwd = $gr } | Should -BeFalse
+    }
     It 'reads a here-string written to the item''s record as that record' {
         Ask @{ tool_name = 'PowerShell'; tool_input = @{ command = "@'`n## Questions`n- Q-1 x (for Martin) open`n'@ | Add-Content .specify/wkr/7.md" }; cwd = $gr } | Should -BeFalse
         Ask @{ tool_name = 'PowerShell'; tool_input = @{ command = "Add-Content -Path .specify/wkr/7.md -Value @'`nx`n'@" }; cwd = $gr } | Should -BeFalse

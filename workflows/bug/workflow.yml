@@ -73,18 +73,23 @@ steps:
     integration: "{{ inputs.integration }}"
     timeout: 1800
     prompt: "You are one step inside a workflow run, not the worker: do only this step, and never rename the chat or run next.ps1 or wait.ps1. Follow the instructions in .specify/extensions/engineering-checks/commands/define-e2e-scenarios.md exactly. Arguments: #{{ inputs.issue }}"
-  - id: specified
+  # The move to Specified needs the operator's approval of the spec, so the spec is presented and agreed first.
+  - id: present-spec
     type: shell
-    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -Id {{ inputs.issue }} -From Specifying -Reason \"workflow run: bug assessed, cause, fix and e2e scenarios written\""
+    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/wf-present.ps1 -Id {{ inputs.issue }} -What spec"
   - id: approve-spec
     type: gate
     verdict_input: spec_verdict
     message: "#{{ inputs.issue }}: approve the spec as presented? Say 'approve #{{ inputs.issue }}' in a session of this checkout, then resume with spec_verdict=approve."
+    show_file: ".specify/gates/{{ inputs.issue }}-spec.md"
     options: [approve, reject]
     on_reject: abort
   - id: spec-agreed
     type: shell
     run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/spec-agreed.ps1 -Words \"{{ steps.approve-spec.output.choice }} #{{ inputs.issue }}\""
+  - id: specified
+    type: shell
+    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -Id {{ inputs.issue }} -From Specifying -Reason \"workflow run: bug assessed, cause, fix and e2e scenarios written, spec approved by the operator at the gate\""
   - id: building
     type: shell
     run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -Id {{ inputs.issue }} -From Specified -Reason \"workflow run: spec approved by the operator at the gate\""

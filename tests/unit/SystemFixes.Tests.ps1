@@ -224,3 +224,20 @@ Describe 'Rework run for a Bug sent back to Building (#240)' {
         (& $tail (Join-Path $wf 'bug-rework\workflow.yml')) | Should -BeExactly (& $tail (Join-Path $wf 'bug\workflow.yml'))
     }
 }
+
+Describe 'Items of a parent move with the parent (childShifts)' {
+    It 'moves a child to Refined and Specified only once its parent has finished Specifying, and to Building only with the parent in Building' {
+        $p = Item 1 'Specifying'; $c = Item 2 'Approved'; $c.parent = 1
+        $root = New-Repo @($p, $c); $x = Ctx $root
+        $x.cfg.childSkips = @('Refining', 'Specifying')
+        $r = Test-Move $x.cfg $c 'Refined' $x.ad $root -SkipScripts
+        $r.ok | Should -BeFalse
+        ($r.failures -join ';') | Should -Match 'has not finished Specifying'
+        & $x.ad.SetState $p 'Specified'
+        (Test-Move $x.cfg $c 'Refined' $x.ad $root -SkipScripts).ok | Should -BeTrue
+        $c.state = 'Refined'; (Test-Move $x.cfg $c 'Specified' $x.ad $root -SkipScripts).ok | Should -BeTrue
+        $c.state = 'Specified'; (Test-Move $x.cfg $c 'Building' $x.ad $root -SkipScripts).ok | Should -BeFalse
+        & $x.ad.SetState $p 'Building'
+        (Test-Move $x.cfg $c 'Building' $x.ad $root -SkipScripts).ok | Should -BeTrue
+    }
+}

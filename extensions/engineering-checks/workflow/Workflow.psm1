@@ -1322,6 +1322,10 @@ function Test-Check {
                 [regex]::IsMatch($t, '(?m)^[^\w\n]*Outcome:[^\w\n]*?[^\S\n]*\w[^\n]{2,}$') -and [regex]::IsMatch($t, '(?m)^[^\w\n]*Words:[^\w\n]*?[^\S\n]*\S[^\n]{2,}$')
             }
         }
+        'parentAtLeast'   {
+            if (-not ($Item -is [System.Collections.IDictionary] -and $Item.Contains('parent') -and $Item['parent'])) { $false }
+            else { $full = @($Config.order); $ps = "$((& $Adapter.GetItem $Item['parent']).state)"; $pi = Get-StateIndex $full $ps; $pi -ge 0 -and $pi -ge (Get-StateIndex $full $Check.state) -and $ps -ne (Get-CategoryState $Config 'Removed') }
+        }
         'parentInState'   { $Item -is [System.Collections.IDictionary] -and $Item.Contains('parent') -and $Item['parent'] -and (& $Adapter.GetItem $Item['parent']).state -eq $Check.state }
         'hasChildren'     { @($Item['children']).Count -gt 0 }
         'childrenDone'    {
@@ -1425,7 +1429,11 @@ function Test-Move {
     }
 
     $key = Get-ShiftKey $Config $routeFrom $To
-    $shift = if ($isBack) { @{ name = 'Back'; checks = @() } } elseif ($Config.shifts.ContainsKey($key)) { $Config.shifts[$key] } else { $null }
+    # An item of a parent moves on its parent's progress: childShifts, where it names the move, stands in for shifts.
+    $isChild = $Item -is [System.Collections.IDictionary] -and $Item.Contains('parent') -and $Item['parent']
+    $shift = if ($isBack) { @{ name = 'Back'; checks = @() } }
+    elseif ($isChild -and $Config.ContainsKey('childShifts') -and $Config.childShifts.ContainsKey($key)) { $Config.childShifts[$key] }
+    elseif ($Config.shifts.ContainsKey($key)) { $Config.shifts[$key] } else { $null }
     if (-not $shift -and $failures.Count -eq 0) { $failures.Add("no policy is defined for $key") }
     if ($shift) {
         $evItem = Get-EvidenceItem $Item $Adapter $Root

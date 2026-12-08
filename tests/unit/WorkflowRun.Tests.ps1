@@ -108,6 +108,35 @@ Describe 'wf-check.ps1 reports checks as JSON for the workflow engine' {
     }
 }
 
+Describe 'wait.ps1 records the worker''s own run and survives an unreadable board' {
+    It 'records a wait on self (#200)' {
+        $r = New-Repo @((Item 15 'Building'))
+        $o = Invoke-Script $r 'wait.ps1' @('-Id', '15', '-On', 'self', '-What', 'bugfix run')
+        $o.code | Should -Be 0
+        $o.out | Should -Match 'waiting on its own run: bugfix run'
+    }
+    It 'records against the last recorded state when the board cannot be read (#252)' {
+        $r = New-Repo @((Item 16 'Building'))
+        (Invoke-Script $r 'wait.ps1' @('-Id', '16', '-On', 'ci', '-What', 'checks')).code | Should -Be 0
+        Set-Content (Join-Path $r 'board.json') '{ not json'
+        $o = Invoke-Script $r 'wait.ps1' @('-Id', '16', '-On', 'self', '-What', 'tests')
+        $o.code | Should -Be 0
+        $o.out | Should -Match 'last recorded state, Building'
+    }
+}
+
+Describe 'advance.ps1 -From treats a move already made as done (#230)' {
+    It 'exits 0 when the item is already past the step''s state, and refuses one behind it' {
+        $r = New-Repo @((Item 17 'Building'))
+        New-Item -ItemType Directory -Force (Join-Path $r '.specify/items') | Out-Null
+        '{"number":17}' | Set-Content (Join-Path $r '.specify/items/current.json')
+        $o = Invoke-Script $r 'advance.ps1' @('-From', 'Specifying', '-Reason', 'x')
+        $o.code | Should -Be 0
+        $o.out | Should -Match 'already past Specifying'
+        (Invoke-Script $r 'advance.ps1' @('-From', 'In review', '-Reason', 'x')).code | Should -Be 1
+    }
+}
+
 Describe 'wf-start.ps1 makes the item current and moves it' {
     It 'writes current.json' {
         $r = New-Repo @((Item 11 'Approved'))

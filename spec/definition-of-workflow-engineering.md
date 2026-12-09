@@ -73,11 +73,12 @@ The merge method is the repo's `mergeMethod` in `workflow.json`: `squash` (the d
 
 **Watching.** Each WKR watches its item, and a parent's WPs, for changes and acts on them. A manager runs a watchdog: it pulls work only within the WIP limits, checks every In Progress item is either moving or waiting for a known reason, restarts a hung step once, checks in with each worker on a cadence, asking whether it is following the rules, whether it is still working, and what it needs to move forward, and brings anything it cannot resolve to the operator's attention.
 
-**Questions.** Every question about an item has an id on that item (`Q-1`, `Q-2`, …) and an entry in its Questions section: the question, the options if any, who it is for, and whether it is open or answered. An answer is recorded against its id, quoted with the date and who gave it, so each question can be followed from asked to answered.
+**Questions.** A question reaches the operator only when the spec cannot be reconciled with what the item needs, and the review in `ask-operator` leaves two or more valid options. Every question has an id on the item (`Q-1`, `Q-2`, …) and an entry in its Questions section while it is open: the question, who it is for, and `open`.
 
 - A question for the reporter or a customer is asked on the issue or work item, as its own comment naming the id. The item is tagged `blocked`, waiting on the reporter.
 - A question for the operator is asked in chat, never on the issue, and the item is tagged `blocked`, waiting on the operator.
-- A reply names the id it answers. The WKR's watch records it against that question, wherever it arrives.
+- When the answer arrives, it is reconciled into the spec and the files it affects, and the question is removed. The answer is not kept as a line of its own: the spec says what was decided, and the version history of the item's documents shows the change.
+- A question already answered is never asked again. It is asked again only if the spec later cannot be reconciled with what is needed.
 - The manager lists every open question across items and repos, oldest first, with its item, its id and how long it has waited.
 
 ## The spec's bar, by type

@@ -9,7 +9,7 @@
 #   -Check spec     : the item record passes every check spec-agreed.ps1 and the move to Specified make, other than the
 #                     approval itself, so the operator is never shown a spec his approval cannot be recorded for
 param([Parameter(Mandatory)]$Id, [Parameter(Mandatory)][ValidateSet('repro', 'done', 'validate', 'building', 'spec')][string]$Check,
-    [switch]$Strict, [string]$Root = '.', [string]$Base = 'origin/main')
+    [switch]$Strict, [string]$Root = '.', [string]$Base = 'origin/main', [string]$SpecPath)
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $Id = "$Id".TrimStart('#')
@@ -55,7 +55,9 @@ switch ($Check) {
         $slice = Get-SliceProblem $text (Get-SliceLayers $cfg)
         if ($slice) { $failures.Add("Vertical slice: $slice") }
         if (-not (Get-Section $text 'Permanent names')) { $failures.Add("no 'Permanent names' section (each name that cannot easily be changed later, or 'None')") }
-        $assume = Get-AssumptionProblem $text -AllowNotValidated
+        # The assumptions are checked in the spec presented (spec-agreed.ps1 reads that file), the record when it is the spec.
+        $specText = if ($SpecPath -and (Test-Path $SpecPath)) { Get-Content $SpecPath -Raw } else { $text }
+        $assume = Get-AssumptionProblem $specText -AllowNotValidated
         if ($assume) { $failures.Add("Assumptions: $assume; list each assumption with 'Validated: <how>' or 'Not validated: <why>', or write None") }
         if (-not (Get-Section $text 'End-to-end scenarios')) { $failures.Add("no 'End-to-end scenarios' section") }
         # The move after the approval (Specified>Building) needs every question closed, so none may be open when he approves.

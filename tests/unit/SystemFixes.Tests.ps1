@@ -358,3 +358,10 @@ Describe 'A question waits only while it is open; an answer is reconciled into t
         @(Get-OpenQuestions "## Questions`n`n- Q-1 Which workspace? (for the operator) open`n").Count | Should -Be 1
     }
 }
+
+Describe 'A spec is checked before it is presented, for workers too (#3427)' {
+    It 'accepts "Validated by <how>:" as a checked assumption' {
+        Get-AssumptionProblem "## Assumptions`n- the IDs are ints. Validated by code: Options.cs line 12`n" | Should -BeNullOrEmpty
+        Get-AssumptionProblem "## Assumptions`n- the IDs are ints, probably`n" | Should -Not -BeNullOrEmpty
+    }
+}

@@ -1478,7 +1478,7 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
             '{"number":1}' | Set-Content "$d/.specify/items/current.json"
             "the spec as presented`n`n## Assumptions`n`n- the API returns JSON. Validated: ran GET /x`n" | Set-Content "$d/specs/001-x/spec.md"
             $h = (Get-TextHash "$d/specs/001-x/spec.md")
-            "# WKR-1`nWorking spec: ``specs/001-x/spec.md```n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n" | Set-Content "$d/.specify/wkr/1.md"
+            "# WKR-1`nWorking spec: ``specs/001-x/spec.md```n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n`n## End-to-end scenarios`n`nNone: unit only`n" | Set-Content "$d/.specify/wkr/1.md"
             Set-StoredSpecPresented $d 1 'specs/001-x/spec.md' $h
             Set-SaBoard $d 'Product Backlog Item'
             $d
@@ -1531,7 +1531,7 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
     }
     It 'presents a spec changed after the approval, which then needs his approval again (#272)' {
         $d = New-SaRepo; Invoke-Sa $d | Should -Be 0
-        Add-Content "$d/specs/001-x/spec.md" 'a revised line'
+        ("a revised line`n" + (Get-Content "$d/specs/001-x/spec.md" -Raw)) | Set-Content "$d/specs/001-x/spec.md"
         Push-Location $d; try { pwsh -NoProfile -File (Join-Path $repo 'extensions\engineering-checks\scripts\present-spec.ps1') -Path specs/001-x/spec.md -Id 1 2>$null | Out-Null; $LASTEXITCODE | Should -Be 0 } finally { Pop-Location }
         Get-SpecApprovalProblem ((Get-Content "$d/.specify/wkr/1.md" -Raw) -replace "`r`n", "`n") $d 1 | Should -Not -BeNullOrEmpty
         Invoke-Sa $d 'approved, the revised version' | Should -Be 0

@@ -1689,8 +1689,9 @@ function Get-AssumptionProblem([string]$Text, [switch]$AllowNotValidated) {
     if (-not $s) { return "the Assumptions section is empty (list each assumption, or write None)" }
     if ($s -match '(?i)^none\.?$') { return $null }
     foreach ($line in @($s -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
-        if ($line -match '(?i)\bNot validated:') { if (-not $AllowNotValidated) { return "an assumption is not validated: $line" } }
-        elseif ($line -notmatch '(?i)\bValidated:') { return "an assumption says neither 'Validated:' nor 'Not validated:': $line" }
+        # "Validated:" and "Validated by <how>:" both say how it was checked (#3427).
+        if ($line -match '(?i)\bNot validated\b[^:\n]{0,40}:') { if (-not $AllowNotValidated) { return "an assumption is not validated: $line" } }
+        elseif ($line -notmatch '(?i)\bValidated\b[^:\n]{0,40}:') { return "an assumption says neither 'Validated:' nor 'Not validated:': $line" }
     }
     $null
 }

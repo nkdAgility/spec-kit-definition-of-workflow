@@ -542,8 +542,20 @@ function Test-OperatorSaid([string]$Root = '.', [string]$Words, [int]$Days = 3, 
     if (-not $want) { return $false }
     $dirs = if ($env:NKDA_TRANSCRIPT_DIR) { @($env:NKDA_TRANSCRIPT_DIR) } else {
         $top = git -C $Root rev-parse --show-toplevel 2>$null
-        $mangled = ([IO.Path]::GetFullPath($(if ($top) { $top } else { $Root }))) -replace '[:\\/.]', '-'
-        @(Get-ChildItem $HOME -Directory -Force -Filter '.*' -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName "projects/$mangled" })
+        $mangle = { param($p) ([IO.Path]::GetFullPath($p)) -replace '[:\\/.]', '-' }
+        $here = & $mangle $(if ($top) { $top } else { $Root })
+        # Words he typed in any session of this repo count: the main checkout and every worktree of it (listed, or a
+        # removed one under the main checkout's worktrees folder). -Latest reads only this checkout: his latest turn here.
+        $names = @($here)
+        if (-not $Latest -and $top) {
+            $wts = @(git -C $Root worktree list --porcelain 2>$null | Where-Object { $_ -like 'worktree *' } | ForEach-Object { $_.Substring(9) })
+            $names += @($wts | ForEach-Object { & $mangle $_ })
+            if ($wts) { $names += "$(& $mangle $wts[0])--*" }
+        }
+        @(Get-ChildItem $HOME -Directory -Force -Filter '.*' -ErrorAction SilentlyContinue | ForEach-Object {
+            $p = Join-Path $_.FullName 'projects'
+            if (Test-Path $p) { foreach ($n in $names | Select-Object -Unique) { Get-ChildItem $p -Directory -Filter $n -ErrorAction SilentlyContinue | ForEach-Object FullName } }
+        })
     }
     $files = @($dirs | Where-Object { Test-Path $_ } | ForEach-Object { Get-ChildItem $_ -Filter *.jsonl -File } | Where-Object { $_.LastWriteTime -gt (Get-Date).AddDays(-$Days) })
     if (-not $files) { return $null }

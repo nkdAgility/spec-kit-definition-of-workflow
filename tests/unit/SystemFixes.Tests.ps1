@@ -365,3 +365,11 @@ Describe 'A spec is checked before it is presented, for workers too (#3427)' {
         Get-AssumptionProblem "## Assumptions`n- the IDs are ints, probably`n" | Should -Not -BeNullOrEmpty
     }
 }
+
+Describe 'nkda-refine moves the item into Refining when it starts (ADMT #3472)' {
+    It 'advances from Approved before the refine step' {
+        $t = Get-Content (Join-Path $PSScriptRoot '..\..\workflows\refine\workflow.yml') -Raw
+        $t.IndexOf('-From Approved') | Should -BeGreaterThan 0
+        $t.IndexOf('-From Approved') | Should -BeLessThan $t.IndexOf('id: refine' + "`n")
+    }
+}

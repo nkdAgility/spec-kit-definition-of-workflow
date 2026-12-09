@@ -373,3 +373,24 @@ Describe 'nkda-refine moves the item into Refining when it starts (ADMT #3472)' 
         $t.IndexOf('-From Approved') | Should -BeLessThan $t.IndexOf('id: refine' + "`n")
     }
 }
+
+Describe 'A run may edit the item''s approved paths, and a fix that changes nothing fails (#3388 run b7359d0b)' {
+    It 'allows edits to the paths in the item''s record, and only those beyond specs/ and .specify/' {
+        $root = New-Repo @((Item 9 'Building'))
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/items') | Out-Null
+        '{"number":9}' | Set-Content (Join-Path $root '.specify/items/current.json')
+        $rec = Get-ItemRecordPath $root 9; New-Item -ItemType Directory -Force (Split-Path $rec) | Out-Null
+        "---`npurpose: fix it`npaths:`n  - src/Proc*.cs`n  - docs/content/**`n---`n# item" | Set-Content $rec
+        $r = Invoke-Script $root 'wf-run.ps1' @('-ListAllowed')
+        $r.out | Should -Match 'Edit\(src/Proc\*\.cs\)'
+        $r.out | Should -Match 'Write\(docs/content/\*\*\)'
+        $r.out | Should -Not -Match 'Edit\(src/\*\*\)'
+    }
+    It 'fails the fix step when nothing changed' {
+        $root = New-Repo @((Item 9 'Building'))
+        git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m base
+        (Invoke-Script $root 'wf-check.ps1' @('-Id', '9', '-Check', 'changed', '-Base', 'HEAD', '-Strict')).code | Should -Be 1
+        New-Item -ItemType Directory -Force (Join-Path $root 'src') | Out-Null; 'x' | Set-Content (Join-Path $root 'src/a.cs')
+        (Invoke-Script $root 'wf-check.ps1' @('-Id', '9', '-Check', 'changed', '-Base', 'HEAD', '-Strict')).code | Should -Be 0
+    }
+}

@@ -2324,6 +2324,19 @@ Describe 'pr-ready: the item''s own local working copies are not uncommitted wor
             "$out" | Should -Not -Match 'current\.json'
         } finally { Pop-Location; Remove-Item $d -Recurse -Force }
     }
+    It 'leaves untracked review files under .specify/reviews/ out of the clean-tree check' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "prr-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory (Join-Path $d '.specify/reviews') -Force | Out-Null
+        Push-Location $d
+        try {
+            git init -q -b main; git config user.email t@t; git config user.name t; git commit -q --allow-empty -m base
+            'Open findings: 0' | Set-Content .specify/reviews/blind-review.md
+            'x' | Set-Content stray.txt
+            $out = pwsh -NoProfile -File (Join-Path $PSScriptRoot '../../extensions/engineering-checks/scripts/pr-ready.ps1') 2>&1
+            "$out" | Should -Match 'uncommitted changes: stray\.txt'
+            "$out" | Should -Not -Match 'blind-review\.md'
+        } finally { Pop-Location; Remove-Item $d -Recurse -Force }
+    }
 }
 
 Describe 'Outcome Done: did we meet the intended outcome' {

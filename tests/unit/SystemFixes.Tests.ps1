@@ -225,6 +225,28 @@ Describe 'Rework run for a Bug sent back to Building (#240)' {
     }
 }
 
+Describe 'A spec is presented only once his approval of it can be recorded (#3388)' {
+    It 'refuses a Bug spec with no Assumptions and an open question, and passes it once both are closed' {
+        $i = Item 9 'Specifying'; $i.type = 'Bug'
+        $root = New-Repo @($i)
+        $rec = Get-ItemRecordPath $root 9
+        New-Item -ItemType Directory -Force (Split-Path $rec) | Out-Null
+        $base = "## Vertical slice`n### Step 1: a customer migrates only the listed items`n- Shows: the run log`n`n## Permanent names`nNone`n`n## Cause`nCause: never wired`n`n## Proposed fix`nFix: filter by the IDs`n`n## End-to-end scenarios`nNone: unit-level change`n"
+        ($base + "`n## Questions`n- Q-1 which way (for the operator) open`n") | Set-Content $rec
+        $r = Invoke-Script $root 'wf-check.ps1' @('-Id', '9', '-Check', 'spec', '-Strict')
+        $r.code | Should -Be 1
+        $r.out | Should -Match 'no Assumptions section'
+        $r.out | Should -Match 'open questions: Q-1'
+        ($base + "`n## Assumptions`n- The option is read nowhere. Validated: grep of src`n") | Set-Content $rec
+        (Invoke-Script $root 'wf-check.ps1' @('-Id', '9', '-Check', 'spec', '-Strict')).code | Should -Be 0
+    }
+    It 'checks the spec in nkda-bug before it is presented' {
+        $t = Get-Content (Join-Path $PSScriptRoot '..\..\workflows\bug\workflow.yml') -Raw
+        $t.IndexOf('-Check spec -Strict') | Should -BeGreaterThan 0
+        $t.IndexOf('-Check spec -Strict') | Should -BeLessThan $t.IndexOf('id: present-spec')
+    }
+}
+
 Describe 'Items of a parent move with the parent (childShifts)' {
     It 'refines and specifies a child by inheritance from its parent, and builds it once the parent is in Building' {
         $p = Item 1 'Refining'; $c = Item 2 'Approved'; $c.parent = 1

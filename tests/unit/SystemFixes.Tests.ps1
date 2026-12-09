@@ -383,7 +383,7 @@ Describe 'A run may edit the item''s approved paths, and a fix that changes noth
         "---`npurpose: fix it`npaths:`n  - src/Proc*.cs`n  - docs/content/**`n---`n# item" | Set-Content $rec
         $r = Invoke-Script $root 'wf-run.ps1' @('-ListAllowed')
         $r.out | Should -Match 'Edit\(src/Proc\*\.cs\)'
-        $r.out | Should -Match 'Write\(docs/content/\*\*\)'
+        $r.out | Should -Not -Match 'Write\('
         $r.out | Should -Not -Match 'Edit\(src/\*\*\)'
     }
     It 'fails the fix step when nothing changed' {

@@ -189,6 +189,14 @@ Describe 'The stop hook sends an agent back once, never loops (system-fixes D)' 
         $a.code | Should -Be 2
         $a.err | Should -Match 'Rename this chat'
     }
+    It 'ignores a worker number left by another session in a reused worktree (#3472)' {
+        $r = New-Repo @((Item 1 'Refining'), (Item 2 'Closed'))
+        New-Item -ItemType Directory -Force (Join-Path $r '.specify/items') | Out-Null
+        '{"number":"1"}' | Set-Content (Join-Path $r '.specify/items/current.json')
+        '{"number":"2","session":"old"}' | Set-Content (Join-Path $r '.specify/items/worker.json')
+        (Invoke-Stop $r $good 'new').err | Should -Not -Match 'Rename this chat'
+        (Get-Content (Join-Path $r '.specify/items/worker.json') -Raw | ConvertFrom-Json).number | Should -Be '1'
+    }
     It 'never checks a MANAGER session as a worker, even in a worker''s checkout (#194)' {
         $r = New-WorkerCheckout
         $a = Invoke-Stop $r 'MANAGER-ADMP' 'm0'

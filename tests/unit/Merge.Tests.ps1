@@ -18,8 +18,8 @@ BeforeAll {
         @"
 `$log = Join-Path `$PSScriptRoot 'calls.txt'; Add-Content `$log (`$args -join ' ')
 `$j = `$args -join ' '
-if (`$j -match 'pr view --json number') { '{"number":7,"url":"u","commits":[{"committedDate":"$pushed"}]}'; exit 0 }
-if (`$j -match 'pr view --json reviews') { '{"reviews":$reviews}'; exit 0 }
+if (`$j -match 'pr view (\S+ )?--json number') { '{"number":7,"url":"u","commits":[{"committedDate":"$pushed"}]}'; exit 0 }
+if (`$j -match 'pr view (\S+ )?--json reviews') { '{"reviews":$reviews}'; exit 0 }
 if (`$j -match 'repo view') { 'o/n'; exit 0 }
 if (`$j -match 'api graphql') { '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"isResolved":$res,"path":"src/a.cs"}]}}}}}'; exit 0 }
 exit 0
@@ -39,22 +39,22 @@ Describe 'merge.ps1: waits for the reviewers, every finding fixed, the repo''s m
         $out = Invoke-Merge $r
         $out[-1] | Should -Be 1
         ($out -join "`n") | Should -Match 'review thread\(s\) still open'
-        (Get-Content "$r/bin/calls.txt") | Should -Not -Contain 'pr merge --auto --squash'
+        (Get-Content "$r/bin/calls.txt") | Should -Not -Contain 'pr merge topic/7 --auto --squash'
     }
     It 'merges with squash by default once every thread is resolved' {
         $r = New-MergeRepo @{} $true
         (Invoke-Merge $r)[-1] | Should -Be 0
-        (Get-Content "$r/bin/calls.txt") | Should -Contain 'pr merge --auto --squash'
+        (Get-Content "$r/bin/calls.txt") | Should -Contain 'pr merge topic/7 --auto --squash'
     }
     It 'uses the repo''s mergeMethod' {
         $r = New-MergeRepo @{ mergeMethod = 'merge' } $true
         (Invoke-Merge $r)[-1] | Should -Be 0
-        (Get-Content "$r/bin/calls.txt") | Should -Contain 'pr merge --auto --merge'
+        (Get-Content "$r/bin/calls.txt") | Should -Contain 'pr merge topic/7 --auto --merge'
     }
     It 'stops waiting for a review once the wait has passed since the last push' {
         $r = New-MergeRepo @{} $true $false
         (Invoke-Merge $r 1)[-1] | Should -Be 0
-        (Get-Content "$r/bin/calls.txt") | Should -Contain 'pr merge --auto --squash'
+        (Get-Content "$r/bin/calls.txt") | Should -Contain 'pr merge topic/7 --auto --squash'
     }
 }
 
@@ -64,7 +64,7 @@ Describe 'merge.ps1: the worker marks its pull request ready and merges it' {
         $out = Invoke-Merge $r
         $out[-1] | Should -Be 1
         ($out -join "`n") | Should -Match 'pr-ready\.ps1 refused'
-        (Get-Content "$r/bin/calls.txt") | Should -Not -Contain 'pr merge --auto --squash'
+        (Get-Content "$r/bin/calls.txt") | Should -Not -Contain 'pr merge topic/7 --auto --squash'
     }
     It 'runs pr-ready first, and merges with the confidence in board state and no reviews file' {
         $r = New-MergeRepo @{} $true
@@ -72,7 +72,7 @@ Describe 'merge.ps1: the worker marks its pull request ready and merges it' {
         (Invoke-Merge $r)[-1] | Should -Be 0
         $calls = @(Get-Content "$r/bin/calls.txt")
         $calls[0] | Should -Be 'pr-ready'
-        $calls | Should -Contain 'pr merge --auto --squash'
+        $calls | Should -Contain 'pr merge topic/7 --auto --squash'
     }
     It 'refuses below the repo''s merge bar, and turns auto-merge off' {
         $r = New-MergeRepo @{ mergeMinConfidence = 95 } $true -Confidence 90
@@ -80,8 +80,8 @@ Describe 'merge.ps1: the worker marks its pull request ready and merges it' {
         $out[-1] | Should -Be 1
         ($out -join "`n") | Should -Match 'below this repo''s merge threshold of 95%'
         $calls = @(Get-Content "$r/bin/calls.txt")
-        $calls | Should -Contain 'pr merge --disable-auto'
-        $calls | Should -Not -Contain 'pr merge --auto --squash'
+        $calls | Should -Contain 'pr merge topic/7 --disable-auto'
+        $calls | Should -Not -Contain 'pr merge topic/7 --auto --squash'
     }
     It 'refuses when no confidence is recorded in board state' {
         $r = New-MergeRepo @{} $true -Confidence $null

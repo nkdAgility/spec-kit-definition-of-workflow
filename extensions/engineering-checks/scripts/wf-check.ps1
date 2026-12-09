@@ -60,7 +60,7 @@ switch ($Check) {
         if (-not (Get-Section $text 'End-to-end scenarios')) { $failures.Add("no 'End-to-end scenarios' section") }
         # The move after the approval (Specified>Building) needs every question closed, so none may be open when he approves.
         $openQ = @(Get-OpenQuestions $text @{ id = $Id })
-        if ($openQ.Count) { $failures.Add("open questions: $(($openQ | ForEach-Object { $_.id }) -join ', '); each is answered by the operator (answer-question.ps1) before the spec is presented") }
+        if ($openQ.Count) { $failures.Add("open questions: $(($openQ | ForEach-Object { $_.id }) -join ', '); each is answered by the operator and reconciled into the spec before it is presented") }
         $type = try { "$((& (Get-BoardAdapter $cfg $Root).GetItem $Id).type)" } catch { $failures.Add("the item's type could not be read from the board ($_)"); '' }
         if ($type -eq 'Bug') {
             foreach ($s in 'Cause', 'Fix') { if ($text -notmatch "(?m)^$($s):[ \t]*\S") { $failures.Add("the item record has no '$($s):' line") } }

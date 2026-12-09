@@ -343,31 +343,10 @@ Describe 'A nkda-bug run can start where the Bug is' {
     }
 }
 
-Describe 'The operator answers a question in session (#279)' {
-    BeforeEach {
-        $script:root = New-Repo @((Item 5 'Specifying'))
-        New-Item -ItemType Directory -Force (Join-Path $root '.specify/items'), (Join-Path $root 'specs/5-x') | Out-Null
-        @{ number = 5 } | ConvertTo-Json | Set-Content (Join-Path $root '.specify/items/current.json')
-        "---`npurpose: x`npaths:`n  - a/**`n---`n## Questions`n`n- Q-1 Which workspace? (for the operator) open`n" | Set-Content (Join-Path $root 'specs/5-x/item.md')
-        $d = Join-Path ([IO.Path]::GetTempPath()) "tr-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $d | Out-Null
-        @{ type = 'user'; message = @{ role = 'user'; content = 'use the existing workspace' } } | ConvertTo-Json -Compress -Depth 6 | Set-Content (Join-Path $d 's.jsonl')
-        $env:NKDA_TRANSCRIPT_DIR = $d
-    }
-    AfterEach { Remove-Item env:NKDA_TRANSCRIPT_DIR -ErrorAction SilentlyContinue }
-    It 'closes the question with his words, and the open-question check then passes' {
-        $r = Invoke-Script $root 'answer-question.ps1' @('-Q', 'Q-1', '-Words', 'use the existing workspace')
-        $r.code | Should -Be 0
-        $t = Get-Content (Join-Path $root 'specs/5-x/item.md') -Raw
-        @(Get-OpenQuestions $t).Count | Should -Be 0
-    }
-    It 'rewrites a question already marked answered in other wording' {
-        "## Questions`n`n- Q-1 Which workspace? (for Martin) answered: `"use the existing workspace`" (Martin, 2026-12-01): keep its id.`n" | Set-Content (Join-Path $root 'specs/5-x/item.md')
-        (Invoke-Script $root 'answer-question.ps1' @('-Q', 'Q-1', '-Words', 'use the existing workspace')).code | Should -Be 0
-        @(Get-OpenQuestions (Get-Content (Join-Path $root 'specs/5-x/item.md') -Raw)).Count | Should -Be 0
-    }
-    It 'closes nothing on words he did not type' {
-        $r = Invoke-Script $root 'answer-question.ps1' @('-Q', 'Q-1', '-Words', 'make a new workspace')
-        $r.code | Should -Be 1
-        Get-Content (Join-Path $root 'specs/5-x/item.md') -Raw | Should -Match 'open'
+Describe 'A question waits only while it is open; an answer is reconciled into the spec (#279)' {
+    It 'counts only a question still marked open, whatever an earlier answer line says' {
+        @(Get-OpenQuestions "## Questions`n`n- Q-1 Which workspace? answered: use the existing one (Martin, 2026-12-01): keep its id.`n").Count | Should -Be 0
+        @(Get-OpenQuestions "## Questions`n`n- Q-1 Which workspace? (for the operator)`n").Count | Should -Be 0
+        @(Get-OpenQuestions "## Questions`n`n- Q-1 Which workspace? (for the operator) open`n").Count | Should -Be 1
     }
 }

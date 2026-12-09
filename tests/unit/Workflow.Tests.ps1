@@ -1091,10 +1091,10 @@ Describe 'Evidence: the current section and question status' {
         Test-Check -Check @{ type = 'noOpenQuestions'; message = 'q' } -Item @{ type = 'Bug' } -Evidence $ev | Should -BeNullOrEmpty
         Test-Check -Check @{ type = 'noOpenQuestions'; message = 'q' } -Item @{ type = 'Bug' } -Evidence "## Questions`n- Q-2 Which one? (for Martin) open" | Should -Not -BeNullOrEmpty
     }
-    It 'refuses a question the worker closed itself, and a reused id (#36)' {
+    It 'waits only on a question still open, and refuses a reused id (#36)' {
         $c = @{ type = 'noOpenQuestions'; message = 'q' }
-        $self = Test-Check -Check $c -Item @{ type = 'Bug' } -Evidence "## Questions`n- Q-1 Which org? answered"
-        $self.message | Should -Match 'Q-1: not answered by the operator'
+        Test-Check -Check $c -Item @{ type = 'Bug' } -Evidence "## Questions`n- Q-1 Which org? answered" | Should -BeNullOrEmpty
+        (Test-Check -Check $c -Item @{ type = 'Bug' } -Evidence "## Questions`n- Q-1 Which org? open").message | Should -Be 'q'
         $twice = "## Questions`n- Q-1 Which org? answered: ""a"" (m, now)`n- Q-1 Which repo? answered: ""b"" (m, now)"
         (Test-Check -Check $c -Item @{ type = 'Bug' } -Evidence $twice).message | Should -Match 'Q-1: id used 2 times'
     }

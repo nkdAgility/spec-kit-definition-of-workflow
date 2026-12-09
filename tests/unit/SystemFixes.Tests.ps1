@@ -247,6 +247,53 @@ Describe 'A spec is presented only once his approval of it can be recorded (#338
     }
 }
 
+Describe 'nkda-bug Building works on the approved spec and an actual change (#3388 run 1aa5247b)' {
+    It 'puts the assessment where speckit.bug.fix reads it, with clarifications closed, and keeps an earlier fix report' {
+        $i = Item 9 'Building'; $i.type = 'Bug'
+        $root = New-Repo @($i)
+        $rec = Get-ItemRecordPath $root 9
+        New-Item -ItemType Directory -Force (Split-Path $rec) | Out-Null
+        '# item' | Set-Content $rec
+        "## Root Cause Hypothesis`nx [NEEDS CLARIFICATION: which way]" | Set-Content (Join-Path (Split-Path $rec) 'assessment.md')
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/bugs/bug-9') | Out-Null
+        'old' | Set-Content (Join-Path $root '.specify/bugs/bug-9/fix.md')
+        (Invoke-Script $root 'bug-workspace.ps1' @('-Id', '9', '-For', 'fix')).code | Should -Be 0
+        $a = Get-Content (Join-Path $root '.specify/bugs/bug-9/assessment.md') -Raw
+        $a | Should -Not -Match 'NEEDS CLARIFICATION'
+        Test-Path (Join-Path $root '.specify/bugs/bug-9/fix.md') | Should -BeFalse
+        Test-Path (Join-Path $root '.specify/bugs/bug-9/fix-1.md') | Should -BeTrue
+    }
+    It 'fails the Definition of Done on an empty change' {
+        $i = Item 9 'Building'; $i.type = 'Bug'
+        $root = New-Repo @($i)
+        '{ "build": "pwsh -c exit 0", "test": "pwsh -c exit 0" }' | Set-Content (Join-Path $root '.specify/memory/done-checks.json')
+        git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m base
+        $r = Invoke-Script $root 'wf-check.ps1' @('-Id', '9', '-Check', 'done', '-Base', 'HEAD')
+        ($r.out | ConvertFrom-Json).failures | Should -Match 'no change'
+    }
+    It 'commits the work but not the workflow''s own files' {
+        $root = New-Repo @((Item 9 'Building'))
+        New-Item -ItemType Directory -Force (Join-Path $root 'src'), (Join-Path $root '.specify/reviews') | Out-Null
+        'code' | Set-Content (Join-Path $root 'src/a.cs'); 'r' | Set-Content (Join-Path $root '.specify/reviews/blind-review.md')
+        Push-Location $root; git config user.email t@t; git config user.name t; git add board.json; git commit -q -m base; Pop-Location
+        (Invoke-Script $root 'commit-work.ps1' @('-Id', '9', '-What', 'fix')).code | Should -Be 0
+        @(git -C $root show --name-only --format= HEAD) | Should -Be @('src/a.cs')
+    }
+    It 'reads the open findings count when a sentence follows it' {
+        $f = Join-Path ([IO.Path]::GetTempPath()) "bf-$([guid]::NewGuid().ToString('N').Substring(0,8)).md"
+        "- gap | x | y`n`nOpen findings: 2`n`nThe change is not done." | Set-Content $f
+        $r = Invoke-Script ([IO.Path]::GetTempPath()) 'open-findings.ps1' @('-File', $f)
+        $r.out | Should -Match 'has 2 open findings'
+        "Open findings: 0`n`nAll clear." | Set-Content $f
+        (Invoke-Script ([IO.Path]::GetTempPath()) 'open-findings.ps1' @('-File', $f)).code | Should -Be 0
+    }
+    It 'commits and reviews in the right order in nkda-bug' {
+        $t = Get-Content (Join-Path $PSScriptRoot '..\..\workflows\bug\workflow.yml') -Raw
+        foreach ($p in @(@('id: fix-workspace', "id: fix`n"), @('id: done', 'id: commit-fix'), @('id: commit-test', 'id: blind-review'), @('id: completion-report', 'id: open-pr'))) { $t.IndexOf($p[0]) | Should -BeLessThan $t.IndexOf($p[1]) }
+        $t | Should -Match 'confidence\.md exactly\. Arguments: gate=output'
+    }
+}
+
 Describe 'Items of a parent move with the parent (childShifts)' {
     It 'refines and specifies a child by inheritance from its parent, and builds it once the parent is in Building' {
         $p = Item 1 'Refining'; $c = Item 2 'Approved'; $c.parent = 1

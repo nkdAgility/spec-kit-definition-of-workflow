@@ -35,7 +35,13 @@ switch ($Check) {
     }
     'done' {
         Push-Location $Root
-        try { & $run 'done-checks.ps1' @('-Base', $Base); & $run 'docs-check.ps1' @() } finally { Pop-Location }
+        try {
+            # Nothing is done until something changed: an empty change passes build, tests and docs trivially (#3388).
+            $changed = @(@(git diff --name-only "$Base...HEAD" 2>$null) + @(git diff --name-only HEAD 2>$null) + @(git ls-files --others --exclude-standard 2>$null) |
+                Where-Object { $_ -and $_ -notmatch '^(specs/|\.specify/|\.[^/]+/worktrees/)' } | Sort-Object -Unique)
+            if (-not $changed.Count) { $failures.Add("no change: nothing outside specs/ and .specify/ differs from $Base, so there is nothing to build, test or review. Make the fix the approved spec describes.") }
+            & $run 'done-checks.ps1' @('-Base', $Base); & $run 'docs-check.ps1' @()
+        } finally { Pop-Location }
     }
     'validate' { & $run 'pr-check.ps1' @('-Id', $Id, '-Root', $Root) }
     'building' {

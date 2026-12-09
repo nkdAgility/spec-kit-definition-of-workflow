@@ -105,3 +105,5 @@
 - 2026-12-07: No new work is started on a repo that has an open PR. A sync to ADMT or ADMP updates the open sync PR's branch, or waits for it to merge, and never opens a second PR (the operator).
 
 - 2026-12-07: All work in hand is finished before any new work is started. No exceptions (the operator).
+
+- 2026-12-09: Every merge this session does is an admin merge (gh pr merge <n> --admin --merge), never the merge queue or auto-merge; a sync PR to ADMT or ADMP is admin merged as soon as it is opened, without asking (the operator).

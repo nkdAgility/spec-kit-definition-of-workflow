@@ -393,6 +393,7 @@ Describe 'Passing Output Done and Outcome Done' {
         $sd = Join-Path $root '.specify/extensions/engineering-checks/scripts'; New-Item -ItemType Directory -Force $sd | Out-Null
         "'ran' | Set-Content (Join-Path '$root' 'ran.txt'); exit 0" | Set-Content (Join-Path $sd 'done-checks.ps1')
         "exit 0" | Set-Content (Join-Path $sd 'docs-check.ps1')
+        "exit 0" | Set-Content (Join-Path $sd 'review-done.ps1')
         $x = Ctx $root
         $r = Move-WorkItem -Config $x.cfg -Id 1 -To 'In review' -Reason 't' -Adapter $x.ad -Root $root -WhatIf
         $r.ok | Should -BeTrue

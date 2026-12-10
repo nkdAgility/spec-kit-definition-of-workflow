@@ -173,6 +173,18 @@ function New-GitHubBoardAdapter {
             if ($list.Count -ge 5000) { throw 'more than 5000 open issues; the inventory would be incomplete' }
             $st = if ($list) { & $statusOf @($list | ForEach-Object { [int]$_.number }) } else { @{} }
             $items = @($list | ForEach-Object { & $toItem $_ $st[[int]$_.number] })
+            # Each item's parent, so the WIP count treats a parent and its items as one slot (an item of a parent
+            # counted on its own filled Building and stopped a WP moving in). A failed read leaves parents unset.
+            $par = @{}; $after = $null
+            do {
+                $cur = if ($after) { ", after:`"$after`"" } else { '' }
+                $raw = gh api graphql -f query="{repository(owner:`"$owner`",name:`"$name`"){issues(states:OPEN,first:100$cur){pageInfo{hasNextPage endCursor} nodes{number parent{number}}}}}" 2>$null
+                if ($LASTEXITCODE -ne 0 -or -not $raw) { break }
+                $pg = ($raw | ConvertFrom-Json).data.repository.issues
+                foreach ($n in @($pg.nodes)) { if ($n.parent) { $par[[int]$n.number] = [int]$n.parent.number } }
+                $after = if ($pg.pageInfo.hasNextPage) { $pg.pageInfo.endCursor } else { $null }
+            } while ($after)
+            foreach ($it in $items) { if ($par.ContainsKey([int]$it.id)) { $it.parent = $par[[int]$it.id] } }
             $cache.items = $items; $cache.at = Get-Date
             $items
         }.GetNewClosure()

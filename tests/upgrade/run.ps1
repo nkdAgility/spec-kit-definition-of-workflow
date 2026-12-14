@@ -28,7 +28,7 @@ try {
 
     # 1. Each overlay resolves against the stock workflow (a missing anchor fails here).
     $expect = @{
-        speckit = 'nkda-intake','specify','nkda-challenge','nkda-challenge-clean','plan','nkda-define-e2e-scenarios','nkda-spec-to-item','nkdatype','nkda-full-bar','nkda-api-story','nkda-mcp-story','nkda-personas','nkda-refactor-assessment','nkda-specified','review-plan','nkda-spec-agreed','nkda-ready','tasks','implement','nkda-docs-check','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkda-e2e-proof','nkda-open-pr','nkda-merge-queue'
+        speckit = 'nkda-intake','specify','nkda-challenge','nkda-challenge-clean','plan','nkda-define-e2e-scenarios','nkda-spec-to-item','nkdatype','nkda-full-bar','nkda-api-story','nkda-mcp-story','nkda-personas','nkda-refactor-assessment','nkda-specified','review-plan','nkda-spec-agreed','nkda-ready','tasks','nkda-analyze','nkda-analyze-clean','implement','nkda-docs-check','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkda-e2e-proof','nkda-open-pr','nkda-merge-queue'
         bugfix  = 'nkda-intake','assess','nkda-bug-to-item','nkda-define-e2e-scenarios','nkda-auto-approve','nkda-specified','review-assessment','nkda-spec-agreed','nkda-ready','fix','test','nkda-docs-check','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkda-e2e-proof','nkda-open-pr','nkda-merge-queue'
         assess  = 'nkda-intake','intake','research','define','shape','nkda-challenge','nkda-challenge-clean','decide','review-verdict'
     }
@@ -40,7 +40,7 @@ try {
 
     Spec workflow add (Join-Path $repo 'workflows\refine\workflow.yml') | Out-Null; Check 'refine workflow installs' ($code -eq 0)
     $steps = Spec workflow resolve nkda-refine | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
-    Check 'refine workflow resolves' (($steps -join ',') -eq 'intake,refine,approve-wp,refined')
+    Check 'refine workflow resolves' (($steps -join ',') -eq 'intake,refining,refine,approve-wp,refined')
     Spec workflow add (Join-Path $repo 'workflows\adopt\workflow.yml') | Out-Null; Check 'adopt workflow installs' ($code -eq 0)
     $steps = Spec workflow resolve nkda-adopt | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
     Check 'adopt workflow resolves' (($steps -join ',') -eq 'board,docs-plan,approve-docs,docs-apply,reconcile-plan,approve-reconcile,reconcile-apply,carry-over,check')

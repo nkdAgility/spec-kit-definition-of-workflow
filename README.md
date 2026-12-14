@@ -2,7 +2,7 @@
 
 The shared Spec Kit pieces for nkdAgility engineering and content work. The spec is in `spec/`, and its layout is in `spec/layout.md`.
 
-Spec Kit is pinned in `tests/upgrade/speckit-version.txt` (now v1.4.1).
+Spec Kit is pinned in `tests/upgrade/speckit-version.txt` (now v1.5.0).
 
 ## What is built
 
@@ -16,7 +16,7 @@ Spec Kit is pinned in `tests/upgrade/speckit-version.txt` (now v1.4.1).
 | `engineering` preset | `presets/engineering/` | Built. Wraps stock `specify` (the Agreed gate) and `implement` (Definition of Done). |
 | Engineering overlays | `workflows/overlays/` | Built for `speckit`, `bugfix` and `assess`. |
 | `engineering` bundle | `bundles/engineering/` | Manifest written. Installing it needs the catalogues, which need a release. |
-| Upgrade test | `tests/upgrade/run.ps1`, `.github/workflows/upgrade-test.yml` | Built. Passes on v1.4.1. |
+| Upgrade test | `tests/upgrade/run.ps1`, `.github/workflows/upgrade-test.yml` | Built. Passes on v1.5.0. |
 | `architecture`, `testing`, `docs` extensions | | Not built yet. |
 | `content` extension, preset, `content-item` workflow and bundle | | Not built yet. |
 | Catalogues | `catalogs/` | Not built yet. They need a first release to point at. |

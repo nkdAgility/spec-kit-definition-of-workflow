@@ -138,6 +138,17 @@ if ($missing) {
     [IO.File]::WriteAllText($setPath, ($set | ConvertTo-Json -Depth 20) + "`n"); "allowed in .claude/settings.json: $($missing -join ', ')"
 }
 
+# .specify/nkda-version.json: the nkda-speckit version this sync copied (GitVersion, from nkda-speckit's history) and the
+# Spec Kit version nkda-speckit is pinned to, so each repo says what it runs.
+if ($commit) {
+    $ver = "$(dotnet-gitversion $src /showvariable SemVer 2>$null)".Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $ver) { Write-Error 'dotnet-gitversion failed: install it with "dotnet tool install -g GitVersion.Tool"'; exit 1 }
+    $pin = (Get-Content (Join-Path $src 'tests/upgrade/speckit-version.txt')).Trim().TrimStart('v')
+    $vf = Join-Path $Target '.specify/nkda-version.json'
+    [IO.File]::WriteAllText($vf, ([ordered]@{ nkdaSpeckit = $ver; nkdaCommit = $commit; speckit = $pin } | ConvertTo-Json) + "`n")
+    "nkda-speckit $ver, Spec Kit $pin"
+}
+
 $drift = Get-SharedDrift $src $Target
 if ($drift.Count) { $drift | ForEach-Object { Write-Error "still differs: $_" -ErrorAction Continue }; exit 1 }
 "shared files in step with $src$(if ($commit) { " at $($commit.Substring(0, 7))" })"

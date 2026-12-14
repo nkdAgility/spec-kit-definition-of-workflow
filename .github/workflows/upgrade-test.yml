@@ -14,6 +14,23 @@ on:
         required: false
 
 jobs:
+  # Daily: an issue when the pin is behind the latest Spec Kit release, or an adopting repo is off the pin.
+  version-drift:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: dotnet tool install -g GitVersion.Tool
+      - name: Check Spec Kit and nkda-speckit versions
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.DRIFT_TOKEN || github.token }}
+        run: ./tests/upgrade/drift.ps1 -Issue
   upgrade-test:
     runs-on: windows-latest
     strategy:

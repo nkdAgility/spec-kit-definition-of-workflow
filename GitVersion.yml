@@ -1,0 +1,4 @@
+# nkda-speckit's version: every commit on main is a release, its patch counted from the last tag (or next-version).
+# Bump minor or major with "+semver: minor" / "+semver: major" in a commit message.
+workflow: TrunkBased/preview1
+next-version: 1.0.0

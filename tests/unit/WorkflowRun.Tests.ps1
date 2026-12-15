@@ -153,6 +153,15 @@ Describe 'the end-to-end proof is bound to the head commit (#266)' {
         Get-E2EProofProblem $cfg 18 "$(git -C $r rev-parse HEAD)".Trim() $r | Should -Match 'code has changed since'
         Get-E2EProofProblem @{} 18 'x' | Should -BeNullOrEmpty
     }
+    It 'never records a targeted run as the proof' {
+        $r = New-Repo @((Item 20 'Building'))
+        $env:NKDA_PROOF_TARGETED = '1'
+        try { $o = Invoke-Script $r 'record-proof.ps1' @('-Id', '20', '-Summary', 'one test') } finally { Remove-Item Env:NKDA_PROOF_TARGETED }
+        $o.code | Should -Be 0
+        Import-Module (Join-Path $script:scripts '..\workflow\Workflow.psm1') -Force
+        & (Get-Module Workflow) { param($x) $script:StoreRoot = $x } $r
+        Get-E2EProofProblem @{ e2eProof = 'x' } 20 "$(git -C $r rev-parse HEAD)".Trim() $r | Should -Match 'no end-to-end proof is recorded'
+    }
     It 'refuses to record a proof with uncommitted changes' {
         $r = New-Repo @((Item 19 'Building'))
         git -C $r add -A; git -C $r -c user.name=t -c user.email=t@t commit -q -m files

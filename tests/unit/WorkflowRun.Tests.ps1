@@ -147,8 +147,10 @@ Describe 'the end-to-end proof is bound to the head commit (#266)' {
         $head = "$(git -C $r rev-parse HEAD)".Trim()
         & (Get-Module Workflow) { param($x) $script:StoreRoot = $x } $r
         Get-E2EProofProblem $cfg 18 $head | Should -BeNullOrEmpty
-        git -C $r -c user.name=t -c user.email=t@t commit -q --allow-empty -m next
-        Get-E2EProofProblem $cfg 18 "$(git -C $r rev-parse HEAD)".Trim() | Should -Match 'not on the head commit'
+        Set-Content (Join-Path $r 'notes.md') 'a doc change'; git -C $r add notes.md; git -C $r -c user.name=t -c user.email=t@t commit -q -m docs
+        Get-E2EProofProblem $cfg 18 "$(git -C $r rev-parse HEAD)".Trim() $r | Should -BeNullOrEmpty
+        New-Item -ItemType Directory -Force (Join-Path $r 'src') | Out-Null; Set-Content (Join-Path $r 'src/a.cs') 'class A {}'; git -C $r add src; git -C $r -c user.name=t -c user.email=t@t commit -q -m code
+        Get-E2EProofProblem $cfg 18 "$(git -C $r rev-parse HEAD)".Trim() $r | Should -Match 'code has changed since'
         Get-E2EProofProblem @{} 18 'x' | Should -BeNullOrEmpty
     }
     It 'refuses to record a proof with uncommitted changes' {

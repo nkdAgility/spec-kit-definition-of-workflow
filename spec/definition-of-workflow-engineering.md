@@ -131,7 +131,7 @@ For Output Done, the automated checks are the build, the tests and the docs chec
 A worker delivers one outcome, its Purpose. The item's record, `specs/<issue>-<name>/item.md`, opens with it, in one or two sentences, and with the `paths` the item may edit. Refining writes both, and the operator agrees them when he agrees the spec.
 
 - Asked for something outside it, the worker answers: "This worker is working on {Purpose}; {the ask} is outside it. Do you want to add it to my scope?" It acts only on a yes, then adds it to the Purpose.
-- It hands back only what is outside the Purpose or an extra it can finish without. That goes on the item as a proposed follow-up.
+- A problem it finds while working on its item is its to fix within it: a bug, a gap, a leftover or a failing test. Only a problem too large for the item goes to the operator, through the manager, and the operator decides.
 - A bug or a required refactor is never handed back: the Definition of Done places it.
 
 Product code (`productPaths` in `.specify/memory/workflow.json`) is changed only for an item in Building, Validating or In review, which it reaches only through Refining, the operator's approval of the spec and the Agreed gate. The guard blocks any other edit to it, including one on a branch with no item.
@@ -158,7 +158,7 @@ The guard enforces this. Before an edit, or a shell command that writes, on a br
    - grouped with other options into one **WP**;
    - a **Bug** or a **Product Backlog Item**: the AI creates the new issue and closes the Feedback with a link;
    - **nothing**: the reason is recorded, and it goes to Removed.
-3. Feedback from another agent becomes a backlog item when it arrives. The session that receives it files it on its repo's board, in Proposed, in the agent's words, before replying or acting on it. Nothing is kept only in a chat or a session. What is left is read from the backlog: when asked what remains, the answer is the board's open items.
+3. No agent creates an issue without the operator's explicit approval in chat. Feedback from another agent is not filed: a problem it found is fixed by the item that found it. Nothing is kept only in a chat or a session. What is left is read from the backlog: when asked what remains, the answer is the board's open items.
 
 **Briefs and issues.** A brief, an issue and a Refining record describe the problem only: what happens, where, and the evidence for it. They name no solution, design or fix. A worker treats its brief as a claim, never as the truth: it sets aside any solution the brief names, finds the actual problem, checks it against the system and the evidence, and assesses it itself.
 

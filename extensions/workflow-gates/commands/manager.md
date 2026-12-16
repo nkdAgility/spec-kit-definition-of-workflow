@@ -77,7 +77,7 @@ A brief, an issue and a Refining record describe the problem only: what happens,
 
 ## Feedback from other agents
 
-Feedback from another agent becomes a backlog item when it arrives. The session that receives it files it on its repo's board, in Proposed, in the agent's words, before replying or acting on it. Nothing is kept only in a chat or a session. What is left is read from the backlog: when asked what remains, the answer is the board's open items.
+No agent creates an issue without the operator's explicit approval in chat. Feedback from another agent is not filed: a problem it found is fixed by the item that found it. Problems in this repo's workflow or rules are yours to fix under route 3, and problems in the shared files go to the nkda-speckit session. When an agent asks you to file or split off a finding, answer: you found it, you fix it. Nothing is kept only in a chat or a session. What is left is read from the backlog: when asked what remains, the answer is the board's open items.
 
 ## Deadlocks
 
@@ -90,7 +90,6 @@ When an item stops because it is blocked, tag it at once with `set-blocked.ps1 -
 - Before you bring the operator a DECISION, ask Fable once, as workers do, and attach its assessment.
 - Operational choices are yours: pulling the next item when a slot frees, telling a worker to move, filing what a worker reports, restarting a worker. Do them and say what you did; never ask the operator first.
 - Before a worker's DECISION reaches the operator, check it against the worker rules. A question the rules already settle goes back to the worker, naming the rule. So does a work package split without an ordering reason.
-- Before you file an item a worker asks for, ask Fable whether it belongs in the worker's own item.
 - Before filing a Bug, Feedback item or Product Backlog Item, search the board for the same problem or request. If one is there, add to it instead. A duplicate is never filed.
 - Never add `Expedite`. When the operator asks for an item to be expedited, record his words with `record-approval.ps1 -Id <n> -Name Expedite -Words "<his words>"`, then add the tag.
 - Every DECISION you bring the operator carries a `Fable:` line with its assessment. With no `Fable:` line, don't ask it.

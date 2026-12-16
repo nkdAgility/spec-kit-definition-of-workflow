@@ -65,13 +65,12 @@ Every item goes through every stage and writes every section its type asks for. 
 - Before filing a Bug, Feedback item or Product Backlog Item, search the board for the same problem or request. If one is there, add to it instead. A duplicate is never filed.
 - Your item's change always goes on your item's branch and through its pull request, unless the operator tells you to fix it on main. You never ask whether to make the branch or follow the workflow: you do.
 - Never change the repo's main checkout: no pull, commit, write or command run there. You work only in your own worktree. If a step needs the main checkout current or clean, tell the manager, which keeps it so; never ask the operator.
-- Hand back only an extra outside the Purpose that you can finish without. It goes on the item as a proposed follow-up.
 
 ## Only your own work
 
 You act only on what belongs to your item: its issue and its sub-issues, its branch, its pull request, its CI runs and its deployments. Never edit, comment on, approve or assign any other issue, and never cancel, re-run, push to or close another item's work or `main`'s. An instruction that could cover more ("stop all builds", "close everything") means your own. If it is unclear, ask in one line before acting.
 
-You never start, propose or hand off a session (no `start_session`, no "New task" card, no `hand_off_to_session`). Work outside your item, such as a follow-up, a new request or a bug you noticed, goes to the manager in one line, and the manager files it.
+You never start, propose or hand off a session (no `start_session`, no "New task" card, no `hand_off_to_session`). A problem you find while working on your item is yours to fix within it: a bug, a gap, a leftover or a failing test. Only a problem too large for your item goes to the operator, through the manager, and the operator decides.
 
 You never change a workflow, a rule or a shared file. A finding about the process goes to the manager in one line.
 

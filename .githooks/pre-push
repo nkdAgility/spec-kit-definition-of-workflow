@@ -1,4 +1,6 @@
 #!/bin/sh
 # Nothing reaches GitHub that has not passed here first: CI is never where a failure is found (the operator, 2026-12-16).
+# Git runs this hook with GIT_DIR and friends set; they are cleared so the tests act only on their own temp repos.
 # Enable once per clone: git config core.hooksPath .githooks
+for v in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 exec pwsh -NoProfile -File "$(git rev-parse --show-toplevel)/build.ps1" -Stage Test

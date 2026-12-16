@@ -129,8 +129,15 @@ if ($Stage -contains 'Test') {
     $nogh = Join-Path $root 'dist/no-gh'; New-Item -ItemType Directory -Force $nogh | Out-Null
     'Write-Error "real gh called from a test (gh $args): give the test a stand-in gh (tests/unit/TestHelpers.ps1)"; exit 1' | Set-Content (Join-Path $nogh 'ghstub.ps1')
     . (Join-Path $root 'tests/unit/TestHelpers.ps1'); New-GhShim $nogh
+    # No test touches this repo. A git hook (pre-push) runs with GIT_DIR and friends set, and with them a test's
+    # `git -C <temp repo>` acts on this repo instead: it once committed fixtures here and pushed them to main. So every
+    # GIT_* variable is cleared for the run, and the run fails if this repo's refs or config changed during it.
+    $gitVars = @(Get-ChildItem env: | Where-Object Name -like 'GIT_*'); $gitVars | ForEach-Object { Remove-Item "env:$($_.Name)" }
+    $repoState = { "$(git -C $root for-each-ref --format='%(refname) %(objectname)' 2>$null)|$(git -C $root config --local --list 2>$null)|$(git -C $root rev-parse HEAD 2>$null)" }
+    $before = & $repoState
     $oldPath = $env:PATH; $env:PATH = Join-BinPath $nogh
-    try { $r = Invoke-Pester -Configuration $cfg } finally { $env:PATH = $oldPath }
+    try { $r = Invoke-Pester -Configuration $cfg } finally { $env:PATH = $oldPath; $gitVars | ForEach-Object { Set-Item "env:$($_.Name)" $_.Value } }
+    if ((& $repoState) -ne $before) { throw "a test changed this repository's refs or git config: find it before anything is pushed (git reflog, git config --local --list)." }
     if ($r.FailedCount -gt 0 -or $r.FailedContainersCount -gt 0) { throw "$($r.FailedCount) test(s) failed." }
     $lint = @(Test-Manifests)
     if ($lint.Count) { $lint | ForEach-Object { Write-Host "lint: $_" -ForegroundColor Red }; throw "$($lint.Count) manifest problem(s)." }

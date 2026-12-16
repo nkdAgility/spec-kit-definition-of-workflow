@@ -181,7 +181,7 @@ if ($Stage -contains 'Package') {
 }
 
 if ($Stage -contains 'Upgrade') {
-    $a = @(); if ($SpecKit) { $a = @('-SpecKit', $SpecKit) }
+    $a = @{}; if ($SpecKit) { $a['SpecKit'] = $SpecKit }  # a hashtable: an array would pass '-SpecKit' as a value
     & (Join-Path $root 'tests/upgrade/run.ps1') @a
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }

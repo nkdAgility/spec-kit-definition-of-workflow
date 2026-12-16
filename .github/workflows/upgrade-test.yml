@@ -56,7 +56,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $args = @()
-          if ('${{ inputs.speckit }}') { $args += @('-SpecKit', '${{ inputs.speckit }}') }
-          elseif ('${{ matrix.speckit }}' -eq 'latest') { $args += @('-SpecKit', 'latest') }
-          ./tests/upgrade/run.ps1 @args
+          $p = @{}  # a hashtable: splatting an array passes '-SpecKit' as a value, not a parameter
+          if ('${{ inputs.speckit }}') { $p['SpecKit'] = '${{ inputs.speckit }}' }
+          elseif ('${{ matrix.speckit }}' -eq 'latest') { $p['SpecKit'] = 'latest' }
+          ./build.ps1 -Stage Upgrade @p

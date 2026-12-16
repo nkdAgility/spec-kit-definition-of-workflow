@@ -1,12 +1,13 @@
 BeforeAll {
-    $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-    Import-Module (Join-Path $repo 'extensions\workflow-gates\workflow\Workflow.psm1') -Force
-    $script:guard = Join-Path $repo 'extensions\workflow-gates\scripts\guard.ps1'
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+    Import-Module (Join-Path $repo 'extensions/workflow-gates/workflow/Workflow.psm1') -Force
+    $script:guard = Join-Path $repo 'extensions/workflow-gates/scripts/guard.ps1'
 
     function New-Board([object[]]$Items) {
         $root = Join-Path ([IO.Path]::GetTempPath()) "wf-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force (Join-Path $root '.specify/memory') | Out-Null
-        $cfg = Get-Content (Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+        $cfg = Get-Content (Join-Path $repo 'extensions/workflow-gates/workflow/workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
         $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
         $cfg | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root '.specify/memory/workflow.json')
         @{ items = @($Items) } | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root 'board.json')
@@ -59,7 +60,7 @@ switch ($a[2]) {
 $db | ConvertTo-Json -Depth 8 | Set-Content $store
 exit 0
 '@ | Set-Content "$ar/bin/ghstub.ps1"
-        "@pwsh -NoProfile -File `"%~dp0ghstub.ps1`" %*" | Set-Content "$ar/bin/gh.cmd"
+        New-GhShim "$ar/bin"
         function New-DocsRepo($mode) {
             $r = Join-Path $ar "repo-$([guid]::NewGuid().ToString('N').Substring(0,6))"
             New-Item -ItemType Directory -Force "$r/.specify/memory", "$r/specs/7-thing/checklists" | Out-Null
@@ -70,7 +71,7 @@ exit 0
             "- [x] ok" | Set-Content "$r/specs/7-thing/checklists/requirements.md"
             $r
         }
-        $script:oldPath = $env:PATH; $env:PATH = "$ar\bin;$env:PATH"
+        $script:oldPath = $env:PATH; $env:PATH = Join-BinPath "$ar/bin"
     }
     AfterAll { $env:PATH = $oldPath; Remove-Item -Recurse -Force $ar -ErrorAction SilentlyContinue }
     BeforeEach { Remove-Item "$ar/bin/artifacts.json" -ErrorAction SilentlyContinue }
@@ -101,7 +102,7 @@ exit 0
         Get-ItemEvidence @{ id = 7; body = ''; comments = @() } $r | Should -Match 'Spec agreed: yes'
     }
     It 'publish-item-docs.ps1 publishes the current item, and does nothing with files' {
-        $s = Join-Path $repo 'extensions\workflow-gates\scripts\publish-item-docs.ps1'
+        $s = Join-Path $repo 'extensions/workflow-gates/scripts/publish-item-docs.ps1'
         foreach ($mode in 'artifacts', $null) {
             $r = New-DocsRepo $mode
             New-Item -ItemType Directory -Force "$r/.specify/items" | Out-Null
@@ -123,7 +124,7 @@ Describe 'States are the repo''s own; only the four categories are core' {
         function New-SmallBoard($states, $order, [object[]]$Items) {
             $root = Join-Path ([IO.Path]::GetTempPath()) "sm-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             New-Item -ItemType Directory -Force (Join-Path $root '.specify/memory') | Out-Null
-            $cfg = Get-Content (Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+            $cfg = Get-Content (Join-Path $repo 'extensions/workflow-gates/workflow/workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
             $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
             $cfg.states = $states; $cfg.orderBeforeMerge = $order; $cfg.orderAfterMerge = $order; $cfg.Remove('parentOrder')
             $cfg.shifts = @{ 'Proposed>Doing' = @{ name = 'Start'; checks = @() }; 'Doing>Done' = @{ name = 'Finish'; checks = @() }; '*>Removed' = @{ name = 'Remove'; checks = @() } }
@@ -381,7 +382,7 @@ Describe 'Passing Output Done and Outcome Done' {
     It 'does not move an item whose build or tests fail to In review' {
         $root = New-Board @(Item 1 'Building' (Ev 99))
         $sd = Join-Path $root '.specify/extensions/workflow-gates/scripts'; New-Item -ItemType Directory -Force $sd, (Join-Path $root 'src') | Out-Null
-        Copy-Item (Join-Path $repo 'extensions\workflow-gates\scripts\done-checks.ps1') $sd
+        Copy-Item (Join-Path $repo 'extensions/workflow-gates/scripts/done-checks.ps1') $sd
         "exit 0" | Set-Content (Join-Path $sd 'docs-check.ps1')
         '{ "build": "exit 7", "test": "exit 0" }' | Set-Content (Join-Path $root '.specify/memory/done-checks.json')
         Push-Location $root
@@ -434,7 +435,7 @@ Describe 'Sync-ItemWatch: questions and blocked' {
         (Sync-ItemWatch -Config $x.cfg -Id 1 -Adapter $x.ad -Root $root).newComments | Should -Be 0
     }
     It 'accepts -Once: each run of watch.ps1 is one look (#44)' {
-        (Get-Command (Join-Path $repo 'extensions\workflow-gates\scripts\watch.ps1')).Parameters.Keys | Should -Contain 'Once'
+        (Get-Command (Join-Path $repo 'extensions/workflow-gates/scripts/watch.ps1')).Parameters.Keys | Should -Contain 'Once'
     }}
 
 Describe 'A parent: one spec, its items wait in Approved and move with their WP' {
@@ -515,7 +516,7 @@ Describe 'Adoption: reconcile dry run and apply' {
 
 Describe 'docs-check: the docs are reconciled into docs/specs/' {
     BeforeAll {
-        $script:docsCheck = Join-Path $repo 'extensions\workflow-gates\scripts\docs-check.ps1'
+        $script:docsCheck = Join-Path $repo 'extensions/workflow-gates/scripts/docs-check.ps1'
         function New-Repo {
             $r = Join-Path ([IO.Path]::GetTempPath()) "dc-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             New-Item -ItemType Directory -Force "$r/src/conn", "$r/docs/specs/connectors", "$r/.specify/items", "$r/.specify/wkr" | Out-Null
@@ -853,38 +854,46 @@ Describe 'guard: draft step follows where the write lands' {
         git -C "$gd/repo" init -q 2>$null
         $script:gdBranch = git -C "$gd/repo" symbolic-ref --short HEAD
         # A stand-in gh: says the branch has a ready pull request (REST), and logs every call.
-        $script:gdApi = "if `"%1`"==`"api`" echo [{`"number`":7,`"draft`":false,`"state`":`"open`",`"head`":{`"ref`":`"$gdBranch`"}}]"
-        "@echo off`r`necho %* >> `"$gd\gh.log`"`r`n$gdApi`r`nexit /b 0" | Set-Content "$gd/bin/gh.cmd"
+        function Set-GdStub([switch]$Hint) {
+            $pr = '[{"number":7,"draft":false,"state":"open","head":{"ref":"' + $gdBranch + '"}}]'
+            $h = if ($Hint) { "if (`$args[0] -eq 'api') { [Console]::Error.WriteLine('hint: use gh event listen instead of polling') }" } else { '' }
+            @"
+Add-Content '$gd/gh.log' (`$args -join ' ')
+if (`$args[0] -eq 'api') { '$pr' }
+$h
+exit 0
+"@ | Set-Content "$gd/bin/ghstub.ps1"
+        }
+        Set-GdStub; New-GhShim "$gd/bin"
         function Invoke-G($cmd) {
             Remove-Item "$gd/gh.log", "$gd/repo/.git/nkda-guard-pr.json" -ErrorAction SilentlyContinue
-            $old = $env:PATH; $env:PATH = "$gd\bin;$old"
-            try { @{ tool_name = 'PowerShell'; cwd = "$gd\repo"; tool_input = @{ command = $cmd } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null | Out-Null }
+            $old = $env:PATH; $env:PATH = Join-BinPath "$gd/bin" $old
+            try { @{ tool_name = 'PowerShell'; cwd = "$gd/repo"; tool_input = @{ command = $cmd } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>$null | Out-Null }
             finally { $env:PATH = $old }
             if (Test-Path "$gd/gh.log") { Get-Content "$gd/gh.log" -Raw } else { '' }
         }
     }
     AfterAll { Remove-Item $gd -Recurse -Force -ErrorAction SilentlyContinue }
-    It 'leaves the pull request alone for a write outside the repo' -Skip:(-not $IsWindows) {
-        Invoke-G "Remove-Item '$gd\elsewhere\x.txt'" | Should -Not -Match 'ready 7 --undo'
+    It 'leaves the pull request alone for a write outside the repo' {
+        Invoke-G "Remove-Item '$gd/elsewhere\x.txt'" | Should -Not -Match 'ready 7 --undo'
     }
-    It 'marks it draft for a write inside the repo, and for git' -Skip:(-not $IsWindows) {
-        Invoke-G "Set-Content '$gd\repo\a.txt' 'x'" | Should -Match 'ready 7 --undo'
+    It 'marks it draft for a write inside the repo, and for git' {
+        Invoke-G "Set-Content '$gd/repo\a.txt' 'x'" | Should -Match 'ready 7 --undo'
         Invoke-G 'git commit -m x' | Should -Match 'ready 7 --undo'
     }
-    It 'still reads the pull request when gh writes a hint to stderr (gh 2.106)' -Skip:(-not $IsWindows) {
-        $stub = Get-Content "$gd/bin/gh.cmd" -Raw
+    It 'still reads the pull request when gh writes a hint to stderr (gh 2.106)' {
         try {
-            "@echo off`r`necho %* >> `"$gd\gh.log`"`r`n$gdApi`r`nif `"%1`"==`"api`" echo hint: use gh event listen instead of polling 1>&2`r`nexit /b 0" | Set-Content "$gd/bin/gh.cmd"
-            Invoke-G "Set-Content '$gd\repo\a.txt' 'x'" | Should -Match 'ready 7 --undo'
-        } finally { $stub | Set-Content "$gd/bin/gh.cmd" -NoNewline }
+            Set-GdStub -Hint
+            Invoke-G "Set-Content '$gd/repo\a.txt' 'x'" | Should -Match 'ready 7 --undo'
+        } finally { Set-GdStub }
     }
-    It 'leaves the pull request alone for a clean-up outside the repo followed by read-only git (#145)' -Skip:(-not $IsWindows) {
-        Invoke-G "Remove-Item -Recurse -Force '$gd\elsewhere\x'; git worktree list | Select-String 'x'; git status -s" | Should -Not -Match 'ready 7 --undo'
+    It 'leaves the pull request alone for a clean-up outside the repo followed by read-only git (#145)' {
+        Invoke-G "Remove-Item -Recurse -Force '$gd/elsewhere\x'; git worktree list | Select-String 'x'; git status -s" | Should -Not -Match 'ready 7 --undo'
     }
-    It 'still marks the pull request draft when the same command also commits' -Skip:(-not $IsWindows) {
-        Invoke-G "Remove-Item -Recurse -Force '$gd\elsewhere\x'; git commit -m x" | Should -Match 'ready 7 --undo'
+    It 'still marks the pull request draft when the same command also commits' {
+        Invoke-G "Remove-Item -Recurse -Force '$gd/elsewhere\x'; git commit -m x" | Should -Match 'ready 7 --undo'
     }
-    It 'leaves the pull request alone for a write to $env:TEMP, quoted, from inside the repo (#3365)' -Skip:(-not $IsWindows) {
+    It 'leaves the pull request alone for a write to $env:TEMP, quoted, from inside the repo (#3365)' {
         Invoke-G 'Remove-Item "$env:TEMP\amtproof-x" -Recurse -Force -ErrorAction SilentlyContinue' | Should -Not -Match 'ready 7 --undo'
         Invoke-G 'Remove-Item ~\scratch-x -Recurse' | Should -Not -Match 'ready 7 --undo'
     }
@@ -907,21 +916,21 @@ if ($args[0] -eq 'api') {
 }
 exit 0
 '@ | Set-Content "$rl/bin/ghstub.ps1"
-        "@pwsh -NoProfile -File `"%~dp0ghstub.ps1`" %*" | Set-Content "$rl/bin/gh.cmd"
+        New-GhShim "$rl/bin"
         $script:cache = "$rl/repo/.git/nkda-guard-pr.json"
         function Set-Mode($m) { $m | Set-Content "$rl/bin/mode.txt" }
         function Reset-Rl { Remove-Item "$rl/bin/gh.log", $cache -ErrorAction SilentlyContinue }
         function Invoke-Rl($o) {
-            $old = $env:PATH; $env:PATH = "$rl\bin;$old"
+            $old = $env:PATH; $env:PATH = Join-BinPath "$rl/bin" $old
             try { $o | ConvertTo-Json -Compress -Depth 5 | pwsh -NoProfile -File $guard 2>$null | Out-Null; $LASTEXITCODE } finally { $env:PATH = $old }
         }
-        function Edit-Rl { Invoke-Rl @{ tool_name = 'Write'; tool_input = @{ file_path = "$rl\repo\a.txt" }; cwd = "$rl\repo" } }
-        function Push-Rl { Invoke-Rl @{ tool_name = 'PowerShell'; tool_input = @{ command = 'git push origin topic/7-x' }; cwd = "$rl\repo" } }
+        function Edit-Rl { Invoke-Rl @{ tool_name = 'Write'; tool_input = @{ file_path = "$rl/repo\a.txt" }; cwd = "$rl/repo" } }
+        function Push-Rl { Invoke-Rl @{ tool_name = 'PowerShell'; tool_input = @{ command = 'git push origin topic/7-x' }; cwd = "$rl/repo" } }
         function Get-Log { if (Test-Path "$rl/bin/gh.log") { Get-Content "$rl/bin/gh.log" -Raw } else { '' } }
         function Set-OldCache([bool]$Draft) { @{ 'topic/7-x' = @{ found = $true; number = 7; draft = $Draft; at = [datetime]::UtcNow.AddHours(-3).ToString('o') } } | ConvertTo-Json -Depth 4 | Set-Content $cache }
     }
     AfterAll { Remove-Item $rl -Recurse -Force -ErrorAction SilentlyContinue }
-    It 'looks the pull request up through REST, not GraphQL, and marks a ready one draft' -Skip:(-not $IsWindows) {
+    It 'looks the pull request up through REST, not GraphQL, and marks a ready one draft' {
         Reset-Rl; Set-Mode 'ready'
         Edit-Rl | Should -Be 0
         $log = Get-Log
@@ -929,7 +938,7 @@ exit 0
         $log | Should -Not -Match 'graphql|pr view'
         $log | Should -Match 'pr ready 7 --undo'
     }
-    It 'keeps the answer for the branch for 5 minutes' -Skip:(-not $IsWindows) {
+    It 'keeps the answer for the branch for 5 minutes' {
         Reset-Rl; Set-Mode 'draft'
         Edit-Rl | Should -Be 0; Edit-Rl | Should -Be 0
         ([regex]::Matches((Get-Log), 'repos/\{owner\}')).Count | Should -Be 1
@@ -937,17 +946,17 @@ exit 0
         Edit-Rl | Should -Be 0
         ([regex]::Matches((Get-Log), 'repos/\{owner\}')).Count | Should -Be 2
     }
-    It 'on a rate limit with nothing read, lets the edit through and blocks the push' -Skip:(-not $IsWindows) {
+    It 'on a rate limit with nothing read, lets the edit through and blocks the push' {
         Reset-Rl; Set-Mode 'ratelimit'
         Edit-Rl | Should -Be 0
         Push-Rl | Should -Be 2
     }
-    It 'on a rate limit, uses a draft answer whatever its age: the edit and the push go through' -Skip:(-not $IsWindows) {
+    It 'on a rate limit, uses a draft answer whatever its age: the edit and the push go through' {
         Reset-Rl; Set-Mode 'ratelimit'; Set-OldCache $true
         Edit-Rl | Should -Be 0
         Push-Rl | Should -Be 0
     }
-    It 'on a rate limit with a ready answer, blocks only the push until the state can be read, then marks it draft' -Skip:(-not $IsWindows) {
+    It 'on a rate limit with a ready answer, blocks only the push until the state can be read, then marks it draft' {
         Reset-Rl; Set-Mode 'ratelimit'; Set-OldCache $false
         Edit-Rl | Should -Be 0
         Push-Rl | Should -Be 2
@@ -956,7 +965,7 @@ exit 0
         Get-Log | Should -Match 'pr ready 7 --undo'
         Push-Rl | Should -Be 0
     }
-    It 'still blocks the edit on any other error' -Skip:(-not $IsWindows) {
+    It 'still blocks the edit on any other error' {
         Reset-Rl; Set-Mode 'error'
         Edit-Rl | Should -Be 2
     }
@@ -964,9 +973,9 @@ exit 0
 
 Describe 'Every module function a script calls is exported' {
     It 'leaves no script calling a module function it cannot see (restore-item-docs called Get-ItemDocsRepoArgs, 2026-11-30)' {
-        $ext = Join-Path $repo 'extensions\workflow-gates'
+        $ext = Join-Path $repo 'extensions/workflow-gates'
         $exported = @((Get-Module Workflow).ExportedFunctions.Keys)
-        $defined = @(Select-String -Path (Join-Path $ext 'workflow\Workflow.psm1') -Pattern '^function ([\w-]+)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+        $defined = @(Select-String -Path (Join-Path $ext 'workflow/Workflow.psm1') -Pattern '^function ([\w-]+)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
         $missing = foreach ($s in Get-ChildItem (Join-Path $ext 'scripts') -Filter *.ps1) {
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($s.FullName, [ref]$null, [ref]$null)
             $calls = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) | Where-Object {
@@ -1107,7 +1116,7 @@ Describe 'Evidence: the current section and question status' {
 }
 
 Describe 'Gate scripts read their markers strictly' {
-    BeforeAll { $script:scripts = Join-Path $repo 'extensions\workflow-gates\scripts' }
+    BeforeAll { $script:scripts = Join-Path $repo 'extensions/workflow-gates/scripts' }
     It 'open-findings reads only the final line' {
         $f = Join-Path ([IO.Path]::GetTempPath()) "of-$([guid]::NewGuid().ToString('N')).md"
         "Open findings: 0`n- F1 unresolved" | Set-Content $f
@@ -1135,7 +1144,7 @@ Describe 'Second review round' {
         $LASTEXITCODE | Should -Be 2
     }
     It 'applies a single approved file' {
-        $common = Join-Path $repo 'extensions\agent-evidence\scripts'
+        $common = Join-Path $repo 'extensions/agent-evidence/scripts'
         $d = Join-Path ([IO.Path]::GetTempPath()) "ap-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$d/stage", "$d/out" | Out-Null
         'rule' | Set-Content "$d/stage/rules.md"
@@ -1252,7 +1261,7 @@ Describe 'Get-SharedDrift: a missing generated skill' {
 
 Describe 'done-checks.ps1 runs the product checks only for a product change' {
     BeforeAll {
-        $script:dc = Join-Path $repo 'extensions\workflow-gates\scripts\done-checks.ps1'
+        $script:dc = Join-Path $repo 'extensions/workflow-gates/scripts/done-checks.ps1'
         function New-DcRepo {
             $d = Join-Path ([IO.Path]::GetTempPath()) "dc-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             New-Item -ItemType Directory -Force "$d/.specify/memory", "$d/src", "$d/docs" | Out-Null
@@ -1282,7 +1291,7 @@ Describe 'done-checks.ps1 runs the product checks only for a product change' {
 
 Describe 'Review round: done-checks, guard scope, front matter, product outcome, drift' {
     BeforeAll {
-        $script:dc2 = Join-Path $repo 'extensions\workflow-gates\scripts\done-checks.ps1'
+        $script:dc2 = Join-Path $repo 'extensions/workflow-gates/scripts/done-checks.ps1'
         function New-Dc2 {
             $d = Join-Path ([IO.Path]::GetTempPath()) "dc2-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             New-Item -ItemType Directory -Force "$d/.specify/memory", "$d/src", "$d/platform" | Out-Null
@@ -1439,7 +1448,7 @@ Describe 'a failing script check says what failed' {
 
 Describe 'spec-fix.ps1 keeps the approval for a small fix only' {
     BeforeAll {
-        $script:sf = Join-Path $repo 'extensions\workflow-gates\scripts\spec-fix.ps1'
+        $script:sf = Join-Path $repo 'extensions/workflow-gates/scripts/spec-fix.ps1'
         function New-SfRepo {
             $d = Join-Path ([IO.Path]::GetTempPath()) "sf-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             New-Item -ItemType Directory -Force "$d/.specify/items", "$d/specs/1-x" | Out-Null
@@ -1477,7 +1486,7 @@ Describe 'spec-fix.ps1 keeps the approval for a small fix only' {
 
 Describe 'spec-agreed.ps1 binds only the presented version, once' {
     BeforeAll {
-        $script:sa = Join-Path $repo 'extensions\workflow-gates\scripts\spec-agreed.ps1'
+        $script:sa = Join-Path $repo 'extensions/workflow-gates/scripts/spec-agreed.ps1'
         function New-SaRepo {
             $d = Join-Path ([IO.Path]::GetTempPath()) "sar-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/wkr", "$d/specs/001-x" | Out-Null
@@ -1491,7 +1500,7 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
         }
         function Set-SaBoard($d, $type) {
             New-Item -ItemType Directory -Force "$d/.specify/memory" | Out-Null
-            $cfg = Get-Content (Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+            $cfg = Get-Content (Join-Path $repo 'extensions/workflow-gates/workflow/workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
             $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
             $cfg | ConvertTo-Json -Depth 10 | Set-Content "$d/.specify/memory/workflow.json"
             @{ items = @(@{ id = 1; title = 'item 1'; type = $type; state = 'Specifying'; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @(); pr = $null }) } | ConvertTo-Json -Depth 10 | Set-Content "$d/board.json"
@@ -1538,7 +1547,7 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
     It 'presents a spec changed after the approval, which then needs his approval again (#272)' {
         $d = New-SaRepo; Invoke-Sa $d | Should -Be 0
         ("a revised line`n" + (Get-Content "$d/specs/001-x/spec.md" -Raw)) | Set-Content "$d/specs/001-x/spec.md"
-        Push-Location $d; try { pwsh -NoProfile -File (Join-Path $repo 'extensions\workflow-gates\scripts\present-spec.ps1') -Path specs/001-x/spec.md -Id 1 2>$null | Out-Null; $LASTEXITCODE | Should -Be 0 } finally { Pop-Location }
+        Push-Location $d; try { pwsh -NoProfile -File (Join-Path $repo 'extensions/workflow-gates/scripts/present-spec.ps1') -Path specs/001-x/spec.md -Id 1 2>$null | Out-Null; $LASTEXITCODE | Should -Be 0 } finally { Pop-Location }
         Get-SpecApprovalProblem ((Get-Content "$d/.specify/wkr/1.md" -Raw) -replace "`r`n", "`n") $d 1 | Should -Not -BeNullOrEmpty
         Invoke-Sa $d 'approved, the revised version' | Should -Be 0
         Get-SpecApprovalProblem ((Get-Content "$d/.specify/wkr/1.md" -Raw) -replace "`r`n", "`n") $d 1 | Should -BeNullOrEmpty
@@ -1557,7 +1566,7 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
         }
         Test-IsFixedApprovalPhrase 'Approved, build it but keep the old names' | Should -BeFalse
         $r = Join-Path ([IO.Path]::GetTempPath()) "ra-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $r | Out-Null
-        Push-Location $r; try { pwsh -NoProfile -File (Join-Path $repo 'extensions\workflow-gates\scripts\record-approval.ps1') -Id 1 -Name WP -Words 'Approve as written' 2>$null | Out-Null; $LASTEXITCODE | Should -Be 1 } finally { Pop-Location }
+        Push-Location $r; try { pwsh -NoProfile -File (Join-Path $repo 'extensions/workflow-gates/scripts/record-approval.ps1') -Id 1 -Name WP -Words 'Approve as written' 2>$null | Out-Null; $LASTEXITCODE | Should -Be 1 } finally { Pop-Location }
         Test-Path "$r/.specify/manager/board-state.json" | Should -BeFalse
         Remove-Item $r -Recurse -Force
     }
@@ -1616,7 +1625,7 @@ Describe 'spec-agreed.ps1 binds only the presented version, once' {
 
 Describe 'sync-to-repo.ps1 creates a missing generated skill' {
     It 'writes the new command''s skill into a folder that holds the extension''s other skills' {
-        $sync = Join-Path $repo 'scripts\sync-to-repo.ps1'
+        $sync = Join-Path $repo 'scripts/sync-to-repo.ps1'
         $tgt = Join-Path ([IO.Path]::GetTempPath()) "sy-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$tgt/.specify/extensions", "$tgt/.agentdir/skills/speckit-workflow-gates-refine" | Out-Null
         'placeholder' | Set-Content "$tgt/.agentdir/skills/speckit-workflow-gates-refine/SKILL.md"
@@ -1634,7 +1643,7 @@ Describe 'guard: product code only for an item in Building' {
             $d = Join-Path ([IO.Path]::GetTempPath()) "pc-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             New-Item -ItemType Directory -Force "$d/.specify/memory", "$d/.specify/extensions/workflow-gates/workflow", "$d/src", "$d/docs" | Out-Null
             Copy-Item (Join-Path $repo 'extensions/workflow-gates/workflow/*') "$d/.specify/extensions/workflow-gates/workflow/"
-            $cfg = Get-Content (Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+            $cfg = Get-Content (Join-Path $repo 'extensions/workflow-gates/workflow/workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
             $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }; $cfg.productPaths = @('src/')
             $cfg | ConvertTo-Json -Depth 20 | Set-Content "$d/.specify/memory/workflow.json"
             @{ items = @(@{ id = 9; title = 'i'; type = 'Bug'; state = $state; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @(); pr = $null }) } | ConvertTo-Json -Depth 10 | Set-Content "$d/board.json"
@@ -1682,12 +1691,12 @@ Describe 'guard: product code only for an item in Building' {
 
 Describe 'auto-advance: the item moves as soon as its evidence meets the policy' {
     BeforeAll {
-        $script:aa = Join-Path $repo 'extensions\workflow-gates\scripts\auto-advance.ps1'
+        $script:aa = Join-Path $repo 'extensions/workflow-gates/scripts/auto-advance.ps1'
         function New-AaRepo($state, $record) {
             $d = Join-Path ([IO.Path]::GetTempPath()) "aa-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             New-Item -ItemType Directory -Force "$d/.specify/memory", "$d/.specify/items", "$d/.specify/wkr", "$d/.specify/extensions/workflow-gates/workflow" | Out-Null
             Copy-Item (Join-Path $repo 'extensions/workflow-gates/workflow/*') "$d/.specify/extensions/workflow-gates/workflow/"
-            $cfg = Get-Content (Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+            $cfg = Get-Content (Join-Path $repo 'extensions/workflow-gates/workflow/workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
             $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
             $cfg | ConvertTo-Json -Depth 20 | Set-Content "$d/.specify/memory/workflow.json"
             @{ items = @(@{ id = 5; title = 'i'; type = 'Feedback'; state = $state; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @(); pr = $null }) } | ConvertTo-Json -Depth 10 | Set-Content "$d/board.json"
@@ -1790,8 +1799,14 @@ Describe 'guard: the workflow''s own files and here-strings, and intake text wit
     }
     It 'intake reads an item reference from text with spaces and an apostrophe' {
         $d = Join-Path ([IO.Path]::GetTempPath()) "it-$([guid]::NewGuid().ToString('N').Substring(0,6))"; New-Item -ItemType Directory $d | Out-Null
-        $s = Join-Path $repo 'extensions\workflow-gates\scripts\intake.ps1'
-        Push-Location $d; try { cmd /c "pwsh -NoProfile -File $s -Text '#3312 Pipelines - it''s not remapped'" | Out-Null; $code = $LASTEXITCODE } finally { Pop-Location }
+        $s = Join-Path $repo 'extensions/workflow-gates/scripts/intake.ps1'
+        Push-Location $d
+        try {
+            # Through the system's own shell, as an agent's command line reaches it.
+            if ($IsWindows) { cmd /c "pwsh -NoProfile -File $s -Text '#3312 Pipelines - it''s not remapped'" | Out-Null }
+            else { sh -c "pwsh -NoProfile -File '$s' -Text `"#3312 Pipelines - it's not remapped`"" | Out-Null }
+            $code = $LASTEXITCODE
+        } finally { Pop-Location }
         $code | Should -Be 0
         (Get-Content "$d/.specify/items/current.json" -Raw | ConvertFrom-Json).number | Should -Be 3312
         Remove-Item $d -Recurse -Force
@@ -1802,7 +1817,7 @@ Describe 'guard: the workflow''s own files and here-strings, and intake text wit
         $c = Item 5 'Closed'; $c.title = 'Pipeline repository not remapped'
         $e = Item 6 'Proposed'; $e.title = 'Chat rename asked inside a step'
         $d = New-Board @($a, $b, $c, $e)
-        $s = Join-Path $repo 'extensions\workflow-gates\scripts\new-item.ps1'
+        $s = Join-Path $repo 'extensions/workflow-gates/scripts/new-item.ps1'
         'body' | Set-Content "$d/body.md"
         $out = pwsh -NoProfile -File $s -Type Bug -Title 'Pipeline repository not remapped' -BodyFile "$d/body.md" -Root $d 2>&1; $LASTEXITCODE | Should -Be 1
         "$out" | Should -Match 'nothing was filed'
@@ -1822,7 +1837,7 @@ Describe 'guard: the workflow''s own files and here-strings, and intake text wit
         Get-RouteMismatch 'assess' 'Feedback' | Should -BeNullOrEmpty
         Get-RouteMismatch 'speckit' 'Bug' | Should -Match 'bugfix route'
         $d = New-Board @((Item 5 'Specifying' '' 'Bug'), (Item 6 'Specifying'))
-        $s = Join-Path $repo 'extensions\workflow-gates\scripts\intake.ps1'
+        $s = Join-Path $repo 'extensions/workflow-gates/scripts/intake.ps1'
         Push-Location $d
         try {
             $out = pwsh -NoProfile -File $s -Route speckit -Text '#5' 2>&1; $bad = $LASTEXITCODE
@@ -1839,7 +1854,7 @@ Describe 'guard: the workflow''s own files and here-strings, and intake text wit
 Describe 'Stuck items keep their state: blocked plus a reason' {
     It 'set-blocked tags an item blocked and the reason, keeps its state, and clears both' {
         $x = Ctx (New-Board @(Item 4 'Building'))
-        $sb = Join-Path $repo 'extensions\workflow-gates\scripts\set-blocked.ps1'
+        $sb = Join-Path $repo 'extensions/workflow-gates/scripts/set-blocked.ps1'
         Push-Location $x.root; try { pwsh -NoProfile -File $sb -Why spec-reconcile-required -Id 4 | Out-Null } finally { Pop-Location }
         $i = & $x.ad.GetItem 4
         $i.state | Should -Be 'Building'
@@ -1857,7 +1872,7 @@ Describe 'Stuck items keep their state: blocked plus a reason' {
     }
     It 'refuses outcome-check-failed: the end-to-end scenarios run in the merge queue, and a failure is fixed with no tag' {
         $x = Ctx (New-Board @(Item 6 'Building'))
-        $sb = Join-Path $repo 'extensions\workflow-gates\scripts\set-blocked.ps1'
+        $sb = Join-Path $repo 'extensions/workflow-gates/scripts/set-blocked.ps1'
         Push-Location $x.root; try { pwsh -NoProfile -File $sb -Why outcome-check-failed -Id 6 2>&1 | Out-Null; $code = $LASTEXITCODE } finally { Pop-Location }
         $code | Should -Not -Be 0
         @((& $x.ad.GetItem 6).tags) | Should -Not -Contain 'outcome-check-failed'
@@ -1980,7 +1995,7 @@ Describe 'guard: only what a command writes, comments in paths, and folder/**' {
 
 Describe 'Docs say what the item added, and no temporary file reaches main' {
     BeforeAll {
-        $script:dk = Join-Path $repo 'extensions\workflow-gates\scripts\docs-check.ps1'
+        $script:dk = Join-Path $repo 'extensions/workflow-gates/scripts/docs-check.ps1'
         function New-DocsRepo([string]$record) {
             $d = Join-Path ([IO.Path]::GetTempPath()) "dk-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/memory", "$d/.specify/extensions/workflow-gates/workflow", "$d/platform/specs/core", "$d/src/core", "$d/specs/5-x" | Out-Null
@@ -2016,7 +2031,7 @@ Describe 'Docs say what the item added, and no temporary file reaches main' {
         New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/bugs/slug", "$d/specs/6-thing" | Out-Null
         '{"number":6}' | Set-Content "$d/.specify/items/current.json"; '# 6' | Set-Content "$d/specs/6-thing/item.md"
         "## Reproduction`nfails`n## Root Cause Hypothesis`ncause`n## Proposed Remediation`nfix" | Set-Content "$d/.specify/bugs/slug/assessment.md"
-        $bt = Join-Path $repo 'extensions\workflow-gates\scripts\bug-to-item.ps1'
+        $bt = Join-Path $repo 'extensions/workflow-gates/scripts/bug-to-item.ps1'
         Push-Location $d; try { pwsh -NoProfile -File $bt 2>$null | Out-Null; $code = $LASTEXITCODE } finally { Pop-Location }
         $code | Should -Be 0
         Test-Path "$d/specs/6-thing/assessment.md" | Should -BeTrue
@@ -2029,7 +2044,7 @@ Describe 'Docs say what the item added, and no temporary file reaches main' {
         New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/bugs/slug", "$d/specs/6-thing" | Out-Null
         '{"number":6}' | Set-Content "$d/.specify/items/current.json"; '# 6' | Set-Content "$d/specs/6-thing/item.md"
         "## Reproduction`nfails`n## Root Cause Hypothesis`n- **The driver drops WorkItemIDs.**`nmore`n## Proposed Remediation`n1. Pass the IDs through.`n" | Set-Content "$d/.specify/bugs/slug/assessment.md"
-        $bt = Join-Path $repo 'extensions\workflow-gates\scripts\bug-to-item.ps1'
+        $bt = Join-Path $repo 'extensions/workflow-gates/scripts/bug-to-item.ps1'
         Push-Location $d; try { pwsh -NoProfile -File $bt 2>$null | Out-Null } finally { Pop-Location }
         $t = Get-Content "$d/specs/6-thing/item.md" -Raw
         $t | Should -Match '(?m)^Cause: The driver drops WorkItemIDs\.\s*$'
@@ -2046,7 +2061,7 @@ Describe 'An approved assessment moved into the item''s folder keeps its approva
         $a = "## Reproduction`nfails`n## Root Cause Hypothesis`ncause`n## Proposed Remediation`nfix"; $a | Set-Content "$d/.specify/bugs/slug/assessment.md"
         $h = Get-TextHash "$d/.specify/bugs/slug/assessment.md"
         "# 8`nWorking spec: ``.specify/bugs/slug/assessment.md```nSpec presented: .specify/bugs/slug/assessment.md sha256 $h`nSpec agreed: yes fix it`nSpec version: .specify/bugs/slug/assessment.md sha256 $h" | Set-Content "$d/specs/8-thing/item.md"
-        $bt = Join-Path $repo 'extensions\workflow-gates\scripts\bug-to-item.ps1'
+        $bt = Join-Path $repo 'extensions/workflow-gates/scripts/bug-to-item.ps1'
         Push-Location $d; try { pwsh -NoProfile -File $bt 2>$null | Out-Null } finally { Pop-Location }
         Test-Path "$d/specs/8-thing/assessment.md" | Should -BeTrue
         $t = (Get-Content "$d/specs/8-thing/item.md" -Raw) -replace "`r`n", "`n"
@@ -2073,7 +2088,7 @@ Describe 'guard: an item may update the docs of the systems it touches' {
 
 Describe 'docs-check reads a Docs unchanged reason from the approved spec' {
     It 'accepts a waiver written in the approved assessment, and not one in an unapproved one' {
-        $dk2 = Join-Path $repo 'extensions\workflow-gates\scripts\docs-check.ps1'
+        $dk2 = Join-Path $repo 'extensions/workflow-gates/scripts/docs-check.ps1'
         $d = Join-Path ([IO.Path]::GetTempPath()) "wv-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$d/.specify/items", "$d/.specify/memory", "$d/.specify/extensions/workflow-gates/workflow", "$d/platform/specs/core", "$d/src/core", "$d/specs/7-x" | Out-Null
         Copy-Item (Join-Path $repo 'extensions/workflow-gates/workflow/*') "$d/.specify/extensions/workflow-gates/workflow/"
@@ -2094,7 +2109,7 @@ Describe 'docs-check reads a Docs unchanged reason from the approved spec' {
 
 Describe 'Vertical slice check' {
     BeforeAll {
-        Import-Module (Join-Path $repo 'extensions\workflow-gates\workflow\Workflow.psm1') -Force
+        Import-Module (Join-Path $repo 'extensions/workflow-gates/workflow/Workflow.psm1') -Force
         $script:L = @('Screen', 'API', 'MCP', 'Data')
         function S([string]$steps) { "## Vertical slice`n`n$steps`n`n## Next`n" }
     }
@@ -2134,11 +2149,11 @@ Describe 'Vertical slice check' {
 }
 Describe 'status.ps1 reports the facts for each WP' {
     BeforeAll {
-        $script:st = Join-Path $repo 'extensions\workflow-gates\scripts\status.ps1'
+        $script:st = Join-Path $repo 'extensions/workflow-gates/scripts/status.ps1'
         $script:sr = Join-Path ([IO.Path]::GetTempPath()) "st-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$sr/.specify/memory", "$sr/.specify/manager", "$sr/bin" | Out-Null
         git -C $sr init -q 2>$null
-        $cfg = Get-Content (Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+        $cfg = Get-Content (Join-Path $repo 'extensions/workflow-gates/workflow/workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
         $cfg.board = @{ adapter = 'file'; path = 'board.json' }
         $cfg | ConvertTo-Json -Depth 20 | Set-Content "$sr/.specify/memory/workflow.json"
         @{ items = @(
@@ -2148,18 +2163,18 @@ Describe 'status.ps1 reports the facts for each WP' {
         ) } | ConvertTo-Json -Depth 6 | Set-Content "$sr/board.json"
         @{ '1' = @{ wkr = 'WKR-9'; moves = @() }; '2' = @{ wkr = 'WKR-9'; moves = @() } } | ConvertTo-Json -Depth 5 | Set-Content "$sr/.specify/manager/board-state.json"
         # A stand-in gh: no pull requests, no runs.
-        "@echo off`r`nexit /b 1" | Set-Content "$sr/bin/gh.cmd"
-        function Invoke-St([switch]$J) { $o = $env:PATH; $env:PATH = "$sr\bin;$o"; try { Push-Location $sr; if ($J) { pwsh -NoProfile -File $st -Json } else { pwsh -NoProfile -File $st } } finally { Pop-Location; $env:PATH = $o } }
+        'exit 1' | Set-Content "$sr/bin/ghstub.ps1"; New-GhShim "$sr/bin"
+        function Invoke-St([switch]$J) { $o = $env:PATH; $env:PATH = Join-BinPath "$sr/bin" $o; try { Push-Location $sr; if ($J) { pwsh -NoProfile -File $st -Json } else { pwsh -NoProfile -File $st } } finally { Pop-Location; $env:PATH = $o } }
     }
     AfterAll { Remove-Item $sr -Recurse -Force -ErrorAction SilentlyContinue }
-    It 'lists every WP with a WKR or In Progress, numbered within its WKR, and not the rest' -Skip:(-not $IsWindows) {
+    It 'lists every WP with a WKR or In Progress, numbered within its WKR, and not the rest' {
         $r = (Invoke-St -J | Out-String | ConvertFrom-Json).rows
         @($r).Count | Should -Be 2
         ($r | Where-Object item -eq 1).wkr | Should -Be 'WKR-9'
         ($r | ForEach-Object wp | Sort-Object) -join ',' | Should -Be '1/2,2/2'
         ($r | Where-Object item -eq 2).questions | Should -Be 'Q-1'
     }
-    It 'prints the facts as JSON only, with each item''s type, open questions and blocked tags, and no table' -Skip:(-not $IsWindows) {
+    It 'prints the facts as JSON only, with each item''s type, open questions and blocked tags, and no table' {
         $t = Invoke-St | Out-String
         $t | Should -Not -Match 'not checked'
         $t | Should -Not -Match '\| Worker state \|'
@@ -2168,7 +2183,7 @@ Describe 'status.ps1 reports the facts for each WP' {
         $r2.questions | Should -Be 'Q-1'
         $r2.blocked | Should -Be 'blocked'
     }
-    It 'shows the board''s state in a stored [WKR#n][State] label, not the state it was stored with' -Skip:(-not $IsWindows) {
+    It 'shows the board''s state in a stored [WKR#n][State] label, not the state it was stored with' {
         $bs = "$sr/.specify/manager/board-state.json"; $keep = Get-Content $bs -Raw
         try {
             @{ '1' = @{ wkr = '[WKR#1][Refining]'; moves = @() } } | ConvertTo-Json -Depth 5 | Set-Content $bs
@@ -2200,7 +2215,7 @@ Describe 'move-state: a worker moves only its own item' {
 }
 
 Describe 'Out of Proposed to Removed or Closed: the manager''s move, with the reason in -Reason' {
-    BeforeAll { $script:ms = Join-Path $repo 'extensions\workflow-gates\scripts\move-state.ps1' }
+    BeforeAll { $script:ms = Join-Path $repo 'extensions/workflow-gates/scripts/move-state.ps1' }
     It 'moves Proposed to Removed with the reason only in -Reason, and writes nothing on the item' {
         $x = Ctx (New-Board @(Item 1 'Proposed'))
         $out = pwsh -NoProfile -File $ms -Id 1 -To Removed -Reason 'Removed because: a duplicate of #2' -Root $x.root
@@ -2264,7 +2279,7 @@ Describe 'Stale references are gone (#128)' {
         Test-IsParent @{ type = 'Product Backlog Item'; children = @(2) } | Should -BeTrue
     }
     It 'checks buildCommands is a list of strings, and defaults to none' {
-        $cfg = Get-Content (Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+        $cfg = Get-Content (Join-Path $repo 'extensions/workflow-gates/workflow/workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
         $cfg['order'] = $cfg.orderAfterMerge
         @(Get-WorkflowConfigProblem $cfg) | Should -BeNullOrEmpty
         @(Get-BuildCommands $cfg).Count | Should -Be 0
@@ -2346,9 +2361,9 @@ Describe 'pr-ready: the item''s own local working copies are not uncommitted wor
 }
 
 Describe 'Outcome Done: did we meet the intended outcome' {
-    It 'skips Validating for a Bug: it closes from In review once its pull request has merged' {
+    It 'takes a Bug through Validating: it does not close from In review on merge' {
         $x = Ctx (New-Board @(Item 1 'In review' '' 'Bug'))
-        (Step-Item $x 1 'Validating').failures -join ' ' | Should -Match 'the next state is Closed'
+        (Step-Item $x 1 'Validating').failures -join ' ' | Should -Not -Match 'the next state is Closed'
     }
     It 'closes an item from Validating only with an Outcome: line' {
         $x = Ctx (New-Board @(Item 1 'Validating'))
@@ -2405,12 +2420,12 @@ Describe 'The manager folder ignores itself (#3)' {
 
 Describe 'auto-approve: a Bug is approved without the operator only when all five conditions pass' {
     BeforeAll {
-        $script:aap = Join-Path $repo 'extensions\workflow-gates\scripts\auto-approve.ps1'
+        $script:aap = Join-Path $repo 'extensions/workflow-gates/scripts/auto-approve.ps1'
         function New-AutoRoot([string]$Type = 'Bug', [string[]]$Tags = @(), [string[]]$Paths = @('src/api/fix.cs'), [string]$Names = 'None', [string]$Extra = '', [string]$Systems, [string]$SpecRoot, [string]$Assumptions = '- the root cause is the null check. Validated: the reproduction test') {
             $r = Join-Path ([IO.Path]::GetTempPath()) "aa-$([guid]::NewGuid().ToString('N').Substring(0,8))"
             New-Item -ItemType Directory -Force "$r/.specify/memory", "$r/specs/7-fix" | Out-Null
             git -C $r init -q 2>$null
-            $cfg = Get-Content (Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+            $cfg = Get-Content (Join-Path $repo 'extensions/workflow-gates/workflow/workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
             $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
             if ($SpecRoot) { $cfg.Remove('docsRoot'); $cfg.specRoot = $SpecRoot }
             $cfg | ConvertTo-Json -Depth 20 | Set-Content "$r/.specify/memory/workflow.json"

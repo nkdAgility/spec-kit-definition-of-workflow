@@ -1,8 +1,8 @@
 BeforeAll {
-    $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-    $script:scripts = Join-Path $repo 'extensions\workflow-gates\scripts'
-    Import-Module (Join-Path $repo 'extensions\workflow-gates\workflow\Workflow.psm1') -Force
-    $script:defaultCfg = Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json'
+    $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+    $script:scripts = Join-Path $repo 'extensions/workflow-gates/scripts'
+    Import-Module (Join-Path $repo 'extensions/workflow-gates/workflow/Workflow.psm1') -Force
+    $script:defaultCfg = Join-Path $repo 'extensions/workflow-gates/workflow/workflow.default.json'
     function Item($id, $state, $created = '2026-11-01T00:00:00Z') { @{ id = $id; title = "item $id"; type = 'Product Backlog Item'; state = $state; tags = @(); createdAt = $created; body = ''; comments = @(); pr = $null } }
     # A git repo holding a file board and the workflow config, so scripts and hooks find the main checkout.
     function New-Repo([object[]]$Items) {
@@ -227,9 +227,9 @@ Describe 'Rework run for a Bug sent back to Building (#240)' {
         $r.out | Should -Match 'is in Refining, not Building'
     }
     It 'runs Building to Closed with the same steps as nkda-bug' {
-        $wf = Join-Path $PSScriptRoot '..\..\workflows'
+        $wf = Join-Path $PSScriptRoot '../../workflows'
         $tail = { param($p) $t = (Get-Content $p -Raw) -replace "`r`n", "`n"; $t.Substring($t.IndexOf('  # Building: fix until')) -replace '\{\{ inputs\.findings \}\} ', '' }
-        (& $tail (Join-Path $wf 'bug-rework\workflow.yml')) | Should -BeExactly (& $tail (Join-Path $wf 'bug\workflow.yml'))
+        (& $tail (Join-Path $wf 'bug-rework/workflow.yml')) | Should -BeExactly (& $tail (Join-Path $wf 'bug/workflow.yml'))
     }
 }
 
@@ -249,7 +249,7 @@ Describe 'A spec is presented only once his approval of it can be recorded (#338
         (Invoke-Script $root 'wf-check.ps1' @('-Id', '9', '-Check', 'spec', '-Strict')).code | Should -Be 0
     }
     It 'checks the spec in nkda-bug before it is presented' {
-        $t = Get-Content (Join-Path $PSScriptRoot '..\..\workflows\bug\workflow.yml') -Raw
+        $t = Get-Content (Join-Path $PSScriptRoot '../../workflows/bug/workflow.yml') -Raw
         $t.IndexOf('-Check spec -Strict') | Should -BeGreaterThan 0
         $t.IndexOf('-Check spec -Strict') | Should -BeLessThan $t.IndexOf('id: present-spec')
     }
@@ -296,7 +296,7 @@ Describe 'nkda-bug Building works on the approved spec and an actual change (#33
         (Invoke-Script ([IO.Path]::GetTempPath()) 'open-findings.ps1' @('-File', $f)).code | Should -Be 0
     }
     It 'commits and reviews in the right order in nkda-bug' {
-        $t = Get-Content (Join-Path $PSScriptRoot '..\..\workflows\bug\workflow.yml') -Raw
+        $t = Get-Content (Join-Path $PSScriptRoot '../../workflows/bug/workflow.yml') -Raw
         foreach ($p in @(@('id: fix-workspace', "id: fix`n"), @('id: done', 'id: commit-fix'), @('id: commit-test', 'id: blind-review'), @('id: completion-report', 'id: open-pr'))) { $t.IndexOf($p[0]) | Should -BeLessThan $t.IndexOf($p[1]) }
         $t | Should -Match 'confidence\.md exactly\. Arguments: gate=output'
     }
@@ -368,7 +368,7 @@ Describe 'A spec is checked before it is presented, for workers too (#3427)' {
 
 Describe 'refine-item moves the item into Refining when it starts (ADMT #3472)' {
     It 'advances from Approved before the refine step' {
-        $t = Get-Content (Join-Path $PSScriptRoot '..\..\workflows\refine\workflow.yml') -Raw
+        $t = Get-Content (Join-Path $PSScriptRoot '../../workflows/refine/workflow.yml') -Raw
         $t.IndexOf('-From Approved') | Should -BeGreaterThan 0
         $t.IndexOf('-From Approved') | Should -BeLessThan $t.IndexOf('id: refine' + "`n")
     }

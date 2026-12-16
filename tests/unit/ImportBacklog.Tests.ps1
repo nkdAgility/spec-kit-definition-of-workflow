@@ -1,13 +1,13 @@
 BeforeAll {
-    $script:repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-    $script:imp = Join-Path $repo 'extensions\workflow-gates\scripts\import-backlog.ps1'
+    $script:repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+    $script:imp = Join-Path $repo 'extensions/workflow-gates/scripts/import-backlog.ps1'
 }
 
 Describe 'import-backlog.ps1: a backlog in files, imported after a dry run Martin approves' {
     BeforeEach {
         $script:r = Join-Path ([IO.Path]::GetTempPath()) "ib-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$r/.specify/memory", "$r/backlog" | Out-Null
-        $c = Get-Content (Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+        $c = Get-Content (Join-Path $repo 'extensions/workflow-gates/workflow/workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
         $c.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
         $c | ConvertTo-Json -Depth 10 | Set-Content "$r/.specify/memory/workflow.json"
         "---`ntype: Bug`n---`n# Login fails`n`nIt fails." | Set-Content "$r/backlog/a.md"

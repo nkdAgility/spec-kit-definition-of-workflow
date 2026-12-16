@@ -1,5 +1,6 @@
 BeforeAll {
-    $script:ext = (Resolve-Path (Join-Path $PSScriptRoot '..\..\extensions\workflow-gates')).Path
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    $script:ext = (Resolve-Path (Join-Path $PSScriptRoot '../../extensions/workflow-gates')).Path
     # The scripts run from a copy of the extension in the repo, with a stand-in pr-ready.ps1 that passes or fails.
     # The Output Done confidence is in board state only: no reviews file is left (it is removed before ready).
     function New-MergeRepo([hashtable]$Cfg, [bool]$Resolved, [bool]$BotReview = $true, $Confidence = 90, [bool]$ReadyPasses = $true) {
@@ -24,11 +25,11 @@ if (`$j -match 'repo view') { 'o/n'; exit 0 }
 if (`$j -match 'api graphql') { '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"isResolved":$res,"path":"src/a.cs"}]}}}}}'; exit 0 }
 exit 0
 "@ | Set-Content "$r/bin/ghstub.ps1"
-        "@pwsh -NoProfile -File `"%~dp0ghstub.ps1`" %*" | Set-Content "$r/bin/gh.cmd"
+        New-GhShim "$r/bin"
         $r
     }
     function Invoke-Merge($r, [int]$Wait = 10) {
-        $old = $env:PATH; $env:PATH = "$r\bin;$env:PATH"
+        $old = $env:PATH; $env:PATH = Join-BinPath "$r/bin"
         try { Push-Location $r; pwsh -NoProfile -File "$r/.specify/extensions/workflow-gates/scripts/merge.ps1" -ReviewWaitMinutes $Wait -PollSeconds 1 2>&1 | Out-String; $LASTEXITCODE } finally { Pop-Location; $env:PATH = $old }
     }
 }

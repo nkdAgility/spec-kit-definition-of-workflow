@@ -1,7 +1,7 @@
 BeforeAll {
-    $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-    $script:scripts = Join-Path $repo 'extensions\workflow-gates\scripts'
-    $script:defaultCfg = Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json'
+    $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+    $script:scripts = Join-Path $repo 'extensions/workflow-gates/scripts'
+    $script:defaultCfg = Join-Path $repo 'extensions/workflow-gates/workflow/workflow.default.json'
     function New-Repo([object[]]$Items) {
         $root = Join-Path ([IO.Path]::GetTempPath()) "wr-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         git init -q -b main $root
@@ -77,7 +77,7 @@ Describe 'a gate verdict counts as the operator approval only while bound to wha
             & pwsh -NoProfile -File (Join-Path $script:scripts 'wf-present.ps1') -Id 12 -What result -PullRequest '#1 test' 2>&1 | Out-Null
             Set-Said 'accept #12'
             & pwsh -NoProfile -File (Join-Path $script:scripts 'wf-record.ps1') -Id 12 -Gate accept -Verdict accept 2>&1 | Out-Null
-            Import-Module (Join-Path $script:scripts '..\workflow\Workflow.psm1') -Force
+            Import-Module (Join-Path $script:scripts '../workflow/Workflow.psm1') -Force
             Test-GateVerdict $r 12 'Result' | Should -BeTrue
             Add-Content (Join-Path $r '.specify/gates/12-result.md') 'changed'
             Test-GateVerdict $r 12 'Result' | Should -BeFalse
@@ -142,7 +142,7 @@ Describe 'the end-to-end proof is bound to the head commit (#266)' {
         $r = New-Repo @((Item 18 'Building'))
         $o = Invoke-Script $r 'record-proof.ps1' @('-Id', '18', '-Summary', 'wicore passed')
         $o.code | Should -Be 0
-        Import-Module (Join-Path $script:scripts '..\workflow\Workflow.psm1') -Force
+        Import-Module (Join-Path $script:scripts '../workflow/Workflow.psm1') -Force
         $cfg = @{ e2eProof = 'pwsh -File .specify/memory/proof.ps1' }
         $head = "$(git -C $r rev-parse HEAD)".Trim()
         & (Get-Module Workflow) { param($x) $script:StoreRoot = $x } $r
@@ -158,7 +158,7 @@ Describe 'the end-to-end proof is bound to the head commit (#266)' {
         $env:NKDA_PROOF_TARGETED = '1'
         try { $o = Invoke-Script $r 'record-proof.ps1' @('-Id', '20', '-Summary', 'one test') } finally { Remove-Item Env:NKDA_PROOF_TARGETED }
         $o.code | Should -Be 0
-        Import-Module (Join-Path $script:scripts '..\workflow\Workflow.psm1') -Force
+        Import-Module (Join-Path $script:scripts '../workflow/Workflow.psm1') -Force
         & (Get-Module Workflow) { param($x) $script:StoreRoot = $x } $r
         Get-E2EProofProblem @{ e2eProof = 'x' } 20 "$(git -C $r rev-parse HEAD)".Trim() $r | Should -Match 'no end-to-end proof is recorded'
     }

@@ -61,8 +61,13 @@ steps:
     Check 'failing shell step stops the run' ($code -ne 0 -and -not (Test-Path after.txt))
 
     # 3b. A hung agent step is stopped by its time limit, and the run stops.
-    "@echo off`r`nping -n 20 127.0.0.1 > nul" | Set-Content hang-agent.cmd -Encoding ascii
-    $env:SPECKIT_INTEGRATION_CODEX_EXECUTABLE = (Join-Path $work 'hang-agent.cmd')
+    if ($IsWindows) {
+        "@echo off`r`nping -n 20 127.0.0.1 > nul" | Set-Content hang-agent.cmd -Encoding ascii
+        $env:SPECKIT_INTEGRATION_CODEX_EXECUTABLE = (Join-Path $work 'hang-agent.cmd')
+    } else {
+        [IO.File]::WriteAllText((Join-Path $work 'hang-agent'), "#!/bin/sh`nsleep 20`n"); chmod +x (Join-Path $work 'hang-agent')
+        $env:SPECKIT_INTEGRATION_CODEX_EXECUTABLE = (Join-Path $work 'hang-agent')
+    }
     @"
 schema_version: "1.0"
 workflow: { id: probe-hang, name: probe, version: "0.0.1", author: nkda, description: probe }

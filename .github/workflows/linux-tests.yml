@@ -1,0 +1,29 @@
+name: linux-tests
+
+# Run by hand while the unit tests are being made to pass on Linux. Once they do, CI moves to Linux only
+# (the operator, 2026-12-16) and this workflow is removed.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Unit tests
+        run: |
+          Install-Module Pester -MinimumVersion 5.5.0 -Force -Scope CurrentUser
+          git config --global user.name ci; git config --global user.email ci@localhost
+          $c = New-PesterConfiguration
+          $c.Run.Path = 'tests/unit'; $c.Run.PassThru = $true; $c.Output.Verbosity = 'Detailed'
+          $r = Invoke-Pester -Configuration $c
+          "Passed $($r.PassedCount) Failed $($r.FailedCount) Skipped $($r.SkippedCount)"
+          if ($r.FailedCount -or $r.FailedContainersCount) { exit 1 }

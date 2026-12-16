@@ -1,11 +1,11 @@
 BeforeAll {
-    $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-    Import-Module (Join-Path $repo 'extensions\workflow-gates\workflow\Workflow.psm1') -Force
-    $script:guard = Join-Path $repo 'extensions\workflow-gates\scripts\guard.ps1'
+    $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+    Import-Module (Join-Path $repo 'extensions/workflow-gates/workflow/Workflow.psm1') -Force
+    $script:guard = Join-Path $repo 'extensions/workflow-gates/scripts/guard.ps1'
     function New-Board([object[]]$Items) {
         $root = Join-Path ([IO.Path]::GetTempPath()) "hb-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force (Join-Path $root '.specify/memory') | Out-Null
-        $cfg = Get-Content (Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+        $cfg = Get-Content (Join-Path $repo 'extensions/workflow-gates/workflow/workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
         $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
         $cfg | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root '.specify/memory/workflow.json')
         @{ items = @($Items) } | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $root 'board.json')

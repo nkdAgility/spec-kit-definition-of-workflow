@@ -122,3 +122,6 @@
 - 2026-12-16: Every issue is linked back to the retro or retros that found it, so its lineage can be followed: a root-cause issue's body lists each source (repo and item, with a link to its retro) and each issue folded into it; an issue closed into a root cause gets a 'Root cause: #n' line in its body (the operator).
 
 - 2026-12-16: Whenever a new finding is linked to a root-cause issue, the issue body is reconciled, not just appended to: its statement of the cause, its known impacts and its references are rewritten to reflect everything now known, including the impacts the new source adds (the operator).
+
+- 2026-12-16: One CI run at a time across every workflow in this repo, and at most one queued (concurrency group 'ci', never cancel-in-progress); a newer run replaces the queued one. Push in batches, never one commit per push (the operator).
+

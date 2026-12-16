@@ -21,63 +21,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+# One CI run at a time across every workflow in this repo, and at most one waiting: a newer run replaces the
+# waiting one (the operator, 2026-12-16).
+concurrency:
+  group: ci
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
-
-defaults:
-  run:
-    shell: pwsh
-
-jobs:
-  build:
-    name: Test, build and package
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-
-      - name: Install GitVersion
-        uses: gittools/actions/gitversion/setup@v4
-        with:
-          versionSpec: "6.x"
-
-      - name: Calculate version
-        id: gitversion
-        uses: gittools/actions/gitversion/execute@v4
-        with:
-          configFilePath: GitVersion.yml
-
-      - name: Install Pester
-        run: Install-Module Pester -MinimumVersion 5.5.0 -Force -Scope CurrentUser
-
-      - name: Build
-        env:
-          GitVersion_SemVer: ${{ steps.gitversion.outputs.SemVer }}
-        run: |
-          git config --global user.name ci; git config --global user.email ci@localhost
-          $tag = if ('${{ github.ref }}'.StartsWith('refs/tags/v')) { '${{ github.ref_name }}' } else { "v$env:GitVersion_SemVer" }
-          if ($tag -ne "v$env:GitVersion_SemVer") { throw "Tag $tag does not match GitVersion's $env:GitVersion_SemVer." }
-          ./build.ps1 -Stage Test, Build, Package -ReleaseTag $tag
-          "tag=$tag" >> $env:GITHUB_OUTPUT
-        id: build
-
-      - name: Publish the release
-        if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ steps.build.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: ${{ steps.build.outputs.tag }}
-          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-          make_latest: ${{ startsWith(github.ref, 'refs/tags/v') }}
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: |
-            dist/artifacts/*.zip
-            dist/artifacts/*.json
-            dist/artifacts/SHA256SUMS
+# One CI run at a time across all workflows: a new run waits, and a newer one replaces any run still waiting.

@@ -5,6 +5,7 @@ name: upgrade-test
 on:
   push:
     branches: [main]
+    paths: ["extensions/**", "presets/**", "workflows/**", "bundles/**", "tests/**", "build.ps1", ".github/workflows/upgrade-test.yml"]
   pull_request:
   merge_group:
   schedule:
@@ -14,6 +15,11 @@ on:
       speckit:
         description: "Spec Kit tag to test (default: the pinned version)"
         required: false
+
+# One CI run at a time across all workflows: a new run waits, and a newer one replaces any run still waiting.
+concurrency:
+  group: ci
+  cancel-in-progress: false
 
 jobs:
   # Daily: an issue when the pin is behind the latest Spec Kit release, or an adopting repo is off the pin.

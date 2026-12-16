@@ -13,6 +13,12 @@ defaults:
   run:
     shell: pwsh
 
+# One CI run at a time across every workflow in this repo, and at most one waiting: a newer run replaces the
+# waiting one (the operator, 2026-12-16).
+concurrency:
+  group: ci
+  cancel-in-progress: false
+
 jobs:
   unit:
     runs-on: ubuntu-latest

@@ -133,7 +133,8 @@ if ($Stage -contains 'Test') {
     # `git -C <temp repo>` acts on this repo instead: it once committed fixtures here and pushed them to main. So every
     # GIT_* variable is cleared for the run, and the run fails if this repo's refs or config changed during it.
     $gitVars = @(Get-ChildItem env: | Where-Object Name -like 'GIT_*'); $gitVars | ForEach-Object { Remove-Item "env:$($_.Name)" }
-    $repoState = { "$(git -C $root for-each-ref --format='%(refname) %(objectname)' 2>$null)|$(git -C $root config --local --list 2>$null)|$(git -C $root rev-parse HEAD 2>$null)" }
+    # This checkout's HEAD, its config, and any commit by the tests' author (t <t@t>): other sessions' worktrees share the refs, so they are not compared.
+    $repoState = { "$(git -C $root rev-parse HEAD 2>$null)|$(git -C $root config --local --list 2>$null)|$(@(git -C $root log --all --author='t@t' --format=%H 2>$null).Count)" }
     $before = & $repoState
     $oldPath = $env:PATH; $env:PATH = Join-BinPath $nogh
     try { $r = Invoke-Pester -Configuration $cfg } finally { $env:PATH = $oldPath; $gitVars | ForEach-Object { Set-Item "env:$($_.Name)" $_.Value } }

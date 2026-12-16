@@ -125,3 +125,6 @@
 
 - 2026-12-16: One CI run at a time across every workflow in this repo, and at most one queued (concurrency group 'ci', never cancel-in-progress); a newer run replaces the queued one. Push in batches, never one commit per push (the operator).
 
+
+- 2026-12-16: A failure is never found on CI (the operator). The tests run locally first, riskiest first, stopping at the first failure; the pre-push hook (.githooks/pre-push, core.hooksPath) runs build.ps1 -Stage Test before every push.
+

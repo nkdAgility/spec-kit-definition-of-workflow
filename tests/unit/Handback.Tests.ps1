@@ -156,7 +156,7 @@ Describe 'The guard keeps control files to their scripts (#182)' {
     BeforeAll {
         function Invoke-G($json) { $json | pwsh -NoProfile -File $script:guard 2>&1 | Out-Null; $LASTEXITCODE }
     }
-    It 'blocks a hand edit of <f>' -ForEach @(@{ f = 'C:/r/.specify/memory/workflow.json' }, @{ f = 'C:/r/.specify/manager/board-state.json' }, @{ f = 'C:/r/.agent/settings.json' }, @{ f = 'C:/r/.agent/settings.local.json' }) {
+    It 'blocks a hand edit of <f>' -ForEach @(@{ f = '/r/.specify/memory/workflow.json' }, @{ f = '/r/.specify/manager/board-state.json' }, @{ f = '/r/.agent/settings.json' }, @{ f = '/r/.agent/settings.local.json' }) {
         Invoke-G (@{ tool_name = 'Edit'; tool_input = @{ file_path = $f } } | ConvertTo-Json -Compress) | Should -Be 2
     }
     It 'blocks a shell write to board-state.json' {

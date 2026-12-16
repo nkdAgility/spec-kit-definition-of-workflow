@@ -12,6 +12,8 @@ A security problem goes to [private vulnerability reporting](https://github.com/
 
 This project runs on its own Definition of Workflow. Rule text (commands, policies, the default workflow, the guard) changes only after a maintainer has approved its exact wording.
 
+Turn on the pre-push hook once per clone, so nothing is pushed that has not passed here: `git config core.hooksPath .githooks`.
+
 Before you propose a change:
 
 ```powershell

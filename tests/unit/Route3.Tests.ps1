@@ -73,6 +73,6 @@ Describe 'Route 3: workflow.json is edited in the main checkout, never a worktre
     }
     It 'refuses an edit of another repo''s workflow.json' {
         $r = New-R3Repo 'elsewhere'
-        Invoke-Edit $r 'C:/r/.specify/memory/workflow.json' | Should -Be 2
+        Invoke-Edit $r '/r/.specify/memory/workflow.json' | Should -Be 2
     }
 }

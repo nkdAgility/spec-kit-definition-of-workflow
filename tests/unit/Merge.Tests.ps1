@@ -30,7 +30,7 @@ exit 0
     }
     function Invoke-Merge($r, [int]$Wait = 10) {
         $old = $env:PATH; $env:PATH = Join-BinPath "$r/bin"
-        try { Push-Location $r; pwsh -NoProfile -File "$r/.specify/extensions/workflow-gates/scripts/merge.ps1" -ReviewWaitMinutes $Wait -PollSeconds 1 2>&1 | Out-String; $LASTEXITCODE } finally { Pop-Location; $env:PATH = $old }
+        try { Push-Location $r; pwsh -NoProfile -File "$r/.specify/extensions/workflow-gates/scripts/merge.ps1" -ReviewWaitMinutes $Wait -PollSeconds 1 2>&1 | Out-String -Width 4096 | ForEach-Object { $_ -replace '\r?\n\s*\|\s*', ' ' }; $LASTEXITCODE } finally { Pop-Location; $env:PATH = $old }
     }
 }
 

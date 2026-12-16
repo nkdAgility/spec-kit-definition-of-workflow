@@ -374,6 +374,8 @@ function Save-PrCache([string]$Dir, [string]$Branch, $Entry, [switch]$Unverified
 function Get-BranchPr([string]$Dir, [switch]$Fresh) {
     $branch = git -C $Dir symbolic-ref --short -q HEAD 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $branch) { return @{ kind = 'none' } }
+    # No GitHub remote: there is no pull request to mark draft, so gh is not asked (it fails when not signed in).
+    if (-not ((git -C $Dir remote -v 2>$null) -match 'github\.com')) { return @{ kind = 'none' } }
     $cached = Read-PrCache $Dir $branch
     if (-not $Fresh -and $cached -and -not $cached['unverified'] -and $cached['at'] -and ([datetime]::UtcNow - ([datetime]$cached['at']).ToUniversalTime()).TotalMinutes -lt 5) {
         return @{ kind = 'cached'; branch = $branch; cached = $cached; pr = $(if ($cached['found']) { @{ number = $cached['number']; draft = [bool]$cached['draft'] } } else { $null }) }

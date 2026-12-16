@@ -102,8 +102,23 @@ function Test-Manifests {
 
 if ($Stage -contains 'Test') {
     if (-not (Get-Module -ListAvailable Pester | Where-Object { $_.Version.Major -ge 5 })) { throw 'Pester 5 is needed: Install-Module Pester -MinimumVersion 5.5.0 -Scope CurrentUser' }
+    # Riskiest first, and stop at the first failure: the test files a change touches (or whose code it touches) run
+    # first, then the rest from fastest to slowest, so a failure shows in seconds, not at the end of the run.
+    $all = @(Get-ChildItem (Join-Path $root 'tests/unit') -Filter *.Tests.ps1 | ForEach-Object Name)
+    $slowest = @('Workflow.Tests.ps1', 'SystemFixes.Tests.ps1', 'Merge.Tests.ps1', 'WorkflowRun.Tests.ps1', 'Handback.Tests.ps1', 'Route3.Tests.ps1')
+    $changed = @(git -C $root diff --name-only HEAD 2>$null) + @(git -C $root diff --name-only '@{upstream}...HEAD' 2>$null) + @(git -C $root ls-files --others --exclude-standard 2>$null)
+    $touched = [Collections.Generic.List[string]]::new()
+    foreach ($c in $changed | Where-Object { $_ } | Select-Object -Unique) {
+        $n = Split-Path $c -Leaf
+        if ($n -like '*.Tests.ps1' -and $n -in $all) { $touched.Add($n); continue }
+        $stem = [IO.Path]::GetFileNameWithoutExtension($n)
+        foreach ($t in $all) { if ($t -notin $touched -and (Select-String -Path (Join-Path $root "tests/unit/$t") -SimpleMatch $stem -Quiet)) { $touched.Add($t) } }
+    }
+    $rest = @($all | Where-Object { $_ -notin $touched } | Sort-Object { $i = [array]::IndexOf($slowest, $_); if ($i -lt 0) { -100 } else { -$i } })
+    $ordered = @(@($touched) + $rest | Select-Object -Unique | ForEach-Object { Join-Path $root "tests/unit/$_" })
+    "test order: $((@($ordered) | ForEach-Object { Split-Path $_ -Leaf }) -join ', ')"
     $cfg = New-PesterConfiguration
-    $cfg.Run.Path = Join-Path $root 'tests/unit'; $cfg.Run.PassThru = $true; $cfg.Output.Verbosity = 'Normal'
+    $cfg.Run.Path = $ordered; $cfg.Run.PassThru = $true; $cfg.Run.SkipRemainingOnFailure = 'Run'; $cfg.Output.Verbosity = 'Normal'
     $cfg.TestResult.Enabled = $true; $cfg.TestResult.OutputPath = Join-Path $root 'dist/test-results.xml'
     New-Item -ItemType Directory -Force (Join-Path $root 'dist') | Out-Null
     $r = Invoke-Pester -Configuration $cfg

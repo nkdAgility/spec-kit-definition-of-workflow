@@ -1963,6 +1963,8 @@ Describe 'An approval bound before the line-ending change stays valid' {
 
 Describe 'guard: only what a command writes, comments in paths, and folder/**' {
     BeforeAll {
+        # Linux and macOS set no TEMP; these commands name it as a Windows agent writes them, so it is given one.
+        if (-not $env:TEMP) { $env:TEMP = [IO.Path]::GetTempPath().TrimEnd('/', '\') }
         $script:gx = Join-Path ([IO.Path]::GetTempPath()) "gx-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$gx/.specify/items", "$gx/specs/9-x", "$gx/tools/e2e/scenarios/t9" | Out-Null; git -C $gx init -q
         '{"number":9}' | Set-Content "$gx/.specify/items/current.json"
@@ -2004,7 +2006,7 @@ Describe 'guard: only what a command writes, comments in paths, and folder/**' {
     It 'does not ask about a file git ignores, such as test output' {
         AskX 'Remove-Item testResults.xml -ErrorAction SilentlyContinue' | Should -BeTrue
         'testResults.xml' | Set-Content "$gx/.gitignore"
-        try { AskX 'Remove-Item testResults.xml -ErrorAction SilentlyContinue' | Should -BeFalse } finally { Remove-Item "$gx/.gitignore" }
+        try { AskX 'Remove-Item testResults.xml -ErrorAction SilentlyContinue' | Should -BeFalse } finally { Remove-Item "$gx/.gitignore" -Force }
     }
 }
 

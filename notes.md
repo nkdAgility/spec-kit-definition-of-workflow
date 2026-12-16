@@ -118,3 +118,5 @@
 - 2026-12-16: No agent, this session included, writes a comment on an issue or pull request without the operator's approval of that comment (the operator).
 
 - 2026-12-16: One issue per root cause, and work fixes root causes. A new finding that matches an existing root cause adds its source (repo and item, with a link to the retro that found it) to that issue's References list in the body; it never opens a new issue and never adds a comment. The References are built from the retros (the operator).
+
+- 2026-12-16: Every issue is linked back to the retro or retros that found it, so its lineage can be followed: a root-cause issue's body lists each source (repo and item, with a link to its retro) and each issue folded into it; an issue closed into a root cause gets a 'Root cause: #n' line in its body (the operator).

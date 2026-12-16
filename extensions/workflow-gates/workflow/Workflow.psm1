@@ -541,11 +541,18 @@ function Get-ItemOutstandingWork([string]$Root = '.', $Id, [object[]]$Pulls, [st
         $found.Add("pull request #$($p.number) ($($p.head.ref)) is open")
     }
     if ($Worktree -and (Test-Path $Worktree)) {
-        if (git -C $Worktree status --porcelain 2>$null) { $found.Add("worktree $Worktree has uncommitted changes") }
-        $up = git -C $Worktree rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>$null
-        $base = if ($LASTEXITCODE -eq 0 -and $up) { $up } else { 'origin/main' }
-        $n = git -C $Worktree rev-list --count "$base..HEAD" 2>$null
-        if ($LASTEXITCODE -eq 0 -and [int]$n -gt 0) { $found.Add("worktree $Worktree has $n commit(s) not on $base") }
+        # The skills the sync generates (untracked .<agent>/skills/speckit-*) and the session's own .specify/items/worker.json,
+        # which a hook writes on every turn, are not the item's work.
+        if (@(git -C $Worktree status --porcelain --untracked-files=all 2>$null | Where-Object { $_ -notmatch '^\?\? "?(\.[^/]+/skills/speckit-|\.specify/items/worker\.json)' })) { $found.Add("worktree $Worktree has uncommitted changes") }
+        # Compared with main, not the topic branch: a squash-merged item's commits are not on main by id, but every file
+        # they changed is already as main has it, so nothing is outstanding.
+        $n = git -C $Worktree rev-list --count 'origin/main..HEAD' 2>$null
+        if ($LASTEXITCODE -eq 0 -and [int]$n -gt 0) {
+            $mb = git -C $Worktree merge-base origin/main HEAD 2>$null
+            $files = @(git -C $Worktree diff --name-only $mb HEAD 2>$null | Where-Object { $_ })
+            $differs = $files.Count -and (git -C $Worktree diff --name-only HEAD origin/main -- $files 2>$null)
+            if ($differs) { $found.Add("worktree $Worktree has $n commit(s) not on origin/main") }
+        }
     }
     @($found)
 }

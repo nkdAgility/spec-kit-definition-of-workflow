@@ -30,6 +30,11 @@ Words: the test words" | Set-Content (Join-Path $root '.specify/memory/product-o
     }
 }
 
+Describe 'Item document text drops control characters (#393)' {
+    It 'removes BEL and keeps tabs and newlines' {
+        & (Get-Module Workflow) { ConvertTo-DocText "a`ab`tc`r`nd`n" } | Should -Be "ab`tc`nd"
+    }
+}
 Describe 'Item documents: files (the default) or issue artifacts, the repo''s choice' {
     BeforeAll {
         $script:ar = Join-Path ([IO.Path]::GetTempPath()) "ar-$([guid]::NewGuid().ToString('N').Substring(0,8))"

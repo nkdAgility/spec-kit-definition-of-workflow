@@ -21,6 +21,109 @@ Spec Kit is pinned in `tests/upgrade/speckit-version.txt` (now v1.5.0).
 | `content` extension, preset, `content-item` workflow and bundle | | Not built yet. |
 | Catalogues | `catalogs/` | Not built yet. They need a first release to point at. |
 
+## How it works
+
+### The core workflow
+
+Two kinds of agent session run the work:
+
+- **The manager**, one per repo (`commands/manager.md`, `scripts/manager.ps1`), walks the board. It pulls approved items within the WIP limits, starts a worker for each one, finds work that has hung, and lists only what waits on the operator.
+- **The worker**, one per item (`commands/wkr.md`), works in its own worktree. It takes the item through its states to a merged pull request, and asks the operator only what is the operator's to decide.
+
+An item changes state only through `move-state.ps1` or `advance.ps1`. Each checks the exit policy for that move in code, and refuses the move with a message saying what is missing. The board is the GitHub issue's built-in Status field; a file board is used in the tests.
+
+### How a repo adds its own Definition of Workflow
+
+- A repo puts its own `.specify/memory/workflow.json` in place. It replaces `workflow.default.json` as a whole (the two are not merged) and is validated on load. It must use the four core categories: Proposed, In Progress, Completed and Removed. Completed and Removed have exactly one state each. Within that, the repo names its own states.
+- A setting the repo leaves out (`itemDocs`, for example) falls back to the shared default.
+- What a repo typically sets:
+  - `e2eProof` and `e2eTargeted`: its proof commands;
+  - `sliceLayers` and `productPaths`;
+  - `nonCodePaths`;
+  - `operatorOnly`: commands only the operator runs, such as a deploy;
+  - `directToMain`: the kinds of commit that may go straight to main;
+  - its WIP limits and merge method.
+- Adoption is itself a workflow, `nkda-adopt`: it sets up the board, moves the docs into `docsRoot`, reconciles the existing items and carries over the old system.
+- Shared changes reach each repo by a sync from this repo. Each repo records the commit it has in `sharedCommit`.
+
+### The default Definition of Workflow
+
+**States and WIP limits:**
+
+| State | Category | WIP limit |
+|---|---|---|
+| Proposed, Approved, Refined | Proposed | none |
+| Refining | Proposed | 2 |
+| Specifying, Building, Validating | In Progress | 2 each |
+| Specified | In Progress | none |
+| In review | In Progress | 3 |
+| Closed | Completed | none |
+| Removed | Removed | none |
+
+**Exit policies:**
+
+| Move | What must be true |
+|---|---|
+| Proposed → Approved | The operator's decision |
+| Approved → Refining | A worker is assigned |
+| Refining → Refined | The WP has these sections: Scope, Sources read, Permanent names, Vertical slice, Rubber duck, and an Architecture check with no open findings. A Bug also needs a Reproduction on main. A PBI needs Intent and outcome. Feedback needs Feature changed. The operator's approval of the WP is recorded. |
+| Refined → Specifying | A product outcome in the operator's words |
+| Specifying → Specified | The spec is agreed by the operator, or approved automatically (a Bug at 90% confidence or more). End-to-end scenarios are named. A PBI also needs Spec, Personas, Red team, MCP story, API story and Refactor assessment. A Bug needs Cause and Proposed fix. |
+| Specified → Building | The spec is agreed. The item record has `purpose:` and `paths:`. No open decisions or questions remain. |
+| Building → In review | A `Slice reached:` line. Output done evidence at or above the minimum confidence. Docs reconciled. Build and tests pass. A clean blind review of the current commit. A full end-to-end proof that still stands. |
+| In review → Validating or Closed | The pull request is merged and the retrospective is written |
+| Validating → Closed | An `Outcome:` line with the operator's verdict, and the retrospective |
+| Any → Removed | A `Removed because:` line |
+
+Where a repo sets `itemDocs: artifacts`, an item's documents (record, spec, plan, analysis, retrospective) are kept as artifacts on the item's issue. They are published as they change and restored in a new worktree. Without that setting they are files in the worktree.
+
+### The Spec Kit features used
+
+- **Extensions:** `common` (blind review, claims check, cold read, completion report, confidence, approvals) and `engineering-checks`.
+- **Workflows as code:** `specify workflow run` and `resume`, with gates that pause for the operator. They are run through `wf-run.ps1`.
+- **Overlays** on the stock `speckit`, `bugfix` and `assess` workflows. They insert steps around stock specify, plan, tasks and implement: intake, challenge, spec bar, e2e scenarios, spec agreed, analyze until clean, blind review, confidence, output gate, proof, open PR and merge queue.
+- **A preset** that wraps stock `specify` (the Agreed gate) and `implement` (the Definition of Done).
+- **The `pre_tool_use` event:** the guard runs before every tool call.
+- **The stock commands:** `/speckit.specify`, `plan`, `tasks`, `analyze` and `implement`.
+
+### How the agent is kept to the workflow
+
+- **Gates are code, not prose.** Every state move is checked by script. A shell step that exits non-zero stops the run, and an open-findings check turns a review into a hard stop.
+- **The guard fails closed.** It blocks:
+  - pushes to main;
+  - the operator's commands;
+  - edits outside the item's `paths:`;
+  - hand edits to run state;
+  - archiving a session while work is outstanding;
+  - resuming a run past a gate the operator has not approved.
+- **Reviews use fresh context.** The blind review, the retrospective and the code-change judge each run as a new agent that never sees the worker's reasoning.
+- **Workflow runs are scoped.** They get an explicit allow list and one fixed way to call scripts.
+- **Proofs stand until code changes.** Targeted runs check a change quickly while iterating. Only a full proof lets the work go to review, and it stands until code changes (`code-changed.ps1`).
+
+### The evidence
+
+- **`board-state.json`, per item:**
+  - every move, with its time and reason;
+  - the operator's approvals, in the operator's words, with the sha256 of what was shown (re-checked at the gate);
+  - the blind review, with the hash and head commit it reviewed;
+  - the end-to-end proof, with the commit it ran on;
+  - verdicts on whether code changed.
+- **Spec Kit run state:** each step's result.
+- **The item record and its sections:** the policies read these. They are published as artifacts on the issue.
+- **The pull request:** `Slice reached` and Output done evidence.
+- **The retrospective:** a blind analysis of each item against the Definition of Workflow. Its findings become issues here.
+
+### Who changes the workflow
+
+There are two improvement loops.
+
+- **The repo's loop.** The manager owns its repo's Definition of Workflow: `.specify/memory/workflow.json` and the repo's own rules. It changes them from what its retrospectives and its workers show. The operator approves the exact wording of a rule change, and the manager commits it straight to main. The manager makes these changes itself: the nkda-speckit session refuses any request to make them on a manager's behalf.
+- **The shared loop.** The manager passes to this repo only what needs a change to the shared pieces, meaning anything nkda-speckit syncs: the scripts, commands, overlays, the default workflow and the guard. That change is made here, approved and tested here, and reaches every repo by sync.
+
+Workers never change a workflow: they report to their manager. The guard treats the synced files as controlled, so a repo can't change them except through the sync.
+
+Not built yet: the guard still refuses a manager's edit to `workflow.json`. The routes design in `spec/change-routes.md`, awaiting approval, adds the sanctioned way for a manager to change it.
+
 ## Install into a project (until the catalogues exist)
 
 ```powershell

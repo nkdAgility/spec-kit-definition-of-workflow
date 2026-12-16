@@ -107,3 +107,5 @@
 - 2026-12-07: All work in hand is finished before any new work is started. No exceptions (the operator).
 
 - 2026-12-09: Every merge this session does is an admin merge (gh pr merge <n> --admin --merge), never the merge queue or auto-merge; a sync PR to ADMT or ADMP is admin merged as soon as it is opened, without asking (the operator).
+
+- 2026-12-16: A change to a repo's own workflow or settings is that repo's manager's to make. When a manager asks this session for one, the answer is a refusal that tells the manager to make the change itself; this session changes only what nkda-speckit syncs (the operator).

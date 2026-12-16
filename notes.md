@@ -114,3 +114,5 @@
 
 - 2026-12-16: CI runs the tests on Windows until the unit tests pass on Linux; then it moves to Linux only (the operator).
 
+
+- 2026-12-16: No agent, this session included, writes a comment on an issue or pull request without the operator's approval of that comment (the operator).

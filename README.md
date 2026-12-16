@@ -49,7 +49,12 @@ Needs Spec Kit 1.5.x, PowerShell 7.4 or later (Windows, Linux or macOS; CI tests
 | [definition-of-done](presets/definition-of-done/README.md) | Wraps specify (Agreed gate) and implement (Definition of Done) |
 | [governed-delivery](bundles/governed-delivery/README.md) | All three, at one version |
 
-Questions and ideas go to [Discussions](https://github.com/nkdAgility/spec-kit-definition-of-workflow/discussions). See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+## Feedback
+
+- **Repos that use this framework** feed back through issues. Each repo's manager files an issue here for anything that needs a change to the shared pieces. The issue says what happened and where, gives the evidence, and links to the original retrospective. Issues are for members and collaborators.
+- **Everyone else** posts in [Discussions](https://github.com/nkdAgility/spec-kit-definition-of-workflow/discussions). Discussions are monitored, and a maintainer turns one into an issue when there is work to do.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) for reporting a security problem privately.
 
 The design notes are in `spec/`, and the layout is in `spec/layout.md`. Spec Kit is pinned in `tests/upgrade/speckit-version.txt`.
 ## Why

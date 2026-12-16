@@ -111,3 +111,6 @@
 - 2026-12-16: Feedback to this repo arrives as issues in nkdAgility/spec-kit-definition-of-workflow, filed by the repo's manager: what happened, where, the evidence, and a link to each original retro note on its item's issue. Retros are linked, never copied; `feedback/` takes no new files (the operator). Replaces the 2026-12-02 note that this session files agent requests itself.
 
 - 2026-12-16: A change to a repo's own workflow or settings is that repo's manager's to make. When a manager asks this session for one, the answer is a refusal that tells the manager to make the change itself; this session changes only what nkda-speckit syncs (the operator).
+
+- 2026-12-16: CI runs the tests on Windows until the unit tests pass on Linux; then it moves to Linux only (the operator).
+

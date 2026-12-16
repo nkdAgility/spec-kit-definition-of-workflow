@@ -2,7 +2,7 @@ name: Build and release
 
 # GitVersion is the only source of the version. build.ps1 tests, lints, stamps and packages; this workflow only
 # calls it and publishes what it made. A v* tag is a production release (plain X.Y.Z, the form the Spec Kit
-# catalog accepts); a push to main is a preview prerelease. CI runs on Linux only (the operator, 2026-12-16).
+# catalog accepts); a push to main is a preview prerelease. CI runs on Windows until the unit tests pass on Linux (the operator, 2026-12-16).
 
 on:
   push:
@@ -35,7 +35,7 @@ defaults:
 jobs:
   build:
     name: Test, build and package
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
         with:

@@ -24,6 +24,7 @@ $commit = if ($AllowUncommitted) { $null } else { (git -C $src rev-parse HEAD).T
 # Draft until ready: the target's pull request is marked draft before anything in it changes.
 Push-Location $Target
 try {
+    if ((git remote -v 2>$null) -match 'github\.com') {
     # gh 2.106 writes a hint to stderr after `gh pr view` on an open pull request: only stdout is JSON.
     $all = gh pr view --json number,isDraft,state 2>&1
     $out = ($all | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join "`n"
@@ -38,6 +39,7 @@ try {
     } elseif ("$out" -notmatch '(?i)no (open )?pull requests? found|no git remotes|none of the git remotes|not a git repository') {
         Write-Error "could not check the target branch's pull request ($out); nothing was synced."; exit 1
     }
+    }  # no GitHub remote: no pull request to mark draft, so gh is not asked (it fails when not signed in)
 } finally { Pop-Location }
 
 Copy-Item (Join-Path $src 'extensions/*') (Join-Path $Target '.specify/extensions') -Recurse -Force

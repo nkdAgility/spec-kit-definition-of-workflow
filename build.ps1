@@ -124,7 +124,13 @@ if ($Stage -contains 'Test') {
     $cfg.Run.Path = $ordered; $cfg.Run.PassThru = $true; $cfg.Run.SkipRemainingOnFailure = 'Run'; $cfg.Output.Verbosity = 'Normal'
     $cfg.TestResult.Enabled = $true; $cfg.TestResult.OutputPath = Join-Path $root 'dist/test-results.xml'
     New-Item -ItemType Directory -Force (Join-Path $root 'dist') | Out-Null
-    $r = Invoke-Pester -Configuration $cfg
+    # No test reaches GitHub: a gh first on the PATH fails loudly, so a test without its own stand-in gh fails here,
+    # the same on every machine, not only on CI where gh is not signed in. A test's own stand-in goes ahead of it.
+    $nogh = Join-Path $root 'dist/no-gh'; New-Item -ItemType Directory -Force $nogh | Out-Null
+    'Write-Error "real gh called from a test (gh $args): give the test a stand-in gh (tests/unit/TestHelpers.ps1)"; exit 1' | Set-Content (Join-Path $nogh 'ghstub.ps1')
+    . (Join-Path $root 'tests/unit/TestHelpers.ps1'); New-GhShim $nogh
+    $oldPath = $env:PATH; $env:PATH = Join-BinPath $nogh
+    try { $r = Invoke-Pester -Configuration $cfg } finally { $env:PATH = $oldPath }
     if ($r.FailedCount -gt 0 -or $r.FailedContainersCount -gt 0) { throw "$($r.FailedCount) test(s) failed." }
     $lint = @(Test-Manifests)
     if ($lint.Count) { $lint | ForEach-Object { Write-Host "lint: $_" -ForegroundColor Red }; throw "$($lint.Count) manifest problem(s)." }

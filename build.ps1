@@ -112,6 +112,7 @@ if ($Stage -contains 'Test') {
         $n = Split-Path $c -Leaf
         if ($n -like '*.Tests.ps1' -and $n -in $all) { $touched.Add($n); continue }
         $stem = [IO.Path]::GetFileNameWithoutExtension($n)
+        if ($stem.Length -lt 4) { continue }
         foreach ($t in $all) { if ($t -notin $touched -and (Select-String -Path (Join-Path $root "tests/unit/$t") -SimpleMatch $stem -Quiet)) { $touched.Add($t) } }
     }
     $rest = @($all | Where-Object { $_ -notin $touched } | Sort-Object { $i = [array]::IndexOf($slowest, $_); if ($i -lt 0) { -100 } else { -$i } })

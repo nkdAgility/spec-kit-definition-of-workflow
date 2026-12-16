@@ -1,8 +1,8 @@
 BeforeAll {
     $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-    $script:scripts = Join-Path $repo 'extensions\engineering-checks\scripts'
-    Import-Module (Join-Path $repo 'extensions\engineering-checks\workflow\Workflow.psm1') -Force
-    $script:defaultCfg = Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json'
+    $script:scripts = Join-Path $repo 'extensions\workflow-gates\scripts'
+    Import-Module (Join-Path $repo 'extensions\workflow-gates\workflow\Workflow.psm1') -Force
+    $script:defaultCfg = Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json'
     function Item($id, $state, $created = '2026-11-01T00:00:00Z') { @{ id = $id; title = "item $id"; type = 'Product Backlog Item'; state = $state; tags = @(); createdAt = $created; body = ''; comments = @(); pr = $null } }
     # A git repo holding a file board and the workflow config, so scripts and hooks find the main checkout.
     function New-Repo([object[]]$Items) {
@@ -366,7 +366,7 @@ Describe 'A spec is checked before it is presented, for workers too (#3427)' {
     }
 }
 
-Describe 'nkda-refine moves the item into Refining when it starts (ADMT #3472)' {
+Describe 'refine-item moves the item into Refining when it starts (ADMT #3472)' {
     It 'advances from Approved before the refine step' {
         $t = Get-Content (Join-Path $PSScriptRoot '..\..\workflows\refine\workflow.yml') -Raw
         $t.IndexOf('-From Approved') | Should -BeGreaterThan 0

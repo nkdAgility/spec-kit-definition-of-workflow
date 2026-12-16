@@ -5,11 +5,19 @@
 param([Parameter(Mandatory)][string]$Target, [switch]$AllowUncommitted)
 $ErrorActionPreference = 'Stop'
 $src = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-Import-Module (Join-Path $src 'extensions/engineering-checks/workflow/Workflow.psm1') -Force
+Import-Module (Join-Path $src 'extensions/workflow-gates/workflow/Workflow.psm1') -Force
 $Target = (Resolve-Path $Target).Path
 if (-not (Test-Path (Join-Path $Target '.specify/extensions'))) { Write-Error "$Target has no .specify/extensions: Spec Kit is not set up there."; exit 1 }
 # The sync records the nkda-speckit commit it copies, so the shared files must be committed first.
 if (-not $AllowUncommitted -and (git -C $src status --porcelain -- extensions workflows)) { Write-Error "nkda-speckit has uncommitted changes to extensions/ or workflows/: commit them first, so the sync records the commit it copies; nothing was synced."; exit 1 }
+# The 2026-12-16 rename (engineering-checks -> workflow-gates, common -> agent-evidence, nkda-adopt -> adopt-workflow-gates,
+# nkda-refine -> refine-item, wkr -> worker, ask-operator -> ask-approver, chat-name -> name-session). A repo whose own
+# files still name the old ids would break on this sync, and those files are its manager's to change. So the sync refuses,
+# and lists them, until the repo's manager has moved them to the new names.
+$oldIds = 'extensions/engineering-checks|extensions/common/|speckit\.engineering-checks\.|speckit\.common\.|nkda-adopt|nkda-refine'
+$ownFiles = @('.specify/memory/workflow.json', '.specify/memory/done-checks.json', 'CLAUDE.md', 'AGENTS.md', '.claude/settings.json') | ForEach-Object { Join-Path $Target $_ } | Where-Object { Test-Path $_ }
+$stale = @($ownFiles | Select-String -Pattern $oldIds | ForEach-Object { "$($_.Path.Substring($Target.Length + 1)):$($_.LineNumber)" })
+if ($stale.Count) { Write-Error "$Target still names the pre-rename ids in its own files; its manager changes them first (new names in README.md). Nothing was synced:`n  $($stale -join "`n  ")"; exit 1 }
 # -AllowUncommitted (tests only) copies the working tree and records no sharedCommit.
 $commit = if ($AllowUncommitted) { $null } else { (git -C $src rev-parse HEAD).Trim() }
 
@@ -81,7 +89,7 @@ if ($settingsPath) {
     }
     # Each tool hook runs only on the tools it inspects, not on every read and search (#181): the guard on shell, edit and
     # MCP calls (an archive among them), auto-advance on shell and edit calls. Spec Kit writes '*'; a reinstall puts it back.
-    $matchers = @{ 'speckit.engineering-checks.guard' = 'Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|mcp__.*'; 'speckit.engineering-checks.auto-advance' = 'Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit' }
+    $matchers = @{ 'speckit.workflow-gates.guard' = 'Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|mcp__.*'; 'speckit.workflow-gates.auto-advance' = 'Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit' }
     foreach ($ev in 'PreToolUse', 'PostToolUse') {
         foreach ($entry in @($settings.hooks[$ev] | Where-Object { $_ })) {
             foreach ($k in $matchers.Keys) {
@@ -124,9 +132,9 @@ if ($commit -and (Test-Path $cfgPath)) {
     if ($new -ne $cfgText) { [IO.File]::WriteAllText($cfgPath, $new) }
 }
 
-# The permission rules the workers' rules depend on: wkr.md tells the worker to run merge.ps1 itself, so the harness
+# The permission rules the workers' rules depend on: worker.md tells the worker to run merge.ps1 itself, so the harness
 # must allow it (#161). Each is added to the repo's .claude/settings.json if missing; nothing else there is touched.
-$allowRules = @('PowerShell(pwsh *.specify/extensions/engineering-checks/scripts/merge.ps1*)', 'PowerShell(pwsh *.specify/extensions/engineering-checks/scripts/wake.ps1*)')
+$allowRules = @('PowerShell(pwsh *.specify/extensions/workflow-gates/scripts/merge.ps1*)', 'PowerShell(pwsh *.specify/extensions/workflow-gates/scripts/wake.ps1*)')
 $setPath = Join-Path $Target '.claude/settings.json'
 $set = if (Test-Path $setPath) { Get-Content $setPath -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
 if (-not $set.PSObject.Properties['permissions']) { $set | Add-Member permissions ([pscustomobject]@{}) }

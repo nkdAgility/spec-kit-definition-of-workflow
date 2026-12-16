@@ -1,10 +1,10 @@
 BeforeAll {
-    $script:ext = (Resolve-Path (Join-Path $PSScriptRoot '..\..\extensions\engineering-checks')).Path
+    $script:ext = (Resolve-Path (Join-Path $PSScriptRoot '..\..\extensions\workflow-gates')).Path
     # The scripts run from a copy of the extension in the repo, with a stand-in pr-ready.ps1 that passes or fails.
     # The Output Done confidence is in board state only: no reviews file is left (it is removed before ready).
     function New-MergeRepo([hashtable]$Cfg, [bool]$Resolved, [bool]$BotReview = $true, $Confidence = 90, [bool]$ReadyPasses = $true) {
         $r = Join-Path ([IO.Path]::GetTempPath()) "mg-$([guid]::NewGuid().ToString('N').Substring(0,8))"
-        $sd = "$r/.specify/extensions/engineering-checks"
+        $sd = "$r/.specify/extensions/workflow-gates"
         New-Item -ItemType Directory -Force "$r/.specify/memory", "$r/.specify/items", "$r/.specify/manager", "$r/bin", "$sd/scripts", "$sd/workflow" | Out-Null
         Copy-Item "$ext/scripts/merge.ps1" "$sd/scripts/"; Copy-Item "$ext/workflow/Workflow.psm1" "$sd/workflow/"
         "Add-Content (Join-Path '$r' 'bin/calls.txt') 'pr-ready'; exit $(if ($ReadyPasses) { 0 } else { 1 })" | Set-Content "$sd/scripts/pr-ready.ps1"
@@ -29,7 +29,7 @@ exit 0
     }
     function Invoke-Merge($r, [int]$Wait = 10) {
         $old = $env:PATH; $env:PATH = "$r\bin;$env:PATH"
-        try { Push-Location $r; pwsh -NoProfile -File "$r/.specify/extensions/engineering-checks/scripts/merge.ps1" -ReviewWaitMinutes $Wait -PollSeconds 1 2>&1 | Out-String; $LASTEXITCODE } finally { Pop-Location; $env:PATH = $old }
+        try { Push-Location $r; pwsh -NoProfile -File "$r/.specify/extensions/workflow-gates/scripts/merge.ps1" -ReviewWaitMinutes $Wait -PollSeconds 1 2>&1 | Out-String; $LASTEXITCODE } finally { Pop-Location; $env:PATH = $old }
     }
 }
 

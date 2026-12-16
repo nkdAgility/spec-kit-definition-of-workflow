@@ -68,7 +68,7 @@ Everything sits in Spec Kit's extension points. We own no copy of any Spec Kit s
   │ [pr] [done-gate] [outcome-gate]          [ ] = inserted by our overlay             │
   └───┬───────────────────────────────────────────────────────────────────────────────┘
       │ uses
-  preset: engineering   ext: common          ext: engineering-checks   runtime events
+  preset: engineering   ext: common          ext: workflow-gates   runtime events
   (wrap/append on       (blind review,       (challenge, arch-check,   (guards on the six
    stock prompts)        claims, report…)     board adapters)           canonical events)
       │
@@ -79,11 +79,11 @@ Everything sits in Spec Kit's extension points. We own no copy of any Spec Kit s
 |---|---|---|
 | Practice | Constitution | How the product is built: architecture, test ladder, how real-system proof is run. Per repo. |
 | Policies | The repo's workflow (`.specify/memory/workflow.json`) and its policy files | How work flows: states, moves and the policies on them, WIP limits, and the general policies. nkda-speckit supplies the shared ones; each repo adds its own. Per repo. |
-| Process | Stock `speckit` workflow and stock `bugfix` and `assess` bundles, each with its own overlay: `engineering-speckit`, `engineering-bugfix`, `engineering-assess` | Stock supplies the stages; each overlay inserts intake, gates, check steps, the done-checks loop and board writes. Where a stock workflow declares a slot, the overlay fills the slot (`replace` on the slot id) instead of inserting beside it. Together they are the Definition of Workflow. |
+| Process | Stock `speckit` workflow and stock `bugfix` and `assess` bundles, each with its own overlay: `workflow-gates-speckit`, `workflow-gates-bugfix`, `workflow-gates-assess` | Stock supplies the stages; each overlay inserts intake, gates, check steps, the done-checks loop and board writes. Where a stock workflow declares a slot, the overlay fills the slot (`replace` on the slot id) instead of inserting beside it. Together they are the Definition of Workflow. |
 | Prompts | Preset `engineering` | `wrap`/`append`/`prepend` on the stock specify, plan, tasks and implement prompts to carry the DoR/DoD text. Strategy and priority declared for every entry. |
 | Shared skills | Extension `common` (shared with content) | Independent review of a candidate against its brief (blind review), claims labelling (verified, documented, inference, unknown), cold read, the completion report, the preview → gate → apply helper, and hash binding of evidence to an exact candidate. |
-| Checks | Extension `engineering-checks` | Engineering-only commands: challenge, arch-check, board adapters. Calls `common` for review, report and approval. |
-| Packaging | Bundle `engineering` (schema 1.1) | Lists `common`, `engineering-checks` and the preset; pulls in the stock `bugfix` and `assess` bundles through `provides.bundles`; declares `requires.speckit_version`, `requires.tools` (`gh`, `az`) and `requires.mcp` where a board needs one. Overlays are not a bundle component kind (docs), so they are installed by a separate step (§7a). |
+| Checks | Extension `workflow-gates` | Engineering-only commands: challenge, arch-check, board adapters. Calls `common` for review, report and approval. |
+| Packaging | Bundle `engineering` (schema 1.1) | Lists `common`, `workflow-gates` and the preset; pulls in the stock `bugfix` and `assess` bundles through `provides.bundles`; declares `requires.speckit_version`, `requires.tools` (`gh`, `az`) and `requires.mcp` where a board needs one. Overlays are not a bundle component kind (docs), so they are installed by a separate step (§7a). |
 | Guards | Extension runtime events on the canonical events `session_start`, `pre_tool_use`, `post_tool_use`, `user_prompt_submit`, `stop`, `session_end` | Blocks: no edits outside the item's worktree, no push without approval, no state change except through the workflow. |
 
 **How the item reaches a run.** An overlay cannot add a workflow input (docs). So the item reference travels in the stock workflow's existing request input (for example `#123` at the start of the feature description), and the inserted intake step resolves it from the board and writes the item file. The stock input's exact name must be checked (§11).
@@ -111,9 +111,9 @@ Rework: any failed check returns to the stage that owns it, and the run state re
 
 **Routes:**
 
-- **Features** use the stock `speckit` workflow with the `engineering-speckit` overlay.
-- **Bugs** use the stock `bugfix` bundle with the `engineering-bugfix` overlay. Reproduction stays in the stock bug-assess and bug-test steps. The overlay adds only intake, gates, the real-system proof, blind review and board writes.
-- **Ideas** use the stock `assess` bundle with the `engineering-assess` overlay, which adds intake, the challenge and the board writes.
+- **Features** use the stock `speckit` workflow with the `workflow-gates-speckit` overlay.
+- **Bugs** use the stock `bugfix` bundle with the `workflow-gates-bugfix` overlay. Reproduction stays in the stock bug-assess and bug-test steps. The overlay adds only intake, gates, the real-system proof, blind review and board writes.
+- **Ideas** use the stock `assess` bundle with the `workflow-gates-assess` overlay, which adds intake, the challenge and the board writes.
 
 The three overlays share the same inserted step definitions. Each is one small file because each overlay has exactly one `extends` (docs).
 
@@ -128,12 +128,12 @@ The three overlays share the same inserted step definitions. Each is one small f
 
 | Component | Size | Notes |
 |---|---|---|
-| Three workflow overlays | medium | `engineering-speckit`, `engineering-bugfix`, `engineering-assess`, sharing one set of inserted step definitions. No stock step is copied. |
+| Three workflow overlays | medium | `workflow-gates-speckit`, `workflow-gates-bugfix`, `workflow-gates-assess`, sharing one set of inserted step definitions. No stock step is copied. |
 | Upgrade test | small | CI job in the catalogue repo; see §7b. |
 | `engineering` preset | small | DoR/DoD wording wrapped round stock prompts; strategy and priority declared. |
 | `common` extension | medium | Shared with content: blind review, claims, cold read, report, preview → gate → apply, hash binding. Built once. |
-| `engineering-checks` extension | small | Challenge (adversarial only), arch-check, board adapters. |
-| `engineering` bundle | small | Manifest (schema 1.1): `common`, `engineering-checks`, preset, stock `bugfix` and `assess` bundles, requirements. |
+| `workflow-gates` extension | small | Challenge (adversarial only), arch-check, board adapters. |
+| `engineering` bundle | small | Manifest (schema 1.1): `common`, `workflow-gates`, preset, stock `bugfix` and `assess` bundles, requirements. |
 | Guard events | small | Three guards on canonical events (worktree, push, state). |
 | Per-repo constitution | small each | Architecture rules, test ladder, real-system proof command. |
 
@@ -165,7 +165,7 @@ The rule is the minimum: put everything into Spec Kit that Spec Kit can carry, a
 | Gates, loops, checks, board writes | Spec Kit workflow overlays | Engine-enforced; inserted, not copied. |
 | DoR/DoD wording on stock prompts | Spec Kit preset | Prompt text only. |
 | Skills shared with content | Spec Kit extension `common` | One copy for both processes; rendered into every harness Spec Kit supports. |
-| Engineering-only commands | Spec Kit extension `engineering-checks` | As above. |
+| Engineering-only commands | Spec Kit extension `workflow-gates` | As above. |
 | A skill only one repo needs | That repo's own extension, kept in that repo | Not shared, so not in the catalogue. |
 | Worktree, push and state guards | Spec Kit extension runtime events | Spec Kit writes the harness hooks itself. |
 | Per-repo rules and proof command | Constitution | Policy, per repo. |
@@ -186,7 +186,7 @@ The rule is the minimum: put everything into Spec Kit that Spec Kit can carry, a
 
 | Piece | How it ships | Versioned by |
 |---|---|---|
-| `common`, `engineering-checks`, preset, stock bundles | `specify bundle install engineering --version X.Y.Z` | Catalogue version (docs: pins to a catalogue-advertised version, not a git tag) |
+| `common`, `workflow-gates`, preset, stock bundles | `specify bundle add governed-delivery --version X.Y.Z` | Catalogue version (docs: pins to a catalogue-advertised version, not a git tag) |
 | Three overlays | `specify workflow overlay add <path>` per project, after the bundle | Same catalogue release |
 | Constitution | Committed in each repo | That repo |
 | Harness plugin | Plugin marketplace, user scope | Plugin version |
@@ -279,14 +279,14 @@ The only place anything shared is built. Released as one catalogue version.
 
 | Path | Holds |
 |---|---|
-| `extensions/common/` | Blind review, claims labelling, cold read, completion report, preview → gate → apply helper, hash binding. Used by both processes. |
-| `extensions/engineering-checks/` | Challenge (adversarial), arch-check, board adapters (`gh`, `az boards`). |
+| `extensions/agent-evidence/` | Blind review, claims labelling, cold read, completion report, preview → gate → apply helper, hash binding. Used by both processes. |
+| `extensions/workflow-gates/` | Challenge (adversarial), arch-check, board adapters (`gh`, `az boards`). |
 | `extensions/content/` | Panel lens commands, settings, thesis, derive, syndicate, bundle-commit check, store/apply guard. |
-| `presets/engineering/` | DoR and DoD wording, wrapped round stock prompts. |
+| `presets/definition-of-done/` | DoR and DoD wording, wrapped round stock prompts. |
 | `presets/content/` | Voice, registers, rulings, panel definitions (moved unchanged from today's content knowledge). |
-| `workflows/overlays/engineering-speckit.yml`, `engineering-bugfix.yml`, `engineering-assess.yml` | The three overlays, plus their shared inserted step definitions. |
+| `workflows/overlays/workflow-gates-speckit.yml`, `workflow-gates-bugfix.yml`, `workflow-gates-assess.yml` | The three overlays, plus their shared inserted step definitions. |
 | `workflows/content-item/` | The content workflow, its six routes. |
-| `bundles/engineering/`, `bundles/content/` | One install each; both list `common` at the same version. |
+| `bundles/governed-delivery/`, `bundles/content/` | One install each; both list `common` at the same version. |
 | `catalogs/extensions.json`, `presets.json`, `bundles.json`, `workflows.json` | One catalogue file per component type (docs). |
 | `tests/upgrade/` + `.github/workflows/upgrade-test.yml` | The upgrade test, its probe project and scripted fake agent. Runs both processes. |
 | `docs/` | How to install, how to change the process (I13), release notes. |
@@ -297,7 +297,7 @@ Keeps its role as the plugin marketplace (it already holds `marketplace.json`), 
 
 | Kept | Moves out | Retired |
 |---|---|---|
-| Marketplace manifest; one thin plugin: the view across runs and repos ("who is waiting on the operator"), user-wide rules (no attribution, no memory, approval words), any MCP server a bundle declares | The engineering practice skills (architecture checks, tests-first, review) → `engineering-checks` and `common`; the delivery workflow and stage gates → the overlays | The `nkda-engineering-delivery` and `nkda-engineering-practice` plugins as they stand today |
+| Marketplace manifest; one thin plugin: the view across runs and repos ("who is waiting on the operator"), user-wide rules (no attribution, no memory, approval words), any MCP server a bundle declares | The engineering practice skills (architecture checks, tests-first, review) → `workflow-gates` and `common`; the delivery workflow and stage gates → the overlays | The `nkda-engineering-delivery` and `nkda-engineering-practice` plugins as they stand today |
 
 It does not become the catalogue repo (the operator, 2026-11-18): the catalogue is a new repo.
 

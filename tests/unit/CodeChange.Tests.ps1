@@ -1,5 +1,5 @@
 BeforeAll {
-    Import-Module (Join-Path $PSScriptRoot '..\..\extensions\engineering-checks\workflow\Workflow.psm1') -Force
+    Import-Module (Join-Path $PSScriptRoot '..\..\extensions\workflow-gates\workflow\Workflow.psm1') -Force
 }
 Describe 'Is this a code change (proofs only for code)' {
     It 'counts docs, text, images and records as non-code anywhere' {

@@ -1,6 +1,6 @@
 schema_version: "1.0"
 workflow:
-  id: "nkda-adopt"
+  id: "adopt-workflow-gates"
   name: "Adopt a repo"
   version: "0.1.0"
   author: "nkdAgility"
@@ -27,13 +27,13 @@ inputs:
 steps:
   - id: board
     type: shell
-    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/adopt-board.ps1 -Repo '{{ inputs.repo }}'"
+    run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/adopt-board.ps1 -Repo '{{ inputs.repo }}'"
     timeout: 600
   - id: docs-plan
     type: prompt
     integration: "{{ inputs.integration }}"
     timeout: 3600
-    prompt: "You are one step inside a workflow run, not the worker: do only this step, and never rename the chat or run next.ps1 or wait.ps1. Follow the instructions in .specify/extensions/engineering-checks/commands/adopt-docs.md exactly. Arguments: none"
+    prompt: "You are one step inside a workflow run, not the worker: do only this step, and never rename the chat or run next.ps1 or wait.ps1. Follow the instructions in .specify/extensions/workflow-gates/commands/adopt-docs.md exactly. Arguments: none"
   - id: approve-docs
     type: gate
     message: "Read .specify/adopt/docs-plan.md. Approve to run its git mv lines (history is kept); reject to stop."
@@ -42,10 +42,10 @@ steps:
     verdict_input: docs_verdict
   - id: docs-apply
     type: shell
-    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/adopt-docs-apply.ps1"
+    run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/adopt-docs-apply.ps1"
   - id: reconcile-plan
     type: shell
-    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/adopt-plan.ps1"
+    run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/adopt-plan.ps1"
     timeout: 600
   - id: approve-reconcile
     type: gate
@@ -55,13 +55,13 @@ steps:
     verdict_input: reconcile_verdict
   - id: reconcile-apply
     type: shell
-    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/adopt-apply.ps1"
+    run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/adopt-apply.ps1"
     timeout: 1800
   - id: carry-over
     type: shell
-    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/adopt-carry.ps1"
+    run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/adopt-carry.ps1"
     timeout: 600
   - id: check
     type: shell
-    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/adopt-check.ps1"
+    run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/adopt-check.ps1"
     timeout: 600

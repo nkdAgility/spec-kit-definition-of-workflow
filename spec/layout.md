@@ -28,7 +28,7 @@ nkda-speckit/
 │  ├─ architecture/              the five architecture checks and the architecture review
 │  ├─ testing/                   test safety net, tests-first, failing tests, test levels
 │  ├─ docs/                      keep docs in step with code, the docs checks
-│  ├─ engineering-checks/        challenge, variants, observability, board, capture
+│  ├─ workflow-gates/        challenge, variants, observability, board, capture
 │  └─ content/                   panel lenses, settings, thesis, derive, syndicate
 │
 ├─ presets/
@@ -36,9 +36,9 @@ nkda-speckit/
 │  └─ content/                   voice, registers, rulings, panel definitions
 │
 ├─ workflows/
-│  ├─ overlays/                  engineering-speckit, engineering-bugfix, engineering-assess
-│  ├─ refine/                    nkda-refine: Refining an item
-│  ├─ adopt/                     nkda-adopt: adopting a repo
+│  ├─ overlays/                  workflow-gates-speckit, workflow-gates-bugfix, workflow-gates-assess
+│  ├─ refine/                    refine-item: Refining an item
+│  ├─ adopt/                     adopt-workflow-gates: adopting a repo
 │  └─ content-item/              the content workflow
 │
 ├─ bundles/
@@ -50,10 +50,10 @@ nkda-speckit/
 └─ .github/workflows/            upgrade-test.yml, release.yml
 ```
 
-## extensions/common
+## extensions/agent-evidence
 
 ```
-extensions/common/
+extensions/agent-evidence/
 ├─ extension.yml                 the manifest Spec Kit reads
 ├─ commands/
 │  ├─ blind-review.md            a second AI reviews the change, seeing only the diff, the issue and the rules

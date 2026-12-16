@@ -1,7 +1,7 @@
 BeforeAll {
     $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-    $script:scripts = Join-Path $repo 'extensions\engineering-checks\scripts'
-    $script:defaultCfg = Join-Path $repo 'extensions\engineering-checks\workflow\workflow.default.json'
+    $script:scripts = Join-Path $repo 'extensions\workflow-gates\scripts'
+    $script:defaultCfg = Join-Path $repo 'extensions\workflow-gates\workflow\workflow.default.json'
     function New-Repo([object[]]$Items) {
         $root = Join-Path ([IO.Path]::GetTempPath()) "wr-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         git init -q -b main $root

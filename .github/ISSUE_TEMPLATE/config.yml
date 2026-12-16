@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions, ideas and bug reports
+    url: https://github.com/nkdAgility/spec-kit-definition-of-workflow/discussions
+    about: Issues are for maintainers. Start a discussion; a maintainer turns it into an issue when there is work to do.
+  - name: Report a security problem
+    url: https://github.com/nkdAgility/spec-kit-definition-of-workflow/security/advisories/new
+    about: Report privately, never in public.

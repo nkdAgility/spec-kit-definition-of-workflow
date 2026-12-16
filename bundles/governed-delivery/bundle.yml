@@ -1,0 +1,35 @@
+schema_version: "1.0"
+
+bundle:
+  id: governed-delivery
+  name: "Governed Delivery"
+  version: "0.0.0" # build.ps1 stamps the release version, here and in provides, from GitVersion
+  role: "engineering"
+  description: "One install: the agent-evidence and workflow-gates extensions and the definition-of-done preset, at one version."
+  author: nkdAgility
+  repository: https://github.com/nkdAgility/spec-kit-definition-of-workflow
+  homepage: https://github.com/nkdAgility/spec-kit-definition-of-workflow/tree/main/bundles/governed-delivery
+  license: MIT
+
+requires:
+  speckit_version: ">=1.5,<1.6"
+  tools:
+    - pwsh
+    - git
+    - gh
+
+provides:
+  extensions:
+    - id: agent-evidence
+      version: "0.0.0"
+    - id: workflow-gates
+      version: "0.0.0"
+  presets:
+    - id: definition-of-done
+      version: "0.0.0"
+      priority: 10
+      strategy: wrap
+
+tags:
+  - governance
+  - workflow

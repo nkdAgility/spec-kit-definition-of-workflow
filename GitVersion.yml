@@ -1,4 +1,16 @@
-# nkda-speckit's version: every commit on main is a release, its patch counted from the last tag (or next-version).
-# Bump minor or major with "+semver: minor" / "+semver: major" in a commit message.
+# The version is GitVersion's, and only GitVersion's: every manifest in source carries "0.0.0" and build.ps1
+# stamps this number into the built copies. A v* tag is a production release (X.Y.Z); main is a preview.
+# Bump with "+semver: minor" / "+semver: major" in a commit message, or a conventional-commit prefix.
 workflow: TrunkBased/preview1
+mode: ContinuousDelivery
+commit-message-incrementing: Enabled
+major-version-bump-message: '(\+semver:\s?(breaking|major))|(^(feat|fix|refactor|perf)(\(.+\))?!:)|(BREAKING CHANGE:)'
+minor-version-bump-message: '(\+semver:\s?(feature|minor))|(^feat(\(.+\))?:)'
+patch-version-bump-message: '(\+semver:\s?(fix|patch))|(^(fix|perf)(\(.+\))?:)'
+no-bump-message: '(\+semver:\s?(none|skip))|(^(docs|chore|style|test|ci)(\(.+\))?:)'
 next-version: 1.0.0
+branches:
+  main:
+    mode: ContinuousDelivery
+    label: preview
+    increment: Patch

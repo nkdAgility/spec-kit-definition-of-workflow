@@ -49,7 +49,7 @@ Workers make changes only through routes 1 and 2. A finding about the workflow g
 
 > You own this repo's Definition of Workflow: `.specify/memory/workflow.json` and the repo's own rules. Change them from what retrospectives and workers show. Bring the operator the exact wording, record the approval with `record-approval.ps1 -Change <finding>`, then commit it in the main checkout as `workflow: <what changed>` and push it straight to main. Pass to the nkda-speckit session only what needs a change to the files it syncs.
 
-**wkr.md**, added to its list of rules:
+**worker.md**, added to its list of rules:
 
 > You never change a workflow, a rule or a shared file. A finding about the process goes to the manager in one line.
 

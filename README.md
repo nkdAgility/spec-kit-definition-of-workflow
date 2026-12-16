@@ -1,15 +1,65 @@
-# nkda-speckit
+# spec-kit-definition-of-workflow
 
-The shared Spec Kit pieces for nkdAgility engineering and content work. The spec is in `spec/`, and its layout is in `spec/layout.md`. Spec Kit is pinned in `tests/upgrade/speckit-version.txt` (now v1.5.0).
+[![Build and release](https://github.com/nkdAgility/spec-kit-definition-of-workflow/actions/workflows/release.yml/badge.svg)](https://github.com/nkdAgility/spec-kit-definition-of-workflow/actions/workflows/release.yml)
+[![Upgrade test](https://github.com/nkdAgility/spec-kit-definition-of-workflow/actions/workflows/upgrade-test.yml/badge.svg)](https://github.com/nkdAgility/spec-kit-definition-of-workflow/actions/workflows/upgrade-test.yml)
+[![Release](https://img.shields.io/github/v/release/nkdAgility/spec-kit-definition-of-workflow)](https://github.com/nkdAgility/spec-kit-definition-of-workflow/releases)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+[![Spec Kit 1.5.x](https://img.shields.io/badge/Spec%20Kit-1.5.x-6f42c1)](https://github.com/github/spec-kit)
 
+**Hold AI coding agents to your workflow.** Every state move is checked in code, a guard runs before every tool call, and every approval and proof is recorded. It extends [GitHub Spec Kit](https://github.com/github/spec-kit); it doesn't fork it.
+
+For teams that let agents refine, specify, build, review and merge work, and need to know the agents kept to the way of working rather than just being told to.
+
+## Three loops
+
+The work runs in three feedback loops. The inner one delivers an item. The two outer ones improve the workflow itself: one inside each repo, and one shared by every repo.
+
+### 1. The Spec Kit loop: one item, gated at every move
+
+<img src="docs/images/delivery-loop.svg" alt="An item moves Approved, Refining, Specifying, Building, In review, Closed. At each move move-state.ps1 checks the exit policy and refuses the move, saying what is missing, until the evidence is recorded.">
+
+A worker takes one item through its states with the stock Spec Kit commands (specify, plan, tasks, implement). It can't move the item itself: `move-state.ps1` checks the exit policy for each move and refuses until the evidence is there. The guard runs before every tool call, reviews run in fresh context, and approvals are bound to a hash of what the approver saw.
+
+### 2. The repo loop: each repo improves its own Definition of Workflow
+
+<img src="docs/images/repo-loop.svg" alt="A worker closes an item; a blind retrospective compares the transcript with the Definition of Workflow; the manager proposes a change to the repo's workflow or rules; the approver agrees the exact wording; it is committed to main, checked by the guard; the next items run on the new workflow.">
+
+When an item closes, a fresh agent writes a blind retrospective of the worker's session against the Definition of Workflow. The repo's manager turns the findings into a change to the repo's own `workflow.json` or rules. The approver agrees the exact wording, and the guard lets the commit through only if it matches what was approved.
+
+### 3. The shared loop: one change here reaches every repo
+
+<img src="docs/images/shared-loop.svg" alt="Managers of repos A, B and C send evidence only to this repository; the change is made, tested and released here; the approver agrees the exact rule wording; it is synced to every repo, pinned by sharedCommit.">
+
+What only a change to the shared pieces can fix (scripts, commands, overlays, the guard, the default workflow) comes here as evidence: what happened, and where. The change is made, tested and released here, and reaches every adopting repo by sync.
+
+## Quick start
+
+```powershell
+specify extension catalog add https://github.com/nkdAgility/spec-kit-definition-of-workflow/releases/latest/download/catalog.json
+specify bundle add governed-delivery
+specify workflow run adopt-workflow-gates
+```
+
+Needs Spec Kit 1.5.x, PowerShell 7.4 or later (Windows, Linux or macOS; CI tests on Linux), git, and the GitHub CLI signed in. The full install is below.
+
+| Component | What it is |
+|---|---|
+| [workflow-gates](extensions/workflow-gates/README.md) | The board, gates, guard, manager and worker |
+| [agent-evidence](extensions/agent-evidence/README.md) | Blind review, claims check, cold read, confidence, recorded approvals |
+| [definition-of-done](presets/definition-of-done/README.md) | Wraps specify (Agreed gate) and implement (Definition of Done) |
+| [governed-delivery](bundles/governed-delivery/README.md) | All three, at one version |
+
+Questions and ideas go to [Discussions](https://github.com/nkdAgility/spec-kit-definition-of-workflow/discussions). See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+The design notes are in `spec/`, and the layout is in `spec/layout.md`. Spec Kit is pinned in `tests/upgrade/speckit-version.txt`.
 ## Why
 
 AI agents can now do most of the engineering work on a repo: refining an item, writing the spec, building it, reviewing it and opening the pull request. Left to themselves they drift. They skip steps, mark work done that isn't, edit outside their scope, and ask the operator about everything or nothing. Instructions alone don't hold them, because an agent can read a rule and still not follow it.
 
-nkda-speckit keeps the agents to a defined way of working, and shows that they kept to it:
+It keeps the agents to a defined way of working, and shows that they kept to it:
 
 - **The workflow is code.** Each step of the Definition of Workflow is a state with an exit policy that a script checks. An item doesn't move until the evidence is there, whatever the agent says.
-- **The operator decides only what is the operator's.** The operator approves the item, the refinement and the spec, and answers questions the agents can't settle. Everything else runs without asking.
+- **The approver decides only what is theirs.** The approver (the human who owns the repo's work) approves the item, the refinement and the spec, and answers questions the agents can't settle. Everything else runs without asking.
 - **Every step leaves evidence.** Approvals are stored in the operator's own words, bound to a hash of what was shown. Reviews, proofs and moves are recorded against the commit they covered.
 - **Work flows.** WIP limits and a pull system keep a few items moving to done, rather than many started.
 - **One framework, many repos.** Each repo owns its own Definition of Workflow and improves it from its retrospectives. What they share lives here and reaches them all by sync.
@@ -22,7 +72,7 @@ It is built on GitHub Spec Kit, extending it rather than forking it.
 Two kinds of agent session run the work:
 
 - **The manager**, one per repo (`commands/manager.md`, `scripts/manager.ps1`), walks the board. It pulls approved items within the WIP limits, starts a worker for each one, finds work that has hung, and lists only what waits on the operator.
-- **The worker**, one per item (`commands/wkr.md`), works in its own worktree. It takes the item through its states to a merged pull request, and asks the operator only what is the operator's to decide.
+- **The worker**, one per item (`commands/worker.md`), works in its own worktree. It takes the item through its states to a merged pull request, and asks the operator only what is the operator's to decide.
 
 An item changes state only through `move-state.ps1` or `advance.ps1`. Each checks the exit policy for that move in code, and refuses the move with a message saying what is missing. The board is the GitHub issue's built-in Status field; a file board is used in the tests.
 
@@ -36,7 +86,7 @@ An item changes state only through `move-state.ps1` or `advance.ps1`. Each check
   - `operatorOnly`: commands only the operator runs, such as a deploy;
   - `directToMain`: the kinds of commit that may go straight to main;
   - its WIP limits and merge method.
-- Adoption is itself a workflow, `nkda-adopt`: it sets up the board, moves the docs into `docsRoot`, reconciles the existing items and carries over the old system.
+- Adoption is itself a workflow, `adopt-workflow-gates`: it sets up the board, moves the docs into `docsRoot`, reconciles the existing items and carries over the old system.
 - Shared changes reach each repo by a sync from this repo. Each repo records the commit it has in `sharedCommit`.
 
 ### The default Definition of Workflow
@@ -72,7 +122,7 @@ Where a repo sets `itemDocs: artifacts`, an item's documents (record, spec, plan
 
 ### The Spec Kit features used
 
-- **Extensions:** `common` (blind review, claims check, cold read, completion report, confidence, approvals) and `engineering-checks`.
+- **Extensions:** `agent-evidence` (blind review, claims check, cold read, completion report, confidence, approvals) and `workflow-gates`.
 - **Workflows as code:** `specify workflow run` and `resume`, with gates that pause for the operator. They are run through `wf-run.ps1`.
 - **Overlays** on the stock `speckit`, `bugfix` and `assess` workflows. They insert steps around stock specify, plan, tasks and implement: intake, challenge, spec bar, e2e scenarios, spec agreed, analyze until clean, blind review, confidence, output gate, proof, open PR and merge queue.
 - **A preset** that wraps stock `specify` (the Agreed gate) and `implement` (the Definition of Done).
@@ -110,36 +160,36 @@ Where a repo sets `itemDocs: artifacts`, an item's documents (record, spec, plan
 
 There are two improvement loops.
 
-- **The repo's loop.** The manager owns its repo's Definition of Workflow: `.specify/memory/workflow.json` and the repo's own rules. It changes them from what its retrospectives and its workers show. The operator approves the exact wording of a rule change, and the manager commits it straight to main. The manager makes these changes itself: the nkda-speckit session refuses any request to make them on a manager's behalf.
-- **The shared loop.** The manager passes to this repo only what needs a change to the shared pieces, meaning anything nkda-speckit syncs: the scripts, commands, overlays, the default workflow and the guard. That change is made here, approved and tested here, and reaches every repo by sync.
+- **The repo's loop.** The manager owns its repo's Definition of Workflow: `.specify/memory/workflow.json` and the repo's own rules. It changes them from what its retrospectives and its workers show. The operator approves the exact wording of a rule change, and the manager commits it straight to main. The manager makes these changes itself: this repo's maintainers refuse any request to make them on a manager's behalf.
+- **The shared loop.** The manager passes to this repo only what needs a change to the shared pieces, meaning anything this repo syncs: the scripts, commands, overlays, the default workflow and the guard. That change is made here, approved and tested here, and reaches every repo by sync.
 
 Workers never change a workflow: they report to their manager. The guard treats the synced files as controlled, so a repo can't change them except through the sync.
 
 A manager changes its repo's workflow by route 3 (`spec/change-routes.md`): it records the operator's approval of the exact text with `record-approval.ps1 -Change`, commits it in the main checkout as `workflow: ...` and pushes it to main. The guard lets the commit through only if each file matches the approved text.
 
-## Install into a project (until the catalogues exist)
+## Install into a project
 
 ```powershell
 specify workflow add bugfix
 specify workflow add assess
-specify extension add <this repo>/extensions/common --dev
-specify extension add <this repo>/extensions/engineering-checks --dev
-specify preset add --dev <this repo>/presets/engineering
-specify workflow overlay add <this repo>/workflows/overlays/engineering-speckit.yml
-specify workflow overlay add <this repo>/workflows/overlays/engineering-bugfix.yml
-specify workflow overlay add <this repo>/workflows/overlays/engineering-assess.yml
+specify extension add <this repo>/extensions/agent-evidence --dev
+specify extension add <this repo>/extensions/workflow-gates --dev
+specify preset add --dev <this repo>/presets/definition-of-done
+specify workflow overlay add <this repo>/workflows/overlays/workflow-gates-speckit.yml
+specify workflow overlay add <this repo>/workflows/overlays/workflow-gates-bugfix.yml
+specify workflow overlay add <this repo>/workflows/overlays/workflow-gates-assess.yml
 ```
 
 The project must also have `.specify/memory/done-checks.json`, which names its build and test commands.
 
 ## Adopt a repo
 
-See `spec/adopting-a-repo.md`. It covers installing Spec Kit and these pieces into the repo (step 0), then `specify workflow run nkda-adopt`.
+See `spec/adopting-a-repo.md`. It covers installing Spec Kit and these pieces into the repo (step 0), then `specify workflow run adopt-workflow-gates`.
 
 ## Run the tests
 
 ```powershell
-Invoke-Pester tests/unit                   # workflow, manager and guard
+./build.ps1 -Stage Test                    # unit tests (workflow, manager, guard) and manifest lint
 ```
 
 ## Run the upgrade test
@@ -153,18 +203,18 @@ pwsh tests/upgrade/run.ps1 -SpecKit v1.5.0 # a candidate version
 
 | Piece | Path | State |
 |---|---|---|
-| `common` extension | `extensions/common/` | Built. Blind review, claims check, cold read, completion report, approval preview/apply/bind/check. |
-| `engineering-checks` extension | `extensions/engineering-checks/` | Built. Challenge, architecture check, guard, intake, done checks, end-to-end scenarios, PR and merge-queue scripts. |
-| Workflow as code | `extensions/engineering-checks/workflow/` | Built. The approved Definition of Workflow as data (`workflow.default.json`); `move-state.ps1` is the only way state changes and checks the policy first; `manager.ps1` pulls within WIP limits, finds hung work and writes what waits on the operator. Board adapters: GitHub (the issue's built-in Status) and a file board for tests. WIP limits and hang times are placeholders until the operator sets them. |
-| Adoption | `workflows/adopt/`, `scripts/adopt-*.ps1` | Built. The `nkda-adopt` workflow: board set-up, docs conversion plan (approved by the operator) applied with `git mv`, reconcile dry run (approved by the operator) applied through recorded moves, carry-over from the old system, and a final check. |
-| Refining | `workflows/refine/` | Built. The `nkda-refine` workflow. |
-| `engineering` preset | `presets/engineering/` | Built. Wraps stock `specify` (the Agreed gate) and `implement` (Definition of Done). |
+| `agent-evidence` extension | `extensions/agent-evidence/` | Built. Blind review, claims check, cold read, completion report, approval preview/apply/bind/check. |
+| `workflow-gates` extension | `extensions/workflow-gates/` | Built. Challenge, architecture check, guard, intake, done checks, end-to-end scenarios, PR and merge-queue scripts. |
+| Workflow as code | `extensions/workflow-gates/workflow/` | Built. The approved Definition of Workflow as data (`workflow.default.json`); `move-state.ps1` is the only way state changes and checks the policy first; `manager.ps1` pulls within WIP limits, finds hung work and writes what waits on the operator. Board adapters: GitHub (the issue's built-in Status) and a file board for tests. WIP limits and hang times are placeholders until the operator sets them. |
+| Adoption | `workflows/adopt/`, `scripts/adopt-*.ps1` | Built. The `adopt-workflow-gates` workflow: board set-up, docs conversion plan (approved by the operator) applied with `git mv`, reconcile dry run (approved by the operator) applied through recorded moves, carry-over from the old system, and a final check. |
+| Refining | `workflows/refine/` | Built. The `refine-item` workflow. |
+| `definition-of-done` preset | `presets/definition-of-done/` | Built. Wraps stock `specify` (the Agreed gate) and `implement` (Definition of Done). |
 | Engineering overlays | `workflows/overlays/` | Built for `speckit`, `bugfix` and `assess`. |
-| `engineering` bundle | `bundles/engineering/` | Manifest written. Installing it needs the catalogues, which need a release. |
+| `governed-delivery` bundle | `bundles/governed-delivery/` | Manifest written. Installed through the catalog attached to each release. |
 | Upgrade test | `tests/upgrade/run.ps1`, `.github/workflows/upgrade-test.yml` | Built. Passes on v1.5.0. |
 | `architecture`, `testing`, `docs` extensions | | Not built yet. |
 | `content` extension, preset, `content-item` workflow and bundle | | Not built yet. |
-| Catalogues | `catalogs/` | Not built yet. They need a first release to point at. |
+| Catalogs | `build.ps1 -Stage Package` | Built per release: `catalog.json`, `catalog.presets.json` and `catalog.bundles.json` are attached to each GitHub release. |
 
 ## What building it established (Spec Kit v1.4.1, code and probe)
 

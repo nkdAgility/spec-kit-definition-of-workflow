@@ -10,10 +10,10 @@ Adopting a repo includes a reconcile: the workflow is set up on the repo's board
 
 ## Steps
 
-0. **Install Spec Kit and the workflow pieces into the repo.** Adoption runs as a Spec Kit workflow (`nkda-adopt`), so the repo needs Spec Kit first.
+0. **Install Spec Kit and the workflow pieces into the repo.** Adoption runs as a Spec Kit workflow (`adopt-workflow-gates`), so the repo needs Spec Kit first.
    - `specify init --here --integration <the repo's agent> --script ps`. This writes `.specify/` (templates, memory, run state), the agent's command or skill files, and the guard hook in the agent's hook configuration. All of it is committed to the repo.
    - Add the stock workflows the overlays extend: `specify workflow add bugfix` and `specify workflow add assess`.
-   - Install the pieces from this repo: the `common` and `engineering-checks` extensions, the `engineering` preset, the three overlays, and the `nkda-refine` and `nkda-adopt` workflows. Once the catalogues exist, this is one `specify bundle install engineering`.
+   - Install the pieces from this repo: the `agent-evidence` and `workflow-gates` extensions, the `definition-of-done` preset, the three overlays, and the `refine-item` and `adopt-workflow-gates` workflows. Once the catalogues exist, this is one `specify bundle add governed-delivery`.
    - Check that what `specify init` writes into `.agents/` fits the docs layout: `.agents/` holds agent set-up only.
 1. **Set up the workflow on the board.**
    - Create any missing types: Product Backlog Item, Bug and Feedback. Existing items of other types are listed for the operator to decide on, not converted.
@@ -38,7 +38,7 @@ Adopting a repo includes a reconcile: the workflow is set up on the repo's board
 
 ## How Spec Kit runs it
 
-`specify workflow run nkda-adopt` runs steps 1 to 7 in order:
+`specify workflow run adopt-workflow-gates` runs steps 1 to 7 in order:
 
 | Step | Spec Kit step | Script or command |
 |---|---|---|
@@ -57,4 +57,4 @@ Adopting a repo includes a reconcile: the workflow is set up on the repo's board
 - The run state in `.specify/workflows/runs/` records what has run, so a stopped adoption resumes where it left off.
 - The guard blocks hand edits to board state and pushes to `main` throughout.
 
-The scripts and commands are in `extensions/engineering-checks/`. The workflow is `workflows/adopt/workflow.yml`.
+The scripts and commands are in `extensions/workflow-gates/`. The workflow is `workflows/adopt/workflow.yml`.

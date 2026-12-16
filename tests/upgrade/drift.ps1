@@ -2,7 +2,8 @@
 # version (.specify/init-options.json on its main) against the pin. Exits 1 when anything is off.
 #   pwsh tests/upgrade/drift.ps1 [-Repos owner/name,...] [-Issue]
 # -Issue opens (or updates) one open issue in this repo titled "Spec Kit version drift" with the report.
-param([string[]]$Repos = @('nkdAgility/NKDAContent-Hub', 'nkdAgility/azure-devops-migration-tools', 'nkdAgility/azure-devops-migration-platform', 'MrHinsh/GameKnights'), [switch]$Issue)
+# The adopting repos come from -Repos, or the DRIFT_REPOS variable (comma separated; a repository variable in CI).
+param([string[]]$Repos = @("$env:DRIFT_REPOS" -split ',' | ForEach-Object Trim | Where-Object { $_ }), [switch]$Issue)
 $ErrorActionPreference = 'Stop'
 $pin = (Get-Content (Join-Path $PSScriptRoot 'speckit-version.txt')).Trim().TrimStart('v')
 $latest = "$(gh api repos/github/spec-kit/releases/latest --jq .tag_name)".Trim().TrimStart('v')

@@ -7,7 +7,7 @@
   "outcomeSeen": false,
   "board": {
     "adapter": "github",
-    "repo": "nkdAgility/nkda-speckit",
+    "repo": "nkdAgility/spec-kit-definition-of-workflow",
     "stateField": "NKDA-STATE",
     "categoryStatus": {
       "Proposed": "Backlog",
@@ -350,12 +350,12 @@
         },
         {
           "type": "script",
-          "run": "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/docs-check.ps1",
+          "run": "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/docs-check.ps1",
           "message": "the docs are not reconciled into the spec root"
         },
         {
           "type": "script",
-          "run": "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/done-checks.ps1",
+          "run": "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/done-checks.ps1",
           "message": "the build or the tests do not pass"
         }
       ]

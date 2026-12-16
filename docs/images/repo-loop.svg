@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 360" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">
+  <style>
+    .bg{fill:#fff}.box{fill:#f6f8fa;stroke:#57606a;stroke-width:1.5}.hum{fill:#fff8c5;stroke:#9a6700;stroke-width:1.5}
+    .t{fill:#1f2328}.s{fill:#57606a;font-size:12px}.a{stroke:#0969da;stroke-width:2;fill:none;marker-end:url(#h)}.ah{fill:#0969da}
+    @media (prefers-color-scheme: dark){.bg{fill:#0d1117}.box{fill:#161b22;stroke:#8b949e}.hum{fill:#3b2e00;stroke:#d29922}.t{fill:#e6edf3}.s{fill:#8b949e}.a{stroke:#4493f8}.ah{fill:#4493f8}}
+  </style>
+  <defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="ah" d="M0,0L10,5L0,10z"/></marker></defs>
+  <rect class="bg" width="760" height="360"/>
+  <text class="t" x="380" y="30" text-anchor="middle" font-size="18" font-weight="600">The repo loop: each repo improves its own Definition of Workflow</text>
+  <rect class="box" x="40" y="70" width="200" height="70" rx="8"/><text class="t" x="140" y="100" text-anchor="middle">Worker closes an item</text><text class="s" x="140" y="120" text-anchor="middle">states, gates, evidence</text>
+  <rect class="box" x="520" y="70" width="200" height="70" rx="8"/><text class="t" x="620" y="100" text-anchor="middle">Blind retrospective</text><text class="s" x="620" y="120" text-anchor="middle">fresh agent, transcript vs DoW</text>
+  <rect class="box" x="520" y="230" width="200" height="70" rx="8"/><text class="t" x="620" y="260" text-anchor="middle">Manager proposes a change</text><text class="s" x="620" y="280" text-anchor="middle">workflow.json or repo rules</text>
+  <rect class="hum" x="280" y="230" width="200" height="70" rx="8"/><text class="t" x="380" y="260" text-anchor="middle">Approver agrees exact wording</text><text class="s" x="380" y="280" text-anchor="middle">recorded with a hash</text>
+  <rect class="box" x="40" y="230" width="200" height="70" rx="8"/><text class="t" x="140" y="260" text-anchor="middle">Committed to main</text><text class="s" x="140" y="280" text-anchor="middle">guard checks it matches</text>
+  <path class="a" d="M240,105H518"/><path class="a" d="M620,140V228"/><path class="a" d="M520,265H482"/><path class="a" d="M280,265H242"/><path class="a" d="M140,230V142"/>
+  <text class="s" x="380" y="95" text-anchor="middle">findings</text><text class="s" x="148" y="190">next items run on the new workflow</text>
+</svg>

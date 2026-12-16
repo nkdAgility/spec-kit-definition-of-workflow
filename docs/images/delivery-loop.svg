@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 300" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <style>
+    .bg{fill:#fff}.box{fill:#f6f8fa;stroke:#57606a;stroke-width:1.5}.hum{fill:#fff8c5;stroke:#9a6700;stroke-width:1.5}.sk{fill:#dafbe1;stroke:#1a7f37;stroke-width:1.5}
+    .t{fill:#1f2328}.s{fill:#57606a;font-size:11px}.a{stroke:#0969da;stroke-width:2;fill:none;marker-end:url(#h)}.ah{fill:#0969da}.g{fill:#cf222e;font-size:11px}
+    @media (prefers-color-scheme: dark){.bg{fill:#0d1117}.box{fill:#161b22;stroke:#8b949e}.hum{fill:#3b2e00;stroke:#d29922}.sk{fill:#0f2e1a;stroke:#3fb950}.t{fill:#e6edf3}.s{fill:#8b949e}.a{stroke:#4493f8}.ah{fill:#4493f8}.g{fill:#ff7b72}}
+  </style>
+  <defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="ah" d="M0,0L10,5L0,10z"/></marker></defs>
+  <rect class="bg" width="860" height="300"/>
+  <text class="t" x="430" y="28" text-anchor="middle" font-size="18" font-weight="600">The Spec Kit loop: one item, gated at every move</text>
+  <rect class="hum" x="20" y="70" width="110" height="56" rx="8"/><text class="t" x="75" y="96" text-anchor="middle">Approved</text><text class="s" x="75" y="113" text-anchor="middle">approver's call</text>
+  <rect class="box" x="160" y="70" width="110" height="56" rx="8"/><text class="t" x="215" y="96" text-anchor="middle">Refining</text><text class="s" x="215" y="113" text-anchor="middle">worker assigned</text>
+  <rect class="sk" x="300" y="70" width="120" height="56" rx="8"/><text class="t" x="360" y="96" text-anchor="middle">Specifying</text><text class="s" x="360" y="113" text-anchor="middle">/speckit.specify</text>
+  <rect class="sk" x="450" y="70" width="130" height="56" rx="8"/><text class="t" x="515" y="96" text-anchor="middle">Building</text><text class="s" x="515" y="113" text-anchor="middle">plan, tasks, implement</text>
+  <rect class="box" x="610" y="70" width="100" height="56" rx="8"/><text class="t" x="660" y="96" text-anchor="middle">In review</text><text class="s" x="660" y="113" text-anchor="middle">PR, merge queue</text>
+  <rect class="box" x="740" y="70" width="100" height="56" rx="8"/><text class="t" x="790" y="102" text-anchor="middle">Closed</text>
+  <path class="a" d="M130,98H158"/><path class="a" d="M270,98H298"/><path class="a" d="M420,98H448"/><path class="a" d="M580,98H608"/><path class="a" d="M710,98H738"/>
+  <text class="g" x="285" y="60" text-anchor="middle">gate</text><text class="g" x="435" y="60" text-anchor="middle">gate</text><text class="g" x="595" y="60" text-anchor="middle">gate</text><text class="g" x="725" y="60" text-anchor="middle">gate</text>
+  <rect class="box" x="300" y="190" width="280" height="60" rx="8"/><text class="t" x="440" y="215" text-anchor="middle">move-state.ps1 checks the exit policy</text><text class="s" x="440" y="235" text-anchor="middle">refused with "what is missing" until evidence is recorded</text>
+  <path class="a" d="M515,126V188"/><path class="a" d="M400,190C380,160 370,140 362,128"/>
+  <text class="s" x="560" y="170">fix and retry</text>
+  <text class="s" x="20" y="285">The guard runs before every tool call. Reviews run in fresh context. Approvals are bound to a hash of what was shown.</text>
+</svg>

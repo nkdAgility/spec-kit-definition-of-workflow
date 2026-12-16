@@ -1,8 +1,8 @@
 # Route 3 (spec/change-routes.md): the manager changes its repo's own workflow and rules straight on main, with the
 # operator's approval of the exact text recorded first.
 BeforeAll {
-    $script:guard = Join-Path $PSScriptRoot '..\..\extensions\engineering-checks\scripts\guard.ps1'
-    Import-Module (Join-Path $PSScriptRoot '..\..\extensions\engineering-checks\workflow\Workflow.psm1') -Force
+    $script:guard = Join-Path $PSScriptRoot '..\..\extensions\workflow-gates\scripts\guard.ps1'
+    Import-Module (Join-Path $PSScriptRoot '..\..\extensions\workflow-gates\workflow\Workflow.psm1') -Force
     $script:tmp = Join-Path ([IO.Path]::GetTempPath()) "r3-$([guid]::NewGuid().ToString('N').Substring(0,8))"
     function New-R3Repo($name) {
         $o = "$tmp/$name.git"; $r = "$tmp/$name"
@@ -25,7 +25,7 @@ AfterAll { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
 Describe 'Route 3: the repo''s own rule files' {
     It 'counts <f> as <is>' -ForEach @(
         @{ f = '.specify/memory/workflow.json'; is = $true }, @{ f = 'AGENTS.md'; is = $true }, @{ f = 'notes.md'; is = $true },
-        @{ f = 'README.md'; is = $false }, @{ f = '.specify/extensions/engineering-checks/scripts/guard.ps1'; is = $false }, @{ f = 'src/a.cs'; is = $false }) {
+        @{ f = 'README.md'; is = $false }, @{ f = '.specify/extensions/workflow-gates/scripts/guard.ps1'; is = $false }, @{ f = 'src/a.cs'; is = $false }) {
         Test-RepoRuleFile $f | Should -Be $is
     }
 }

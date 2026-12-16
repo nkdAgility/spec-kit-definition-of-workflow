@@ -23,7 +23,7 @@ try {
     Spec workflow add assess | Out-Null; Check 'add stock assess' ($code -eq 0)
     # The stock workflows call commands from their own extensions (speckit.bug.*, speckit.assess.*): install them too.
     foreach ($e in 'bug', 'assess') { Spec extension add $e | Out-Null; Check "stock extension $e" ($code -eq 0) }
-    foreach ($e in 'common', 'engineering-checks') { Spec extension add (Join-Path $repo "extensions\$e") --dev | Out-Null; Check "extension $e" ($code -eq 0) }
+    foreach ($e in 'common', 'workflow-gates') { Spec extension add (Join-Path $repo "extensions\$e") --dev | Out-Null; Check "extension $e" ($code -eq 0) }
     Spec preset add --dev (Join-Path $repo 'presets\engineering') | Out-Null; Check 'preset engineering' ($code -eq 0)
 
     # 1. Each overlay resolves against the stock workflow (a missing anchor fails here).
@@ -39,10 +39,10 @@ try {
     }
 
     Spec workflow add (Join-Path $repo 'workflows\refine\workflow.yml') | Out-Null; Check 'refine workflow installs' ($code -eq 0)
-    $steps = Spec workflow resolve nkda-refine | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+    $steps = Spec workflow resolve refine-item | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
     Check 'refine workflow resolves' (($steps -join ',') -eq 'intake,refining,refine,approve-wp,refined')
     Spec workflow add (Join-Path $repo 'workflows\adopt\workflow.yml') | Out-Null; Check 'adopt workflow installs' ($code -eq 0)
-    $steps = Spec workflow resolve nkda-adopt | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+    $steps = Spec workflow resolve adopt-workflow-gates | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
     Check 'adopt workflow resolves' (($steps -join ',') -eq 'board,docs-plan,approve-docs,docs-apply,reconcile-plan,approve-reconcile,reconcile-apply,carry-over,check')
 
     # 2. The preset wraps the stock prompts rather than replacing them.
@@ -76,8 +76,8 @@ steps:
 
     # 4. The guard blocks (exit 2) through the real dispatcher, and lets normal work through.
     $py = (Get-Command python3, python -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-    function Guard($json) { $json | & $py .specify/events.py speckit.engineering-checks.guard pre_tool_use 30 2>$null | Out-Null; $LASTEXITCODE }
-    Check 'guard wired into the harness hooks' ([bool](Get-ChildItem -Recurse -Force -File -Include *.toml, *.json | Select-String 'engineering-checks.guard' -List))
+    function Guard($json) { $json | & $py .specify/events.py speckit.workflow-gates.guard pre_tool_use 30 2>$null | Out-Null; $LASTEXITCODE }
+    Check 'guard wired into the harness hooks' ([bool](Get-ChildItem -Recurse -Force -File -Include *.toml, *.json | Select-String 'workflow-gates.guard' -List))
     Check 'guard blocks push to main' ((Guard '{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}') -eq 2)
     Check 'guard blocks run-state edit' ((Guard '{"tool_name":"Edit","tool_input":{"file_path":".specify/workflows/runs/x/state.json"}}') -eq 2)
     Check 'guard blocks unreadable input' ((Guard 'not json') -eq 2)

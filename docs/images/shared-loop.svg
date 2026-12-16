@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 380" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">
+  <style>
+    .bg{fill:#fff}.box{fill:#f6f8fa;stroke:#57606a;stroke-width:1.5}.hub{fill:#ddf4ff;stroke:#0969da;stroke-width:1.5}.hum{fill:#fff8c5;stroke:#9a6700;stroke-width:1.5}
+    .t{fill:#1f2328}.s{fill:#57606a;font-size:12px}.a{stroke:#0969da;stroke-width:2;fill:none;marker-end:url(#h)}.ah{fill:#0969da}
+    @media (prefers-color-scheme: dark){.bg{fill:#0d1117}.box{fill:#161b22;stroke:#8b949e}.hub{fill:#0c2d6b;stroke:#4493f8}.hum{fill:#3b2e00;stroke:#d29922}.t{fill:#e6edf3}.s{fill:#8b949e}.a{stroke:#4493f8}.ah{fill:#4493f8}}
+  </style>
+  <defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="ah" d="M0,0L10,5L0,10z"/></marker></defs>
+  <rect class="bg" width="760" height="380"/>
+  <text class="t" x="380" y="30" text-anchor="middle" font-size="18" font-weight="600">The shared loop: one change here reaches every repo</text>
+  <rect class="box" x="30" y="70" width="170" height="56" rx="8"/><text class="t" x="115" y="103" text-anchor="middle">Repo A manager</text>
+  <rect class="box" x="30" y="160" width="170" height="56" rx="8"/><text class="t" x="115" y="193" text-anchor="middle">Repo B manager</text>
+  <rect class="box" x="30" y="250" width="170" height="56" rx="8"/><text class="t" x="115" y="283" text-anchor="middle">Repo C manager</text>
+  <rect class="hub" x="290" y="140" width="190" height="96" rx="10"/><text class="t" x="385" y="172" text-anchor="middle" font-weight="600">spec-kit-definition-</text><text class="t" x="385" y="190" text-anchor="middle" font-weight="600">of-workflow</text><text class="s" x="385" y="212" text-anchor="middle">change, test, release</text>
+  <rect class="hum" x="560" y="70" width="170" height="70" rx="8"/><text class="t" x="645" y="100" text-anchor="middle">Approver agrees</text><text class="s" x="645" y="120" text-anchor="middle">exact rule wording</text>
+  <rect class="box" x="560" y="236" width="170" height="70" rx="8"/><text class="t" x="645" y="266" text-anchor="middle">Sync to every repo</text><text class="s" x="645" y="286" text-anchor="middle">sharedCommit pinned</text>
+  <path class="a" d="M200,98L288,160"/><path class="a" d="M200,188H288"/><path class="a" d="M200,278L288,218"/>
+  <path class="a" d="M480,165L558,115"/><path class="a" d="M645,140V234"/>
+  <path class="a" d="M560,300C400,370 250,350 200,300"/>
+  <text class="s" x="215" y="130">evidence only:</text><text class="s" x="215" y="145">what happened, where</text>
+  <text class="s" x="380" y="350" text-anchor="middle">shared scripts, commands, overlays, guard, default workflow</text>
+</svg>

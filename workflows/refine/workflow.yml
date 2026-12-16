@@ -1,6 +1,6 @@
 schema_version: "1.0"
 workflow:
-  id: "nkda-refine"
+  id: "refine-item"
   name: "Refine an item"
   version: "0.1.0"
   author: "nkdAgility"
@@ -23,16 +23,16 @@ inputs:
 steps:
   - id: intake
     type: shell
-    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/intake.ps1 -Text \"{{ inputs.item }}\""
+    run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/intake.ps1 -Text \"{{ inputs.item }}\""
   # The item is in Refining while it is refined, so WIP counts and staffing see it (ADMT #3472).
   - id: refining
     type: shell
-    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -From Approved -Reason \"started by the workflow run\""
+    run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/advance.ps1 -From Approved -Reason \"started by the workflow run\""
   - id: refine
     type: prompt
     integration: "{{ inputs.integration }}"
     timeout: 3600
-    prompt: "You are one step inside a workflow run, not the worker: do only this step, and never rename the chat or run next.ps1 or wait.ps1. Follow the instructions in .specify/extensions/engineering-checks/commands/refine.md exactly. Arguments: none"
+    prompt: "You are one step inside a workflow run, not the worker: do only this step, and never rename the chat or run next.ps1 or wait.ps1. Follow the instructions in .specify/extensions/workflow-gates/commands/refine.md exactly. Arguments: none"
   - id: approve-wp
     type: gate
     message: "Read the item's record: approve the WP as written, or reject."
@@ -41,4 +41,4 @@ steps:
     verdict_input: wp_verdict
   - id: refined
     type: shell
-    run: "pwsh -NoProfile -File .specify/extensions/engineering-checks/scripts/advance.ps1 -From Refining -Reason \"Understood: sources read, scope set\""
+    run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/advance.ps1 -From Refining -Reason \"Understood: sources read, scope set\""

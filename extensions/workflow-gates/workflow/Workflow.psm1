@@ -912,10 +912,10 @@ function Get-SharedDriftAt([string]$Source, [string]$Target, [string]$Commit) {
     $tmp = Join-Path ([IO.Path]::GetTempPath()) "nkda-shared-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
     New-Item -ItemType Directory -Force $tmp | Out-Null
     try {
-        git -C $Source archive --format=tar -o (Join-Path $tmp 'shared.tar') $Commit extensions 2>$null
+        # A zip, unpacked by PowerShell itself: a tar on the PATH may be one (Git's own, say) that cannot read C: paths.
+        git -C $Source archive --format=zip -o (Join-Path $tmp 'shared.zip') $Commit extensions 2>$null
         if ($LASTEXITCODE -ne 0) { throw "sharedCommit $Commit is not a commit in $Source" }
-        tar -xf (Join-Path $tmp 'shared.tar') -C $tmp
-        if ($LASTEXITCODE -ne 0) { throw "could not unpack sharedCommit $Commit" }
+        try { Expand-Archive (Join-Path $tmp 'shared.zip') -DestinationPath $tmp -Force } catch { throw "could not unpack sharedCommit ${Commit}: $_" }
         @(Get-SharedDrift $tmp $Target) | ForEach-Object { $_ }
     } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }

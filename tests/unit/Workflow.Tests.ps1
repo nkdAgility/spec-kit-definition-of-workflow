@@ -2232,7 +2232,7 @@ Describe 'Out of Proposed to Removed or Closed: the manager''s move, with the re
     }
     It 'does not take the reason as evidence for any other move' {
         $x = Ctx (New-Board @(Item 1 'Validating'))
-        (Step-Item $x 1 'Closed' 'Outcome: met').failures | Should -Contain "no 'Outcome:' line: the item's signal read after release with the operator's decision in his words (met, not met or inconclusive), or the goal whose signal it contributes to"
+        (Step-Item $x 1 'Closed' 'Outcome: met').failures | Should -Contain "no 'Outcome:' line. Read each part of the item's Signal from the released work yourself, then record 'Outcome: <met|not met|inconclusive>' followed by, for each part, what you read, where from and when. Ask the operator only for a part you cannot read; see wkr.md."
     }
 }
 
@@ -2352,9 +2352,9 @@ Describe 'Outcome Done: did we meet the intended outcome' {
     }
     It 'closes an item from Validating only with an Outcome: line' {
         $x = Ctx (New-Board @(Item 1 'Validating'))
-        (Step-Item $x 1 'Closed').failures | Should -Contain "no 'Outcome:' line: the item's signal read after release with the operator's decision in his words (met, not met or inconclusive), or the goal whose signal it contributes to"
+        (Step-Item $x 1 'Closed').failures | Should -Contain "no 'Outcome:' line. Read each part of the item's Signal from the released work yourself, then record 'Outcome: <met|not met|inconclusive>' followed by, for each part, what you read, where from and when. Ask the operator only for a part you cannot read; see wkr.md."
         $x2 = Ctx (New-Board @(Item 1 'Validating' 'Outcome: met: trainers open the Brief before 9 in 10 sessions (Martin)'))
-        (Step-Item $x2 1 'Closed').failures | Should -Not -Contain "no 'Outcome:' line: the item's signal read after release with the operator's decision in his words (met, not met or inconclusive), or the goal whose signal it contributes to"
+        (Step-Item $x2 1 'Closed').failures | Should -Not -Contain "no 'Outcome:' line. Read each part of the item's Signal from the released work yourself, then record 'Outcome: <met|not met|inconclusive>' followed by, for each part, what you read, where from and when. Ask the operator only for a part you cannot read; see wkr.md."
     }
 }
 

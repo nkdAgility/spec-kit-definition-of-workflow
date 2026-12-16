@@ -1635,6 +1635,21 @@ Describe 'sync-to-repo.ps1 creates a missing generated skill' {
         (Get-Content "$tgt/.agentdir/skills/speckit-workflow-gates-manager/SKILL.md" -Raw) | Should -Match '(?m)^name: speckit-workflow-gates-manager$'
         Remove-Item $tgt -Recurse -Force
     }
+    It 'removes a script and a skill that are gone from nkda-speckit (#93), and keeps the rest' {
+        $sync = Join-Path $repo 'scripts/sync-to-repo.ps1'
+        $tgt = Join-Path ([IO.Path]::GetTempPath()) "sy-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory -Force "$tgt/.specify/extensions/workflow-gates/scripts", "$tgt/.agentdir/skills/speckit-workflow-gates-gone", "$tgt/.agentdir/skills/speckit-workflow-gates-refine" | Out-Null
+        'old' | Set-Content "$tgt/.specify/extensions/workflow-gates/scripts/gone.ps1"
+        'old' | Set-Content "$tgt/.agentdir/skills/speckit-workflow-gates-gone/SKILL.md"
+        'placeholder' | Set-Content "$tgt/.agentdir/skills/speckit-workflow-gates-refine/SKILL.md"
+        pwsh -NoProfile -File $sync -Target $tgt -AllowUncommitted 2>$null | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        Test-Path "$tgt/.specify/extensions/workflow-gates/scripts/gone.ps1" | Should -BeFalse
+        Test-Path "$tgt/.agentdir/skills/speckit-workflow-gates-gone" | Should -BeFalse
+        Test-Path "$tgt/.specify/extensions/workflow-gates/scripts/guard.ps1" | Should -BeTrue
+        Test-Path "$tgt/.agentdir/skills/speckit-workflow-gates-refine/SKILL.md" | Should -BeTrue
+        Remove-Item $tgt -Recurse -Force
+    }
 }
 
 Describe 'guard: product code only for an item in Building' {

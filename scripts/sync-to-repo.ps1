@@ -43,6 +43,23 @@ try {
 } finally { Pop-Location }
 
 Copy-Item (Join-Path $src 'extensions/*') (Join-Path $Target '.specify/extensions') -Recurse -Force
+# A file removed or renamed upstream is removed here too (#93), in the folders nkda-speckit owns (commands, scripts,
+# workflow), so the repo never runs a script or rule that no longer exists. Each removal is printed.
+foreach ($e in Get-ChildItem (Join-Path $src 'extensions') -Directory) {
+    foreach ($sub in 'commands', 'scripts', 'workflow') {
+        $there = Join-Path $Target ".specify/extensions/$($e.Name)/$sub"
+        if (-not (Test-Path $there)) { continue }
+        foreach ($x in Get-ChildItem $there -Recurse -File) {
+            $rel = $x.FullName.Substring($there.Length + 1)
+            if (-not (Test-Path (Join-Path (Join-Path $e.FullName $sub) $rel))) { Remove-Item $x.FullName -Force; "removed $($x.FullName.Substring($Target.Length + 1)) (gone from nkda-speckit)" }
+        }
+    }
+    # The skill of a command that no longer exists.
+    $cmds = @(Get-ChildItem (Join-Path $e.FullName 'commands') -Filter *.md -ErrorAction SilentlyContinue | ForEach-Object { "speckit-$($e.Name)-$($_.BaseName)" })
+    foreach ($sk in Get-ChildItem $Target -Directory -Force -Filter '.*' -ErrorAction SilentlyContinue | ForEach-Object { Get-ChildItem (Join-Path $_.FullName 'skills') -Directory -Filter "speckit-$($e.Name)-*" -ErrorAction SilentlyContinue }) {
+        if ($sk.Name -notin $cmds) { Remove-Item $sk.FullName -Recurse -Force; "removed $($sk.FullName.Substring($Target.Length + 1)) (its command is gone)" }
+    }
+}
 foreach ($e in Get-ChildItem (Join-Path $src 'extensions') -Directory) {
     # The skills folders that hold this extension's skills: the extension's own .specify-dev/agent-commands/<agent>/
     # and each agent's skills folder (a dot folder at the repo root).

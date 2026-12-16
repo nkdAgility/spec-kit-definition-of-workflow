@@ -11,13 +11,47 @@ if (-not (Test-Path (Join-Path $Target '.specify/extensions'))) { Write-Error "$
 # The sync records the nkda-speckit commit it copies, so the shared files must be committed first.
 if (-not $AllowUncommitted -and (git -C $src status --porcelain -- extensions workflows)) { Write-Error "nkda-speckit has uncommitted changes to extensions/ or workflows/: commit them first, so the sync records the commit it copies; nothing was synced."; exit 1 }
 # The 2026-12-16 rename (engineering-checks -> workflow-gates, common -> agent-evidence, nkda-adopt -> adopt-workflow-gates,
-# nkda-refine -> refine-item, wkr -> worker, ask-operator -> ask-approver, chat-name -> name-session). A repo whose own
-# files still name the old ids would break on this sync, and those files are its manager's to change. So the sync refuses,
-# and lists them, until the repo's manager has moved them to the new names.
-$oldIds = 'extensions/engineering-checks|extensions/common/|speckit\.engineering-checks\.|speckit\.common\.|nkda-adopt|nkda-refine'
-$ownFiles = @('.specify/memory/workflow.json', '.specify/memory/done-checks.json', 'CLAUDE.md', 'AGENTS.md', '.claude/settings.json') | ForEach-Object { Join-Path $Target $_ } | Where-Object { Test-Path $_ }
-$stale = @($ownFiles | Select-String -Pattern $oldIds | ForEach-Object { "$($_.Path.Substring($Target.Length + 1)):$($_.LineNumber)" })
-if ($stale.Count) { Write-Error "$Target still names the pre-rename ids in its own files; its manager changes them first (new names in README.md). Nothing was synced:`n  $($stale -join "`n  ")"; exit 1 }
+# nkda-refine -> refine-item, wkr -> worker, ask-operator -> ask-approver, chat-name -> name-session, engineering-*
+# overlays -> workflow-gates-*). The sync migrates an adopting repo to the new names: it rewrites the old ids in the
+# repo's settings, workflow.json, memory scripts, installed workflows and adoption scripts, then removes the old
+# extension folders, skills and overlays, printing each change. The rewrite is worked out first: if an old id would
+# still be left in the repo's own files (its rule files are its manager's to change), the sync fails with the list
+# and changes nothing.
+$renames = [ordered]@{
+    'extensions/engineering-checks(?=/|\b)'                     = 'extensions/workflow-gates'
+    'extensions/common/'                                        = 'extensions/agent-evidence/'
+    'speckit\.engineering-checks\.'                             = 'speckit.workflow-gates.'
+    'speckit\.common\.'                                         = 'speckit.agent-evidence.'
+    'speckit-engineering-checks-'                               = 'speckit-workflow-gates-'
+    'speckit-common-'                                           = 'speckit-agent-evidence-'
+    '(speckit[.-]workflow-gates[.-])wkr\b'                      = '${1}worker'
+    '(speckit[.-]workflow-gates[.-])chat-name\b'                = '${1}name-session'
+    '(speckit[.-]agent-evidence[.-])ask-operator\b'             = '${1}ask-approver'
+    '\bnkda-adopt\b'                                            = 'adopt-workflow-gates'
+    '\bnkda-refine\b'                                           = 'refine-item'
+    '\bengineering-(speckit|bugfix|assess)(?=\.yml|\b)'         = 'workflow-gates-$1'
+}
+$oldIds = 'extensions/engineering-checks|extensions/common/|speckit\.engineering-checks\.|speckit\.common\.|speckit-engineering-checks-|speckit-common-|speckit[.-]workflow-gates[.-](wkr|chat-name)\b|speckit[.-]agent-evidence[.-]ask-operator\b|\bnkda-adopt\b|\bnkda-refine\b'
+$migrate = @(
+    @(Get-ChildItem $Target -Directory -Force -Filter '.*' -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'settings.json' } | Where-Object { (Test-Path $_) -and ((Get-Content $_ -Raw) -match '__speckit_event__') })
+    (Join-Path $Target '.claude/settings.json')
+    (Join-Path $Target '.specify/memory/workflow.json')
+    @(Get-ChildItem (Join-Path $Target '.specify/memory') -Filter *.ps1 -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+    @(Get-ChildItem (Join-Path $Target '.specify/workflows') -Recurse -Filter workflow.yml -File -ErrorAction SilentlyContinue | Where-Object { $_.Directory.Name -notin 'nkda-adopt', 'nkda-refine' } | ForEach-Object FullName)
+    @(Get-ChildItem (Join-Path $Target '.specify/adopt') -Filter *.ps1 -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+) | Where-Object { $_ -and (Test-Path $_ -PathType Leaf) } | Sort-Object -Unique
+$rewrites = [ordered]@{}
+foreach ($f in $migrate) {
+    $t = [IO.File]::ReadAllText($f); $n = $t
+    foreach ($k in $renames.Keys) { $n = [regex]::Replace($n, $k, $renames[$k]) }
+    if ($n -ne $t) { $rewrites[$f] = $n }
+}
+$checkFiles = @(@($migrate) + @('.specify/memory/done-checks.json', 'CLAUDE.md', 'AGENTS.md' | ForEach-Object { Join-Path $Target $_ }) | Where-Object { Test-Path $_ -PathType Leaf } | Sort-Object -Unique)
+$stale = @(foreach ($f in $checkFiles) {
+    $t = if ($rewrites.Contains($f)) { $rewrites[$f] } else { [IO.File]::ReadAllText($f) }
+    $i = 0; foreach ($line in ($t -split "`n")) { $i++; if ($line -match $oldIds) { "$($f.Substring($Target.Length + 1)):$i" } }
+})
+if ($stale.Count) { Write-Error "$Target would still name the pre-rename ids after the migration, in files the sync does not change; its manager changes them (new names in README.md). Nothing was synced:`n  $($stale -join "`n  ")"; exit 1 }
 # -AllowUncommitted (tests only) copies the working tree and records no sharedCommit.
 $commit = if ($AllowUncommitted) { $null } else { (git -C $src rev-parse HEAD).Trim() }
 
@@ -41,6 +75,24 @@ try {
     }
     }  # no GitHub remote: no pull request to mark draft, so gh is not asked (it fails when not signed in)
 } finally { Pop-Location }
+
+# A sync leaves nothing untracked in a worker's worktree (#93): what git does not track before the sync is noted, so
+# each file the sync leaves untracked is reported at the end.
+$untrackedBefore = @(git -C $Target status --porcelain --untracked-files=all 2>$null | Where-Object { $_ -like '?? *' } | ForEach-Object { $_.Substring(3).Trim('"') })
+# The rename migration worked out above: write the rewrites, then remove what the old names left behind.
+foreach ($f in $rewrites.Keys) { [IO.File]::WriteAllText($f, $rewrites[$f]); "migrated $($f.Substring($Target.Length + 1)) to the new names" }
+$leftovers = @(
+    @('.specify/extensions/engineering-checks', '.specify/extensions/common', '.specify/workflows/nkda-adopt', '.specify/workflows/nkda-refine' | ForEach-Object { Join-Path $Target $_ } | Where-Object { Test-Path $_ })
+    # Skills and commands Spec Kit generated from the old extensions, in each agent's dot folder.
+    @(Get-ChildItem $Target -Directory -Force -Filter '.*' -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne '.git' } | ForEach-Object {
+        foreach ($sub in 'skills', 'commands', 'prompts') {
+            $d = Resolve-SkillsFolder (Join-Path $_.FullName $sub)
+            if ($d -and (Test-Path $d)) { Get-ChildItem $d -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^speckit[.-](engineering-checks|common)[.-]' } | ForEach-Object FullName }
+        }
+    })
+    @(Get-ChildItem (Join-Path $Target '.specify/workflows/overlays') -Recurse -File -Filter *.yml -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(engineering|common)-' } | ForEach-Object FullName)
+)
+foreach ($l in $leftovers) { if (Test-Path $l) { Remove-Item $l -Recurse -Force; "removed $($l.Substring($Target.Length + 1)) (pre-rename name)" } }
 
 Copy-Item (Join-Path $src 'extensions/*') (Join-Path $Target '.specify/extensions') -Recurse -Force
 # A file removed or renamed upstream is removed here too (#93), in the folders nkda-speckit owns (commands, scripts,
@@ -141,6 +193,11 @@ foreach ($w in Get-ChildItem (Join-Path $src 'workflows') -Recurse -Filter *.yml
     [IO.File]::WriteAllText($dest, $yml); "installed $($dest.Substring($Target.Length + 1))"
 }
 
+# An overlay left from before the 2026-12-16 rename (engineering-*.yml, common-*.yml) still applies on top of the
+# renamed one and undoes its steps (Hub #573: the plan output check never ran), so it is removed.
+foreach ($o in Get-ChildItem (Join-Path $wfRoot 'overlays') -Recurse -File -Filter *.yml -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(engineering|common)-' }) {
+    Remove-Item $o.FullName -Force; "removed $($o.FullName.Substring($Target.Length + 1)) (pre-rename overlay)"
+}
 # sharedCommit: the commit this sync copied. pr-ready checks the shared copies against it, not the live checkout,
 # so work in progress in nkda-speckit never blocks an item.
 $cfgPath = Join-Path $Target '.specify/memory/workflow.json'
@@ -176,6 +233,20 @@ if ($commit) {
     "nkda-speckit $ver, Spec Kit $pin"
 }
 
+# Each file the sync wrote that git does not track is reported. In a worker's worktree (a linked worktree) the sync
+# leaves none: they are removed again and the sync fails, so the shared files reach the worktree from main instead.
+$leftUntracked = @(git -C $Target status --porcelain --untracked-files=all 2>$null | Where-Object { $_ -like '?? *' } | ForEach-Object { $_.Substring(3).Trim('"') } | Where-Object { $_ -notin $untrackedBefore })
+if ($leftUntracked.Count) {
+    $gdT = "$(git -C $Target rev-parse --absolute-git-dir 2>$null)".Trim(); $cdT = "$(git -C $Target rev-parse --git-common-dir 2>$null)".Trim()
+    $cdFull = if ($cdT) { [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($cdT)) { $cdT } else { Join-Path $Target $cdT })) } else { '' }
+    $linked = $gdT -and $cdFull -and ([IO.Path]::GetFullPath($gdT).TrimEnd('\', '/') -ne $cdFull.TrimEnd('\', '/'))
+    if ($linked) {
+        foreach ($u in $leftUntracked) { Remove-Item (Join-Path $Target $u) -Force -ErrorAction SilentlyContinue }
+        Write-Error "the sync would leave untracked files in this worker's worktree, so it removed them: $($leftUntracked -join ', '). Sync the main checkout and commit there; the worktree gets them from main."
+        exit 1
+    }
+    $leftUntracked | ForEach-Object { "untracked after the sync, commit it: $_" }
+}
 $drift = Get-SharedDrift $src $Target
 if ($drift.Count) { $drift | ForEach-Object { Write-Error "still differs: $_" -ErrorAction Continue }; exit 1 }
 "shared files in step with $src$(if ($commit) { " at $($commit.Substring(0, 7))" })"

@@ -163,7 +163,7 @@ Describe 'States are the repo''s own; only the four categories are core' {
         Get-EntryState $c | Should -Be 'Proposed'
         Get-CategoryState $c 'Completed' | Should -Be 'Closed'
         Get-CategoryState $c 'Removed' | Should -Be 'Removed'
-        @('Building', 'Validating', 'In review' | Where-Object { Test-StateFlag $c $_ 'editsCode' }).Count | Should -Be 3
+        @('Building', 'Validating', 'In review' | Where-Object { Test-StateFlag $c $_ 'editsCode' }).Count | Should -Be 2
         Test-StateFlag $c 'Specified' 'editsCode' | Should -BeFalse
     }
 }
@@ -209,10 +209,10 @@ Describe 'Move-WorkItem: the policy decides' {
         ($r.failures -join ' ') | Should -Match 'Refining is full \(2 of 2\)'
     }
     It 'applies type-specific checks only to that type' {
-        $body = "## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n"
+        $body = "## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Systems touched`n`nworkflow engine`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only`n"
         $x = Ctx (New-Board @((Item 1 'Refining' $body 'Bug'), (Item 2 'Refining' $body 'Feedback')))
         Set-BoardRecord $x.root 2 -WpApproved
-        (Step-Item $x 1 'Refined').failures | Should -Contain "a Bug needs a 'Reproduction' section showing it fails on main"
+        (Step-Item $x 1 'Refined').failures | Should -Contain "a Bug needs a 'Reproduction' section from repro-check.ps1: the command run, the main commit it ran on and the failing output, run in the item's own worktree before it had commits ahead of origin/main"
         (Step-Item $x 2 'Refined').ok | Should -BeTrue
     }
     It 'counts only board state: a WKR: line does not assign a worker, and a WP approved: line does not approve' {
@@ -240,7 +240,7 @@ Describe 'Move-WorkItem: the policy decides' {
     It 'blocks the Agreed gate while a question is open' {
         $body = "Spec agreed: yes (Martin)`n`n## Questions`n`n- Q-1 which org? open`n"
         $x = Ctx (New-Board @(Item 1 'Specified' $body))
-        (Step-Item $x 1 'Building').failures | Should -Contain 'an open question (Q-n) is still waiting for an answer'
+        (Step-Item $x 1 'Building').failures | Should -Contain "an open question (Q-n) is still waiting for an answer. 'None' or 'Open questions: none' means there are none"
     }
     It 'never moves an item back: Validating cannot return to Building' {
         $x = Ctx (New-Board @(Item 1 'Validating'))
@@ -322,7 +322,7 @@ Describe 'Invoke-WorkflowManager' {
         (Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root).pulls.Count | Should -Be 0
     }
     It 'reports work whose policy passes as ready for its worker, and never moves it' {
-        $ok = "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only"
+        $ok = "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Systems touched`n`nworkflow engine`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only"
         $x = Ctx (New-Board @((Item 1 'Refining' $ok 'Feedback'), (Item 2 'Refining' '' 'Feedback')))
         Set-BoardRecord $x.root 1 -WpApproved
         $r = Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root
@@ -380,7 +380,8 @@ Describe 'Passing Output Done and Outcome Done' {
         ($t.failures -join ' ') | Should -Not -Match 'real-system checks'
     }
     It 'does not move an item whose build or tests fail to In review' {
-        $root = New-Board @(Item 1 'Building' (Ev 99))
+        $it = Item 1 'Building' (Ev 99); $it.pr = @{ state = 'OPEN'; isDraft = $true; body = 'Closes #1' }
+        $root = New-Board @($it)
         $sd = Join-Path $root '.specify/extensions/workflow-gates/scripts'; New-Item -ItemType Directory -Force $sd, (Join-Path $root 'src') | Out-Null
         Copy-Item (Join-Path $repo 'extensions/workflow-gates/scripts/done-checks.ps1') $sd
         "exit 0" | Set-Content (Join-Path $sd 'docs-check.ps1')
@@ -395,7 +396,8 @@ Describe 'Passing Output Done and Outcome Done' {
         StateOf $x 1 | Should -Be 'Building'
     }
     It 'a -WhatIf move never starts the policy''s scripts unless asked (#74)' {
-        $root = New-Board @(Item 1 'Building' (Ev 99))
+        $it = Item 1 'Building' (Ev 99); $it.pr = @{ state = 'OPEN'; isDraft = $true; body = 'Closes #1' }
+        $root = New-Board @($it)
         $sd = Join-Path $root '.specify/extensions/workflow-gates/scripts'; New-Item -ItemType Directory -Force $sd | Out-Null
         "'ran' | Set-Content (Join-Path '$root' 'ran.txt'); exit 0" | Set-Content (Join-Path $sd 'done-checks.ps1')
         "exit 0" | Set-Content (Join-Path $sd 'docs-check.ps1')
@@ -483,9 +485,10 @@ Describe 'Adoption: reconcile dry run and apply' {
     It 'maps old labels to new states, but only as far as the evidence supports' {
         $x = Ctx (New-Board @(
             (Item 1 'Proposed' '' 'Bug' @('triage')),
-            (Item 2 'Proposed' "Approved: yes`n## Scope`n`na`n`n## Sources read`n`nb`n`n## Reproduction`n`nfails`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only" 'Bug' @('state:fixing')),
+            (Item 2 'Proposed' "Approved: yes`n## Scope`n`na`n`n## Sources read`n`nb`n`n## Reproduction`n`nCommit: abcdef1, fails`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Systems touched`n`nworkflow engine`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only" 'Bug' @('state:fixing')),
             (Item 3 'Proposed' '' 'Bug' @('state:in-review'))))
         Set-BoardRecord $x.root 2 'WKR-2' -WpApproved
+        & (Get-Module Workflow) { param($r) $script:StoreRoot = $r; Set-StoredRepro 2 'Invoke-Pester tests/x.Tests.ps1' 'abcdef1234567890abcdef1234567890abcdef12' 1 'Expected 1, got 2' 0 } $x.root
         $plan = Get-AdoptionPlan -Config $x.cfg -Adapter $x.ad -Root $x.root
         ($plan | Where-Object id -eq 1).new | Should -Be 'Proposed'
         $p2 = $plan | Where-Object id -eq 2
@@ -1212,6 +1215,22 @@ Describe 'guard: the Purpose decides scope' {
             ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecision | Should -Be 'ask'
         } finally { Remove-Item $wf -ErrorAction SilentlyContinue }
     }
+    It 'refuses to delete or move an untracked file the worker did not make (#93)' {
+        'left by a sync' | Set-Content (Join-Path $sr 'docs/stray.md')
+        foreach ($c in 'Remove-Item docs/stray.md', 'mv docs/stray.md docs/moved.md') {
+            $err = Invoke-Guard @{ tool_name = 'PowerShell'; tool_input = @{ command = $c }; cwd = $sr } 2>&1 | Out-String
+            $LASTEXITCODE | Should -Be 2
+            $err | Should -Match 'docs/stray\.md was not made by #7''s worker'
+        }
+        Remove-Item (Join-Path $sr 'docs/stray.md')
+    }
+    It 'lets the worker delete a file it made' {
+        $f = Join-Path $sr 'docs/mine.md'
+        Invoke-Guard @{ tool_name = 'Write'; tool_input = @{ file_path = $f } } | Should -BeNullOrEmpty
+        'mine' | Set-Content $f
+        Invoke-Guard @{ tool_name = 'PowerShell'; tool_input = @{ command = 'Remove-Item docs/mine.md' }; cwd = $sr } | Should -BeNullOrEmpty
+        $LASTEXITCODE | Should -Be 0
+    }
     It 'blocks when the call cannot be read' {
         'not json' | pwsh -NoProfile -File $guard 2>$null
         $LASTEXITCODE | Should -Be 2
@@ -1681,6 +1700,21 @@ Describe 'guard: product code only for an item in Building' {
     It 'allows a non-product edit with no item' {
         $d = New-ProdRepo 'Proposed'; Invoke-G $d 'docs/a.md' | Should -Be 0; Remove-Item $d -Recurse -Force
     }
+    It 'blocks a product edit in Building while a wait on the operator is recorded, and allows it once cleared (#296)' {
+        $d = New-ProdRepo 'Building'; New-Item -ItemType Directory -Force "$d/.specify/items" | Out-Null; '{"number":9}' | Set-Content "$d/.specify/items/current.json"
+        & (Get-Module Workflow) { param($r) $old = $script:StoreRoot; $script:StoreRoot = $r; try { Set-StoredWait 9 'operator' 'spec gate shown' 'Building' } finally { $script:StoreRoot = $old } } $d
+        $err = @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $d 'src/a.cs') } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 2
+        $err | Should -Match 'waits on the operator \(spec gate shown\)'
+        Invoke-G $d 'docs/a.md' | Should -Be 0
+        & (Get-Module Workflow) { param($r) $old = $script:StoreRoot; $script:StoreRoot = $r; try { Clear-StoredWait 9 } finally { $script:StoreRoot = $old } } $d
+        Invoke-G $d 'src/a.cs' | Should -Be 0; Remove-Item $d -Recurse -Force
+    }
+    It 'allows a product edit while the recorded wait is on someone else' {
+        $d = New-ProdRepo 'Building'; New-Item -ItemType Directory -Force "$d/.specify/items" | Out-Null; '{"number":9}' | Set-Content "$d/.specify/items/current.json"
+        & (Get-Module Workflow) { param($r) $old = $script:StoreRoot; $script:StoreRoot = $r; try { Set-StoredWait 9 'self' 'tests running' 'Building' } finally { $script:StoreRoot = $old } } $d
+        Invoke-G $d 'src/a.cs' | Should -Be 0; Remove-Item $d -Recurse -Force
+    }
     Context 'a directToMain change on main, with no item' {
         BeforeAll {
             function New-MainRepo($dtm, $branch = 'main') {
@@ -1722,7 +1756,7 @@ Describe 'auto-advance: the item moves as soon as its evidence meets the policy'
         }
         function Invoke-Aa($d, $file) { @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $d $file) } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $aa }
         function StateIn($d) { ((Get-Content "$d/board.json" -Raw | ConvertFrom-Json).items | Where-Object id -eq 5).state }
-        $script:refined = "# WKR-5`n## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only"
+        $script:refined = "# WKR-5`n## Scope`n`nsrc/a`n`n## Sources read`n`ndocs/a.md`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Systems touched`n`nworkflow engine`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only"
     }
     It 'moves a Refining item to Refined once its record meets the policy' {
         $d = New-AaRepo 'Refining' $refined
@@ -1770,7 +1804,7 @@ Describe 'The manager reads a worker''s record from its worktree, and gives a re
         $x = Ctx (New-Board @(Item 1 'Refining' '' 'Feedback'))
         $wt = Join-Path ([IO.Path]::GetTempPath()) "wt-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$wt/.specify/wkr" | Out-Null
-        "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only" | Set-Content "$wt/.specify/wkr/1.md"
+        "## Scope`n`na`n`n## Sources read`n`nb`n`n## Rubber duck`n`nexplained`n`n## Architecture check`n`nOpen findings: 0`n`n## Intent and outcome`n`ncan do x`n`n## Feature changed`n`nfeature y`n`n## Permanent names`n`nNone`n`n## Systems touched`n`nworkflow engine`n`n## Vertical slice`n`n### Step 1: can do x`n- Shows: page x`n- Screen: page x`n- API: GET /x`n- MCP: list_x`n- Data: not needed: reads only" | Set-Content "$wt/.specify/wkr/1.md"
         Get-ItemEvidence (& $x.ad.GetItem 1) $x.root | Should -Not -Match 'Rubber duck'
         Set-BoardRecord $x.root 1 -WpApproved -Worktree $wt
         # Checks run against the worktree; a real git worktree resolves board state to the main checkout, this plain folder does not.
@@ -2481,6 +2515,10 @@ Describe 'auto-approve: a Bug is approved without the operator only when all fiv
         $x = Invoke-Aa (New-AutoRoot -Paths @('src/api/fix.cs', 'src/web/page.ts') -Systems "- Api: src/api`n- Web: src/web" -SpecRoot 'platform/specs') 'WP'
         $x.code | Should -Be 1; $x.out | Should -Match 'paths are not within one system \(Api, Web\)'
     }
+    It 'counts a tests/ path as the system of the other paths (#224)' {
+        $x = Invoke-Aa (New-AutoRoot -Paths @('src/api/fix.cs', 'tests/api/FixTests.cs') -Systems "- Api: src/api`n- Web: src/web") 'WP'
+        $x.code | Should -Be 0 -Because $x.out
+    }
     It 'refuses a Spec approval when the assessment names another version of the spec (#182)' {
         $r = New-AutoRoot; Add-Content "$r/specs/7-fix/assessment.md" 'a line added after Fable judged it'
         $x = Invoke-Aa $r 'Spec'
@@ -2581,10 +2619,114 @@ Describe 'WIP count: a parent and its items share one slot (#176)' {
     }
 }
 
+
 Describe 'open-pr.ps1 parses (Hub #530)' {
     It 'has no parse or call error in its WP section match' {
         $p = Join-Path $PSScriptRoot '..\..\extensions\workflow-gates\scripts\open-pr.ps1'
         $line = (Get-Content $p | Select-String '\[regex\]::Match\(' | Select-Object -First 1).Line
         $line | Should -Match '\[regex\]::Match\(\("\$record" -replace'
+    }
+}
+
+Describe 'Policy checks that read the evidence the next state depends on (#37, #216, #20)' {
+    BeforeAll {
+        function Get-Chk($x, [string]$shift, [string]$type, [string]$name) { @($x.cfg.shifts[$shift].checks | Where-Object { $_.type -eq $type -and (-not $name -or $_['name'] -eq $name) })[0] }
+        function Invoke-Chk($x, $chk, $id, [string]$ev) { Test-Check -Check $chk -Item (& $x.ad.GetItem $id) -Evidence $ev -Adapter $x.ad -Root $x.root -Config $x.cfg }
+        function Set-Repro($root, $id, $sha, $exit, $ahead) {
+            & (Get-Module Workflow) { param($r, $i, $s, $e, $a) $old = $script:StoreRoot; $script:StoreRoot = $r; try { Set-StoredRepro $i 'Invoke-Pester tests/x.Tests.ps1' $s $e 'Expected 1, got 2' $a } finally { $script:StoreRoot = $old } } $root $id $sha $exit $ahead
+        }
+    }
+    It 'itemType: passes a Bug, refuses an item with no type' {
+        $x = Ctx (New-Board @((Item 1 'Approved' '' 'Bug'), (Item 2 'Approved' '' $null)))
+        $c = Get-Chk $x 'Approved>Refining' 'itemType'
+        Invoke-Chk $x $c 1 '' | Should -BeNullOrEmpty
+        (Invoke-Chk $x $c 2 '').message | Should -Be $c.message
+    }
+    It 'reproRun: passes a reproduction recorded on main before the branch moved, refuses one recorded after' {
+        $sha = 'abcdef1234567890abcdef1234567890abcdef12'
+        $x = Ctx (New-Board @((Item 1 'Refining' '' 'Bug'), (Item 2 'Refining' '' 'Bug')))
+        Set-Repro $x.root 1 $sha 1 0; Set-Repro $x.root 2 $sha 1 3
+        $c = Get-Chk $x 'Refining>Refined' 'reproRun'
+        $ev = "## Reproduction`n`nCommand: Invoke-Pester tests/x.Tests.ps1`nCommit: abcdef1`nOutput: Expected 1, got 2`n"
+        Invoke-Chk $x $c 1 $ev | Should -BeNullOrEmpty
+        (Invoke-Chk $x $c 2 $ev).message | Should -Be $c.message
+    }
+    It 'e2eRunnable: passes scenarios the harness lists, refuses one it does not' {
+        $root = New-Board @(Item 1 'Specifying')
+        $p = Join-Path $root '.specify/memory/workflow.json'
+        $cf = Get-Content $p -Raw | ConvertFrom-Json -AsHashtable; $cf.e2eProof = 'pwsh -File proof.ps1'; $cf.e2eScenarios = @('login', 'export'); $cf | ConvertTo-Json -Depth 10 | Set-Content $p
+        $x = Ctx $root
+        $c = Get-Chk $x 'Specifying>Specified' 'e2eRunnable'
+        Invoke-Chk $x $c 1 "## End-to-end scenarios`n`n- ``login``: signs in`n" | Should -BeNullOrEmpty
+        (Invoke-Chk $x $c 1 "## End-to-end scenarios`n`n- ``checkout``: pays`n").message | Should -Be $c.message
+    }
+    It 'file: passes when the item folder holds plan.md, refuses when it does not' {
+        $x = Ctx (New-Board @((Item 1 'Specified'), (Item 2 'Specified')))
+        New-Item -ItemType Directory -Force (Join-Path $x.root 'specs/1-a'), (Join-Path $x.root 'specs/2-b') | Out-Null
+        'the plan' | Set-Content (Join-Path $x.root 'specs/1-a/plan.md')
+        $c = Get-Chk $x 'Specified>Building' 'file' 'plan.md'
+        Invoke-Chk $x $c 1 '' | Should -BeNullOrEmpty
+        (Invoke-Chk $x $c 2 '').message | Should -Be 'no plan.md for the item'
+    }
+    It 'prDraft: passes an open draft pull request, refuses one that is not a draft' {
+        $a = Item 1 'Building'; $a.pr = @{ state = 'OPEN'; isDraft = $true; body = 'Closes #1' }
+        $b = Item 2 'Building'; $b.pr = @{ state = 'OPEN'; isDraft = $false; body = 'Closes #2' }
+        $x = Ctx (New-Board @($a, $b))
+        $c = Get-Chk $x 'Building>In review' 'prDraft'
+        Invoke-Chk $x $c 1 '' | Should -BeNullOrEmpty
+        (Invoke-Chk $x $c 2 '').message | Should -Be $c.message
+    }
+    It 'e2eProofReleased: passes when the spec does not defer the proof, refuses a deferred proof with none recorded' {
+        $x = Ctx (New-Board @(Item 1 'Validating'))
+        $c = Get-Chk $x 'Validating>Closed' 'e2eProofReleased'
+        Invoke-Chk $x $c 1 "## End-to-end scenarios`n`n- login`n" | Should -BeNullOrEmpty
+        (Invoke-Chk $x $c 1 "## End-to-end scenarios`n`n- login`n`nProof: after release`n").message | Should -Be $c.message
+    }
+    It 'e2eProofReleased: free text about release does not defer the proof; only the fixed line does' {
+        $x = Ctx (New-Board @(Item 1 'Validating'))
+        $c = Get-Chk $x 'Validating>Closed' 'e2eProofReleased'
+        Invoke-Chk $x $c 1 "## End-to-end scenarios`n`n- login, run after merge on the released work (deferred)`n" | Should -BeNullOrEmpty
+    }
+    It 'e2eRunnable: with no e2eScenarios set, passes with a note' {
+        $root = New-Board @(Item 1 'Specifying')
+        $p = Join-Path $root '.specify/memory/workflow.json'
+        $cf = Get-Content $p -Raw | ConvertFrom-Json -AsHashtable; $cf.e2eProof = 'pwsh -File proof.ps1'; $cf.Remove('e2eScenarios'); $cf.e2eList = 'echo login'; $cf | ConvertTo-Json -Depth 10 | Set-Content $p
+        $x = Ctx $root
+        $c = Get-Chk $x 'Specifying>Specified' 'e2eRunnable'
+        Invoke-Chk $x $c 1 "## End-to-end scenarios`n`n- ``checkout``: pays`n" | Should -BeNullOrEmpty
+    }
+    It 'featureCheck: passes with no featureList; needs a checked line per feature at phone and desktop width (#398)' {
+        $x = Ctx (New-Board @(Item 1 'Building'))
+        $c = Get-Chk $x 'Building>In review' 'featureCheck'
+        Invoke-Chk $x $c 1 '' | Should -BeNullOrEmpty
+        "# Journeys`n`n- ``signup``: a new member joins`n- ``book``: books a table`n" | Set-Content (Join-Path $x.root 'journeys.md')
+        $x.cfg.featureList = 'journeys.md'
+        $ok = "## Feature check`n`n- signup phone: checked`n- signup desktop: checked`n- book phone [x]`n- book desktop [x]`n"
+        Invoke-Chk $x $c 1 $ok | Should -BeNullOrEmpty
+        $bad = "## Feature check`n`n- signup phone: checked`n- signup desktop: checked`n- book phone [x]`n- book desktop: not checked`n"
+        (Invoke-Chk $x $c 1 $bad).message | Should -Be "$($c.message) (not checked: book at desktop width)"
+        $x.cfg.featureList = 'missing.md'
+        (Invoke-Chk $x $c 1 $ok).message | Should -Match 'featureList names missing\.md, which does not exist'
+    }
+    It 'noStash: refuses while a stash entry names the item, passes once it is dropped (#238)' {
+        $x = Ctx (New-Board @((Item 1 'Building'), (Item 2 'Building')))
+        git init -q -b main $x.root
+        git -C $x.root add -A; git -C $x.root -c user.name=t -c user.email=t@t commit -q -m files
+        $c = Get-Chk $x 'Building>In review' 'noStash'
+        'x' | Set-Content (Join-Path $x.root 'wip.txt')
+        git -C $x.root -c user.name=t -c user.email=t@t stash push -u -q -m '#1 half done'
+        (Invoke-Chk $x $c 1 '').message | Should -Match ([regex]::Escape($c.message))
+        Invoke-Chk $x $c 2 '' | Should -BeNullOrEmpty
+        git -C $x.root stash drop -q
+        Invoke-Chk $x $c 1 '' | Should -BeNullOrEmpty
+    }
+    It 'signal: passes a one-word Signal, refuses an empty or placeholder one' {
+        $x = Ctx (New-Board @(Item 1 'Specifying'))
+        $c = @{ type = 'signal'; message = 'no signal' }
+        Invoke-Chk $x $c 1 "Signal: downloads`n" | Should -BeNullOrEmpty
+        (Invoke-Chk $x $c 1 "Signal: TBD`n").message | Should -Be 'no signal'
+        (Invoke-Chk $x $c 1 "Signal: <where>`n").message | Should -Be 'no signal'
+        (Invoke-Chk $x $c 1 "nothing`n").message | Should -Be 'no signal'
+
     }
 }

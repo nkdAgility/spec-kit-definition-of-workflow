@@ -10,6 +10,8 @@ Adopting a repo includes a reconcile: the workflow is set up on the repo's board
 
 ## Steps
 
+Spec Kit is pinned and run with uvx, as approved tooling, outside a repo's ban on Python. It is installed by the operator or the sync, never by an agent in the repo. A repo is adopted onto the shared install only; one with extensions of its own that replace shared ones, or one where the install cannot run, is not adopted until it can. Open items that wait on a closed Decision issue have that decision read into them during adoption. Commands at a phase and the Deny-Python guard are parked.
+
 0. **Install Spec Kit and the workflow pieces into the repo.** Adoption runs as a Spec Kit workflow (`adopt-workflow-gates`), so the repo needs Spec Kit first.
    - `specify init --here --integration <the repo's agent> --script ps`. This writes `.specify/` (templates, memory, run state), the agent's command or skill files, and the guard hook in the agent's hook configuration. All of it is committed to the repo.
    - Add the stock workflows the overlays extend: `specify workflow add bugfix` and `specify workflow add assess`.

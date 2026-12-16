@@ -48,8 +48,8 @@ The four categories are the core: **Proposed** (not started), **In Progress** (s
 | 5 | In Progress | **Specifying** | work | The spec meets its type's bar (below). The spec names the end-to-end scenarios that apply. The operator has approved the spec, whatever the item's type: a "Spec agreed:" line in his words, or automatic approval where `autoApprove` covers the type. |
 | 6 | In Progress | **Specified** | wait (the operator) | **Agreed:** a "Spec agreed:" line in the operator's words, and no open "Decisions for the operator". |
 | 7 | In Progress | **Building** | work | **Output Done** (below). |
-| 8 | In Progress | **Validating** | wait | **Outcome Done** (below). After merge and release, the item waits here until its signal can be read. Every type goes through Validating, Bugs included: a Bug closes only once its check on the released work passes (the operator, 2026-12-16). |
-| 9 | In Progress | **In review** | work | **Merged:** the PR names the item, passes CI, has been reviewed by every automated reviewer (or 10 minutes have passed since the last push with no review), has every finding fixed and its thread resolved, and merges through the merge queue. |
+| 8 | In Progress | **In review** | work | **Merged:** the PR names the item, passes CI, has been reviewed by every automated reviewer (or 10 minutes have passed since the last push with no review), has every finding fixed and its thread resolved, and merges through the merge queue. |
+| 9 | In Progress | **Validating** | wait | **Outcome Done** (below). After merge and release, the item waits here until its signal can be read, including validation with real users, recorded as a wait. Every type goes through Validating, Bugs included: a Bug closes only once its check on the released work passes (the operator, 2026-12-16). |
 | 10 | Completed | **Closed** | | "Finished" is recorded. |
 | – | Removed | **Removed** | | A reason is recorded. |
 
@@ -62,6 +62,8 @@ The merge method is the repo's `mergeMethod` in `workflow.json`: `squash` (the d
 **Pull order:** an item tagged `Expedite` first, and it may enter a state that is full; then an item in the current focus (the repo's `focus` tag); then the oldest. `Expedite` counts only with the operator's explicit approval, recorded in his words (`record-approval.ps1 -Id <n> -Name Expedite -Words "<his words>"`). An agent never adds the tag on its own. Without the approval, the tag is ignored and the item is pulled in the usual order.
 
 **Moving forward.** An item moves to the next state as soon as the policy to leave its current one passes; nobody has to move it. Checks that a script can run are run automatically. A decision of the operator's pauses the item until he gives it. A pull from a wait column happens as soon as the next state has a free slot, in the pull order. Every move records its reason. The policy is checked whenever the item's evidence changes (the `auto-advance` hook, after each write to the item's record or reviews), on every manager pass, and on the watch timer while the item waits; a worker never says a stage is done unless the move has succeeded.
+
+**Config is fixed per item.** An item keeps the `workflow.json` it had when it entered Refining. A later change applies to items that enter Refining after it, and to one already under way only when the operator says so. A sync writes only tracked files and leaves nothing untracked in a worker's worktree.
 
 **Retrospective.** Before an item closes, its worker runs `retro`: a blind reviewer reads the worker's transcript, turn by turn, against the Definition of Workflow, the worker rules and the repo's rules, and reports deviations, constraints the process imposed, every correction the operator had to make, and the changes needed, each with the turn quoted. The note is kept as `retro.md` on the item's issue. The manager passes its link to the nkda-speckit session, which brings the operator any rule change, worded exactly, for his approval. An item cannot be Closed until its note exists.
 
@@ -102,7 +104,7 @@ Every item goes through every stage and writes every section its type asks for. 
 
    Before the pull request is marked ready, the item's folder and every temporary workflow file (`.specify/bugs/`, `.specify/assessments/`, `.specify/reviews/`, `.specify/wkr/`) are removed in the same change, so nothing temporary reaches `main`.
 5. The architecture check has no open findings.
-6. The blind review has no open findings. The reviewer sees only the diff, the item and the rules.
+6. The blind review has no open findings. The reviewer sees only the diff, the item and the rules. There is one review per head commit.
 7. The completion report says what was done, how it was tested, and what was not done.
 8. It works on the real system: the end-to-end scenarios the spec names pass in the merge queue, on the combined result.
 
@@ -134,7 +136,7 @@ A worker delivers one outcome, its Purpose. The item's record, `specs/<issue>-<n
 - A problem it finds while working on its item is its to fix within it: a bug, a gap, a leftover or a failing test. Only a problem too large for the item goes to the operator, through the manager, and the operator decides.
 - A bug or a required refactor is never handed back: the Definition of Done places it.
 
-Product code (`productPaths` in `.specify/memory/workflow.json`) is changed only for an item in Building, Validating or In review, which it reaches only through Refining, the operator's approval of the spec and the Agreed gate. The guard blocks any other edit to it, including one on a branch with no item.
+Product code (`productPaths` in `.specify/memory/workflow.json`) is changed only for an item in Building or In review, and only inside its `paths`, which it reaches only through Refining, the operator's approval of the spec and the Agreed gate. The guard blocks any other edit to it, including one on a branch with no item.
 
 A worker's chat is named `[<type>#<id>][<state>] - <system> - <topic>`, for example `[BUG#3389][Specified] - e2e-harness - Clean leftovers before creating`. `<type>` is the type of the item the worker was created for: `BUG` for a Bug, `PBI` for a Product Backlog Item, `FBK` for a Feedback item. The chat is and renamed each time the item changes state.
 

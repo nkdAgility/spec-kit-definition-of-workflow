@@ -394,3 +394,296 @@ Describe 'A run may edit the item''s approved paths, and a fix that changes noth
         (Invoke-Script $root 'wf-check.ps1' @('-Id', '9', '-Check', 'changed', '-Base', 'HEAD', '-Strict')).code | Should -Be 0
     }
 }
+
+Describe 'repro-check.ps1 records the reproduction in the item''s own worktree (#37, #238)' {
+    It 'records command, main commit, exit, output and 0 ahead, and writes the commit into the Reproduction section' {
+        $root = New-Repo @((Item 31 'Refining'))
+        git -C $root update-ref refs/remotes/origin/main HEAD
+        $rec = Join-Path $root 'specs/31-x/item.md'; New-Item -ItemType Directory -Force (Split-Path $rec) | Out-Null
+        "# WKR-31`n`nRepro test: exit 3`n`n## Reproduction`n`nRuns the failing call.`n`n## Cause`n`nx`n" | Set-Content $rec
+        $o = Invoke-Script $root 'repro-check.ps1' @('-Id', '31')
+        $o.code | Should -Be 0
+        $sha = "$(git -C $root rev-parse HEAD)".Trim()
+        $r = InModule { Get-StoredRepro 31 } $root
+        $r.sha | Should -Be $sha; $r.exit | Should -Be 3; $r.ahead | Should -Be 0; $r.command | Should -Be 'exit 3'
+        $t = Get-Content $rec -Raw
+        $t | Should -Match "(?m)^Commit: $sha"
+        $t | Should -Match 'Runs the failing call\.'
+        $x = Ctx $root
+        $c = @($x.cfg.shifts['Refining>Refined'].checks | Where-Object { $_.type -eq 'reproRun' })[0]
+        $null -eq $r.output | Should -BeFalse
+    }
+    It 'refuses once the branch has commits ahead of origin/main, and when the test passes' {
+        $root = New-Repo @((Item 32 'Refining'))
+        git -C $root update-ref refs/remotes/origin/main HEAD
+        $rec = Join-Path $root 'specs/32-x/item.md'; New-Item -ItemType Directory -Force (Split-Path $rec) | Out-Null
+        "# WKR-32`n`nRepro test: exit 0`n" | Set-Content $rec
+        $o = Invoke-Script $root 'repro-check.ps1' @('-Id', '32')
+        $o.code | Should -Be 1; $o.out | Should -Match 'does not show the bug'
+        git -C $root -c user.name=t -c user.email=t@t commit -q --allow-empty -m ahead
+        $o = Invoke-Script $root 'repro-check.ps1' @('-Id', '32')
+        $o.code | Should -Be 1; $o.out | Should -Match '1 commit\(s\) ahead'
+    }
+}
+
+Describe 'the speckit overlay builds and tests after implement (#138)' {
+    It 'fails on no change, then loops build and tests back to implement, naming the item from nkdatype' {
+        $y = Get-Content (Join-Path $PSScriptRoot '../../workflows/overlays/workflow-gates-speckit.yml') -Raw
+        $y | Should -Match 'wf-check\.ps1 -Id \{\{ steps\.nkdatype\.output\.data\.id \}\} -Check changed -Strict'
+        $y | Should -Match 'type: do-while'
+        $y | Should -Match 'wf-check\.ps1 -Id \{\{ steps\.nkdatype\.output\.data\.id \}\} -Check done -Strict'
+        $y.IndexOf('nkda-implement-changed') | Should -BeLessThan $y.IndexOf('nkda-docs-check')
+    }
+    It 'item-type.ps1 prints the item number' {
+        $root = New-Repo @((Item 33 'Specifying'))
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/items') | Out-Null
+        '{"number":33}' | Set-Content (Join-Path $root '.specify/items/current.json')
+        ((Invoke-Script $root 'item-type.ps1' @()).out | ConvertFrom-Json).id | Should -Be '33'
+    }
+    It 'wf-run.ps1 allows dotnet build and test' {
+        $root = New-Repo @((Item 34 'Building'))
+        $o = (Invoke-Script $root 'wf-run.ps1' @('-ListAllowed')).out
+        foreach ($a in 'PowerShell(dotnet build *)', 'PowerShell(dotnet build)', 'PowerShell(dotnet test *)', 'PowerShell(dotnet test)') { $o | Should -Match ([regex]::Escape($a)) }
+    }
+}
+
+Describe 'review-done.ps1 refuses a blind review that does not list what it read (#284)' {
+    BeforeAll {
+        function New-ReviewRepo([switch]$Plan) {
+            $root = New-Repo @((Item 41 'Building'))
+            New-Item -ItemType Directory -Force (Join-Path $root '.specify/items'), (Join-Path $root '.specify/reviews'), (Join-Path $root 'specs/41-x') | Out-Null
+            '{"number":41}' | Set-Content (Join-Path $root '.specify/items/current.json')
+            'spec' | Set-Content (Join-Path $root 'specs/41-x/spec.md')
+            if ($Plan) { 'plan' | Set-Content (Join-Path $root 'specs/41-x/plan.md') }
+            $root
+        }
+    }
+    It 'records a review whose Read: section names every input the item has' {
+        $root = New-ReviewRepo
+        "- none`n`nOpen findings: 0`n`nRead:`n- the issue: https://github.com/o/r/issues/41`n- the spec: specs/41-x/spec.md`n- the repo's rules: AGENTS.md`n- the diff: git diff main...HEAD`n" | Set-Content (Join-Path $root '.specify/reviews/blind-review.md')
+        $o = Invoke-Script $root 'review-done.ps1' @('-Record')
+        $o.code | Should -Be 0
+        $o.out | Should -Match 'recorded'
+    }
+    It 'refuses and does not record a review that misses the plan the item has, or has no Read: section' {
+        $root = New-ReviewRepo -Plan
+        "Open findings: 0`n`nRead:`n- issue #41`n- specs/41-x/spec.md`n- rules: AGENTS.md`n- the diff`n" | Set-Content (Join-Path $root '.specify/reviews/blind-review.md')
+        $o = Invoke-Script $root 'review-done.ps1' @('-Record')
+        $o.code | Should -Be 1
+        $o.out | Should -Match ([regex]::Escape("the blind review does not list what it read, or missed the plan: run it again; a refused review is not the commit's one review."))
+        (InModule { $s = Read-BoardState; (Get-ItemRecord $s 41)['blindReview'] } $root) | Should -BeNullOrEmpty
+        "Open findings: 0`n" | Set-Content (Join-Path $root '.specify/reviews/blind-review.md')
+        (Invoke-Script $root 'review-done.ps1' @('-Record')).out | Should -Match 'missed the Read: section'
+    }
+}
+
+Describe 'GetItems says when the parents could not be read (#G)' {
+    It 'keeps the items, leaves parents unset and gives the warning status.ps1 prints' {
+        # A stand-in gh on PATH: the issue list and status reads answer, the parent read fails.
+        $bin = Join-Path ([IO.Path]::GetTempPath()) "gh-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $bin | Out-Null
+        @(
+            '$a = $args -join " "'
+            'if ($a -match "^issue list") { ''[{"number":1,"title":"a","labels":[],"body":"","createdAt":"2026-01-01T00:00:00Z","comments":[],"state":"OPEN","issueType":null}]''; exit 0 }'
+            'if ($a -match "parent\{number\}") { "HTTP 502: bad gateway"; exit 1 }'
+            '''{"data":{"repository":{"i1":{"number":1,"status":null,"issueFieldValues":{"nodes":[]}}}}}''; exit 0'
+        ) | Set-Content (Join-Path $bin 'gh.ps1')
+        $oldPath = $env:PATH; $env:PATH = "$bin$([IO.Path]::PathSeparator)$env:PATH"
+        try {
+            $ad = New-GitHubBoardAdapter -Repo 'o/r' -States @('Proposed')
+            $items = @(& $ad.GetItems)
+            $items.Count | Should -Be 1
+            $items[0].parent | Should -BeNullOrEmpty
+            & $ad.ParentsWarning | Should -Be 'parents could not be read: HTTP 502: bad gateway; WIP counts every item'
+        } finally { $env:PATH = $oldPath; Remove-Item $bin -Recurse -Force }
+    }
+}
+
+Describe 'the turn-start hook runs next.ps1 in a worker''s checkout (#37)' {
+    It 'adds the next step to the turn, and says nothing outside a worker''s checkout' {
+        $root = New-Repo @((Item 51 'Building'))
+        $hook = Join-Path $script:scripts 'next-hook.ps1'
+        $p = @{ cwd = $root } | ConvertTo-Json -Compress
+        ($p | pwsh -NoProfile -File $hook 2>&1 | Out-String).Trim() | Should -BeNullOrEmpty
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/items') | Out-Null
+        '{"number":51}' | Set-Content (Join-Path $root '.specify/items/current.json')
+        $out = ($p | pwsh -NoProfile -File $hook 2>&1 | Out-String).Trim()
+        $LASTEXITCODE | Should -Be 0
+        $out | Should -Match '^next\.ps1 \(turn start\)'
+    }
+}
+
+Describe 'gate text is never a question or a list of choices (#397)' {
+    It 'Get-GateTextProblem passes a statement with the closing line, code, links and answered clarifications' {
+        $ok = "# Spec`nThe export writes one file per run.`n- Q: which folder → A: out/`nSee https://x.test/a?b=1 and ``Get-Thing -Path a?``.`n``````n if (x?) {}`n```````nAccept as written, or tell me what to adjust."
+        Get-GateTextProblem $ok | Should -BeNullOrEmpty
+    }
+    It 'Get-GateTextProblem names a question and a list of choices' {
+        Get-GateTextProblem "Should the export write one file per run?" | Should -Match 'asks a question'
+        Get-GateTextProblem "Option A: one file`nOption B: many files" | Should -Match 'list of choices'
+        Get-GateTextProblem "Reply yes to ship it or no to hold it." | Should -Match 'list of choices'
+    }
+    It 'present-spec.ps1 refuses a spec that asks a question, and records nothing' {
+        $root = New-Repo @((Item 61 'Specifying'))
+        New-Item -ItemType Directory -Force (Join-Path $root 'specs/61-x') | Out-Null
+        "# Spec`nShould it write one file?" | Set-Content (Join-Path $root 'specs/61-x/spec.md')
+        $o = Invoke-Script $root 'present-spec.ps1' @('-Path', 'specs/61-x/spec.md', '-Id', '61')
+        $o.code | Should -Be 1
+        $o.out | Should -Match 'asks a question'
+        InModule { Get-StoredSpec $args[0] 61 } $root @($root) | Should -BeNullOrEmpty
+    }
+    It 'wait.ps1 -On operator refuses a question at a gate, and records a plain gate line or a DECISION' {
+        $root = New-Repo @((Item 62 'Refining'))
+        (Invoke-Script $root 'wait.ps1' @('-Id', '62', '-On', 'operator', '-What', 'pick A or B?')).code | Should -Be 0
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/workflows/runs/r1') | Out-Null
+        @{ run_id = 'r1'; status = 'paused'; current_step_id = 'approve-wp' } | ConvertTo-Json | Set-Content (Join-Path $root '.specify/workflows/runs/r1/state.json')
+        $o = Invoke-Script $root 'wait.ps1' @('-Id', '62', '-On', 'operator', '-What', 'is the WP ok?')
+        $o.code | Should -Be 1
+        $o.out | Should -Match 'asks a question'
+        (Invoke-Script $root 'wait.ps1' @('-Id', '62', '-On', 'operator', '-What', 'WP gate shown: Accept as written, or tell me what to adjust.')).code | Should -Be 0
+    }
+}
+
+Describe 'publish-item-docs.ps1 refuses approval wording in an item document (#397)' {
+    It 'refuses a record that says who approved it, naming the file and line' {
+        $root = New-Repo @((Item 63 'Building'))
+        git -C $root config user.name 'Pat Operator'
+        $cfg = Get-Content (Join-Path $root '.specify/memory/workflow.json') -Raw | ConvertFrom-Json -AsHashtable; $cfg.itemDocs = 'artifacts'
+        $cfg | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $root '.specify/memory/workflow.json')
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/items'), (Join-Path $root 'specs/63-x') | Out-Null
+        '{"number":63}' | Set-Content (Join-Path $root '.specify/items/current.json')
+        "# Item`nPurpose: export`nPat approved the WP on Monday." | Set-Content (Join-Path $root 'specs/63-x/item.md')
+        $o = Invoke-Script $root 'publish-item-docs.ps1' @()
+        $o.code | Should -Be 1
+        $o.out | Should -Match 'item\.md line 3: Pat approved the WP'
+    }
+    It 'finds nothing in a record that keeps to its own content' {
+        $root = New-Repo @((Item 64 'Building'))
+        git -C $root config user.name 'Pat Operator'
+        New-Item -ItemType Directory -Force (Join-Path $root 'specs/64-x') | Out-Null
+        "# Item`nPurpose: export`nThe gate line ``Accept as written`` is product text here." | Set-Content (Join-Path $root 'specs/64-x/item.md')
+        Push-Location $root; try { @(Get-ApprovalWordingProblems '.' 64).Count | Should -Be 0 } finally { Pop-Location }
+        "Approved by Pat." | Add-Content (Join-Path $root 'specs/64-x/item.md')
+        Push-Location $root; try { @(Get-ApprovalWordingProblems '.' 64).Count | Should -Be 1 } finally { Pop-Location }
+    }
+}
+
+Describe 'review-done.ps1 records one review per head commit (#284)' {
+    It 'refuses a second, different review of the same commit, and re-records the same one' {
+        $root = New-Repo @((Item 65 'Building'))
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/items'), (Join-Path $root '.specify/reviews') | Out-Null
+        '{"number":65}' | Set-Content (Join-Path $root '.specify/items/current.json')
+        $review = Join-Path $root '.specify/reviews/blind-review.md'
+        "Open findings: 0`n`nRead:`n- issue #65`n- the repo's rules: AGENTS.md`n- the diff`n" | Set-Content $review
+        (Invoke-Script $root 'review-done.ps1' @('-Record')).code | Should -Be 0
+        (Invoke-Script $root 'review-done.ps1' @('-Record')).code | Should -Be 0
+        "Open findings: 0`n`nA second look.`n`nRead:`n- issue #65`n- the repo's rules: AGENTS.md`n- the diff`n" | Set-Content $review
+        $o = Invoke-Script $root 'review-done.ps1' @('-Record')
+        $o.code | Should -Be 1
+        ($o.out -replace '\s+', ' ') | Should -Match 'already recorded, and there is one review per head commit'
+        git -C $root -c user.name=t -c user.email=t@t commit -q --allow-empty -m fixes
+        (Invoke-Script $root 'review-done.ps1' @('-Record')).code | Should -Be 0
+    }
+}
+
+Describe 'an item keeps the workflow.json it entered Refining with (#93)' {
+    It 'checks a move against the recorded config, and against the current one when none is recorded' {
+        $x = Ctx (New-Repo @((Item 66 'Refining')))
+        InModule { Set-StoredItemConfig 66 $args[0] } $x.root @($x.root) | Should -Match '^[0-9a-f]{64}$'
+        $p = Join-Path $x.root '.specify/memory/workflow.json'
+        $cfg = Get-Content $p -Raw | ConvertFrom-Json -AsHashtable
+        $cfg.shifts['Refining>Refined'].checks += @{ type = 'section'; name = 'Zebra'; message = 'ZEBRA missing' }
+        $cfg | ConvertTo-Json -Depth 20 | Set-Content $p
+        $now = Get-WorkflowConfig -Root $x.root
+        $r = InModule { param($c, $r) Move-WorkItem -Config $c -Id 66 -To 'Refined' -Reason 't' -Root $r -WhatIf } $x.root @($now, $x.root)
+        @($r.failures) | Should -Not -Contain 'ZEBRA missing'
+        InModule { $s = Read-BoardState; $s['66'].Remove('configHash'); Write-BoardState $s } $x.root
+        $r = InModule { param($c, $r) Move-WorkItem -Config $c -Id 66 -To 'Refined' -Reason 't' -Root $r -WhatIf } $x.root @($now, $x.root)
+        @($r.failures) | Should -Contain 'ZEBRA missing'
+    }
+}
+
+Describe 'wf-run.ps1 -Resume runs the guard''s approval check at a gate (#235)' {
+    BeforeAll {
+        function New-ResumeRepo {
+            $root = New-Repo @((Item 67 'Refining'))
+            New-Item -ItemType Directory -Force (Join-Path $root '.specify/items'), (Join-Path $root '.specify/workflows/runs/r9') | Out-Null
+            '{"number":67}' | Set-Content (Join-Path $root '.specify/items/current.json')
+            @{ run_id = 'r9'; status = 'paused'; current_step_id = 'approve-wp' } | ConvertTo-Json | Set-Content (Join-Path $root '.specify/workflows/runs/r9/state.json')
+            $root
+        }
+        $script:uvBin = Join-Path ([IO.Path]::GetTempPath()) "uvx-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $uvBin | Out-Null
+        'Write-Output "uvx ran"; exit 0' | Set-Content (Join-Path $uvBin 'uvx.ps1')
+    }
+    AfterAll { Remove-Item $uvBin -Recurse -Force -ErrorAction SilentlyContinue }
+    It 'refuses to resume past the WP gate with no recorded approval' {
+        $root = New-ResumeRepo
+        $o = Invoke-Script $root 'wf-run.ps1' @('-Resume', 'r9')
+        $o.code | Should -Be 1
+        $o.out | Should -Match 'paused at approve-wp, and the operator''s WP approval of #67 is not recorded'
+    }
+    It 'resumes once the approval is recorded' {
+        $root = New-ResumeRepo
+        InModule { Set-StoredApproval 67 'WP' 'yes (Pat)' } $root
+        $old = $env:PATH; $env:PATH = "$uvBin$([IO.Path]::PathSeparator)$env:PATH"
+        try { $o = Invoke-Script $root 'wf-run.ps1' @('-Resume', 'r9') } finally { $env:PATH = $old }
+        $o.code | Should -Be 0
+        $o.out | Should -Match 'uvx ran'
+    }
+}
+
+Describe 'sync-to-repo leaves nothing untracked in a worker''s worktree (#93)' {
+    BeforeAll {
+        $script:syncSrc = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        function New-SyncMain {
+            $m = Join-Path ([IO.Path]::GetTempPath()) "st-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force "$m/.specify/extensions" | Out-Null
+            'x' | Set-Content "$m/.specify/extensions/keep.txt"
+            git init -q -b main $m; git -C $m add -A; git -C $m -c user.name=t -c user.email=t@t commit -q -m init
+            $m
+        }
+    }
+    It 'removes what it would leave untracked in a linked worktree, and fails with the list' {
+        $m = New-SyncMain; $w = "$m-wt"
+        git -C $m worktree add -q -b topic/1-x $w 2>$null
+        $out = pwsh -NoProfile -File (Join-Path $syncSrc 'scripts/sync-to-repo.ps1') -Target $w -AllowUncommitted 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 1
+        $out | Should -Match 'would leave untracked files in this worker''s worktree'
+        @(git -C $w status --porcelain --untracked-files=all | Where-Object { $_ -like '?? *' }).Count | Should -Be 0
+        git -C $m worktree remove --force $w; Remove-Item $m -Recurse -Force
+    }
+    It 'reports the untracked files it leaves in the main checkout, to commit' {
+        $m = New-SyncMain
+        $out = pwsh -NoProfile -File (Join-Path $syncSrc 'scripts/sync-to-repo.ps1') -Target $m -AllowUncommitted 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 0 -Because $out
+        $out | Should -Match 'untracked after the sync, commit it: \.specify/extensions/workflow-gates/'
+        Remove-Item $m -Recurse -Force
+    }
+}
+
+Describe 'step-setup.ps1 runs a Spec Kit step''s setup script and saves its JSON (#138)' {
+    BeforeAll {
+        function New-SetupRepo([string]$Body) {
+            $root = Join-Path ([IO.Path]::GetTempPath()) "ss-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Force "$root/.specify/scripts/powershell" | Out-Null
+            foreach ($n in 'create-new-feature.ps1', 'setup-plan.ps1', 'check-prerequisites.ps1') { $Body | Set-Content "$root/.specify/scripts/powershell/$n" }
+            $root
+        }
+    }
+    It 'saves the script''s JSON for each step, with the arguments that step needs' {
+        $root = New-SetupRepo 'Write-Output "Copied plan template"; Write-Output (@{ ARGS = ($args -join " ") } | ConvertTo-Json -Compress)'
+        $o = Invoke-Script $root 'step-setup.ps1' @('-Step', 'implement')
+        $o.code | Should -Be 0
+        (Get-Content "$root/.specify/step-setup.json" -Raw | ConvertFrom-Json).ARGS | Should -Be '-Json -RequireTasks -IncludeTasks'
+        (Invoke-Script $root 'step-setup.ps1' @('-Step', 'specify', '-Text', '#5 export the board')).code | Should -Be 0
+        (Get-Content "$root/.specify/step-setup.json" -Raw | ConvertFrom-Json).ARGS | Should -Be '-Json #5 export the board'
+        Remove-Item $root -Recurse -Force
+    }
+    It 'fails, saying why, when the setup script fails' {
+        $root = New-SetupRepo 'Write-Output "no feature folder"; exit 1'
+        $o = Invoke-Script $root 'step-setup.ps1' @('-Step', 'plan')
+        $o.code | Should -Be 1
+        $o.out | Should -Match 'setup-plan\.ps1 failed for the plan step'
+        Test-Path "$root/.specify/step-setup.json" | Should -BeFalse
+        Remove-Item $root -Recurse -Force
+    }
+}

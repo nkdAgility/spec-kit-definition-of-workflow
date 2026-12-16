@@ -2580,3 +2580,11 @@ Describe 'WIP count: a parent and its items share one slot (#176)' {
         Get-WipCount @(@{ id = 1; state = 'Building' }, @{ id = 2; state = 'Building' }) 'Building' | Should -Be 2
     }
 }
+
+Describe 'open-pr.ps1 parses (Hub #530)' {
+    It 'has no parse or call error in its WP section match' {
+        $p = Join-Path $PSScriptRoot '..\..\extensions\workflow-gates\scripts\open-pr.ps1'
+        $line = (Get-Content $p | Select-String '\[regex\]::Match\(' | Select-Object -First 1).Line
+        $line | Should -Match '\[regex\]::Match\(\("\$record" -replace'
+    }
+}

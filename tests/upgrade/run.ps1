@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 if ($SpecKit -eq 'latest') { $SpecKit = (gh api repos/github/spec-kit/releases/latest --jq .tag_name).Trim() }
 "Spec Kit $SpecKit, integration $Integration"
 $env:PYTHONIOENCODING = 'utf-8'
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $sk = "git+https://github.com/github/spec-kit.git@$SpecKit"
 $work = Join-Path ([IO.Path]::GetTempPath()) "nkda-upgrade-$([guid]::NewGuid().ToString('N').Substring(0,8))"
 New-Item -ItemType Directory $work | Out-Null
@@ -23,8 +23,8 @@ try {
     Spec workflow add assess | Out-Null; Check 'add stock assess' ($code -eq 0)
     # The stock workflows call commands from their own extensions (speckit.bug.*, speckit.assess.*): install them too.
     foreach ($e in 'bug', 'assess') { Spec extension add $e | Out-Null; Check "stock extension $e" ($code -eq 0) }
-    foreach ($e in 'common', 'workflow-gates') { Spec extension add (Join-Path $repo "extensions\$e") --dev | Out-Null; Check "extension $e" ($code -eq 0) }
-    Spec preset add --dev (Join-Path $repo 'presets\engineering') | Out-Null; Check 'preset engineering' ($code -eq 0)
+    foreach ($e in 'agent-evidence', 'workflow-gates') { Spec extension add (Join-Path $repo "extensions/$e") --dev | Out-Null; Check "extension $e" ($code -eq 0) }
+    Spec preset add --dev (Join-Path $repo 'presets/definition-of-done') | Out-Null; Check 'preset definition-of-done' ($code -eq 0)
 
     # 1. Each overlay resolves against the stock workflow (a missing anchor fails here).
     $expect = @{
@@ -33,20 +33,20 @@ try {
         assess  = 'nkda-intake','intake','research','define','shape','nkda-challenge','nkda-challenge-clean','decide','review-verdict'
     }
     foreach ($wf in $expect.Keys) {
-        Spec workflow overlay add (Join-Path $repo "workflows\overlays\engineering-$wf.yml") | Out-Null; Check "overlay $wf added" ($code -eq 0)
+        Spec workflow overlay add (Join-Path $repo "workflows\overlays/workflow-gates-$wf.yml") | Out-Null; Check "overlay $wf added" ($code -eq 0)
         $steps = Spec workflow resolve $wf | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
         Check "overlay $wf resolves in order" ($code -eq 0 -and (($steps -join ',') -eq ($expect[$wf] -join ',')))
     }
 
-    Spec workflow add (Join-Path $repo 'workflows\refine\workflow.yml') | Out-Null; Check 'refine workflow installs' ($code -eq 0)
+    Spec workflow add (Join-Path $repo 'workflows/refine/workflow.yml') | Out-Null; Check 'refine workflow installs' ($code -eq 0)
     $steps = Spec workflow resolve refine-item | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
     Check 'refine workflow resolves' (($steps -join ',') -eq 'intake,refining,refine,approve-wp,refined')
-    Spec workflow add (Join-Path $repo 'workflows\adopt\workflow.yml') | Out-Null; Check 'adopt workflow installs' ($code -eq 0)
+    Spec workflow add (Join-Path $repo 'workflows/adopt/workflow.yml') | Out-Null; Check 'adopt workflow installs' ($code -eq 0)
     $steps = Spec workflow resolve adopt-workflow-gates | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
     Check 'adopt workflow resolves' (($steps -join ',') -eq 'board,docs-plan,approve-docs,docs-apply,reconcile-plan,approve-reconcile,reconcile-apply,carry-over,check')
 
     # 2. The preset wraps the stock prompts rather than replacing them.
-    $composed = Get-Content .specify\presets\engineering\.composed\speckit.specify.md -Raw
+    $composed = Get-Content .specify/presets/definition-of-done/.composed/speckit.specify.md -Raw
     Check 'preset wraps specify (stock text kept, Agreed gate added)' ($composed -match 'Agreed gate' -and $composed.Length -gt 2000)
 
     # 3. A non-zero shell exit fails its step and stops the run.
@@ -87,7 +87,7 @@ steps:
 }
 finally {
     Pop-Location
-    $unit = Invoke-Pester (Join-Path $repo 'tests\unit') -PassThru -Output None
+    $unit = Invoke-Pester (Join-Path $repo 'tests/unit') -PassThru -Output None
     $script:lastOut = $unit.Failed | ForEach-Object { "$($_.ExpandedPath): $($_.ErrorRecord | Select-Object -First 1)" }
     Check "unit tests ($($unit.PassedCount) passed, $($unit.FailedCount) failed)" ($unit.FailedCount -eq 0)
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }

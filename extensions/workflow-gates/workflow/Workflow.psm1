@@ -74,7 +74,7 @@ function Test-IsParent($Item) { $Item.ContainsKey('children') -and @($Item.child
 function Get-ItemOrder($Config, $Item) {
     # An item of a parent skips the states in childSkips: the parent's one spec covers it. The states it keeps before Building
     # (Refined, Specified) it inherits when the parent reaches them (Move-WorkItem). A parent goes from Building to Closed once all its items are finished.
-    # A type may skip states (a Bug has no outcome to read, so it skips Validating).
+    # A type may skip states (typeSkips in workflow.json). By default none does: a Bug is validated on the released work too.
     $skip = if ($Config.ContainsKey('typeSkips') -and $Item.type -and $Config.typeSkips.ContainsKey("$($Item.type)")) { @($Config.typeSkips["$($Item.type)"]) } else { @() }
     if ($Item -is [System.Collections.IDictionary] -and $Item.Contains('parent') -and $Item['parent'] -and $Config.ContainsKey('childSkips')) { @($Config.order | Where-Object { $_ -notin @($Config.childSkips) -and $_ -notin $skip }) }
     elseif ((Test-IsParent $Item) -and $Config.ContainsKey('parentOrder')) { $Config.parentOrder }

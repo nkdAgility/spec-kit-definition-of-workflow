@@ -851,7 +851,7 @@ Describe 'guard: draft step follows where the write lands' {
     BeforeAll {
         $script:gd = Join-Path ([IO.Path]::GetTempPath()) "gd-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$gd/repo", "$gd/bin", "$gd/elsewhere" | Out-Null
-        git -C "$gd/repo" init -q 2>$null
+        git -C "$gd/repo" init -q 2>$null; git -C "$gd/repo" remote add origin https://github.com/o/n.git
         $script:gdBranch = git -C "$gd/repo" symbolic-ref --short HEAD
         # A stand-in gh: says the branch has a ready pull request (REST), and logs every call.
         function Set-GdStub([switch]$Hint) {
@@ -894,7 +894,7 @@ exit 0
         Invoke-G "Remove-Item -Recurse -Force '$gd/elsewhere\x'; git commit -m x" | Should -Match 'ready 7 --undo'
     }
     It 'leaves the pull request alone for a write to $env:TEMP, quoted, from inside the repo (#3365)' {
-        Invoke-G 'Remove-Item "$env:TEMP\amtproof-x" -Recurse -Force -ErrorAction SilentlyContinue' | Should -Not -Match 'ready 7 --undo'
+        Invoke-G $(if ($IsWindows) { 'Remove-Item "$env:TEMP\amtproof-x" -Recurse -Force -ErrorAction SilentlyContinue' } else { 'Remove-Item "/tmp/amtproof-x" -Recurse -Force -ErrorAction SilentlyContinue' }) | Should -Not -Match 'ready 7 --undo'
         Invoke-G 'Remove-Item ~\scratch-x -Recurse' | Should -Not -Match 'ready 7 --undo'
     }
 }
@@ -903,7 +903,7 @@ Describe 'guard: the pull request is read through REST, cached, and a rate limit
     BeforeAll {
         $script:rl = Join-Path ([IO.Path]::GetTempPath()) "rl-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$rl/repo", "$rl/bin" | Out-Null
-        git -C "$rl/repo" init -q 2>$null; git -C "$rl/repo" checkout -q -b topic/7-x 2>$null
+        git -C "$rl/repo" init -q 2>$null; git -C "$rl/repo" remote add origin https://github.com/o/n.git; git -C "$rl/repo" checkout -q -b topic/7-x 2>$null
         # A stand-in gh: what it answers is set by bin/mode.txt (ready, draft, ratelimit or error); it logs every call.
         @'
 Add-Content (Join-Path $PSScriptRoot 'gh.log') ($args -join ' ')
@@ -2252,12 +2252,12 @@ Describe 'Out of Proposed to Removed or Closed: the manager''s move, with the re
 }
 
 Describe 'One retrospective per worker: a parent''s items close without their own note' {
-    It 'closes an item of a parent from In review once its PR merged, with no retrospective note of its own' {
-        $p = Item 1 'Building'; $p.children = @(2)
-        $c2 = Item 2 'In review' '' 'Bug'; $c2.parent = 1; $c2.pr = @{ state = 'MERGED' }
+    It 'closes an item of a parent from Validating with no retrospective note of its own' {
+        $p = Item 1 'Building' 'Outcome: met: the fix holds on the released site'; $p.children = @(2)
+        $c2 = Item 2 'Validating' 'Outcome: met: the fix holds on the released site' 'Bug'; $c2.parent = 1; $c2.pr = @{ state = 'MERGED' }
         Mock Get-ItemArtifacts -ModuleName Workflow { @() }
         $x = Ctx (New-Board @($p, $c2))
-        (Step-Item $x 2 'Closed').ok | Should -BeTrue
+        (Step-Item $x 2 'Closed').failures | Should -BeNullOrEmpty
     }
     It 'still needs the note for an item with no parent' {
         $c = Item 3 'In review' '' 'Bug'; $c.pr = @{ state = 'MERGED' }

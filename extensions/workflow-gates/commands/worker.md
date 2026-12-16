@@ -99,7 +99,7 @@ Open it as a draft. While anything it needs is missing, it stays a draft. Addres
 
 ## A parent's work packages
 
-When your item is a parent, you own the parent and every item under it. Once the parent is in Building, build each WP in its spec on its own branch from `origin/main` (`topic/<id>-wp<n>-<short name>`), one at a time. When you start a WP, move its items into Building; they move on together through Validating and In review. Open the WP's pull request with `open-pr.ps1 -Wp <n>`: it names the parent and the items its section lists. A Bug among them is Closed when it merges; the others move on to Validating. The parent is Closed when all its items are finished. When the operator rejects an item from the parent, remove it as a sub-issue with `reject-item.ps1 -Id <item>`, drop it from its WP in the spec, and tell your manager: it becomes its own item and is specified on its own.
+When your item is a parent, you own the parent and every item under it. Once the parent is in Building, build each WP in its spec on its own branch from `origin/main` (`topic/<id>-wp<n>-<short name>`), one at a time. When you start a WP, move its items into Building; they move on together through Validating and In review. Open the WP's pull request with `open-pr.ps1 -Wp <n>`: it names the parent and the items its section lists. When it merges, they move on to Validating. The parent is Closed when all its items are finished. When the operator rejects an item from the parent, remove it as a sub-issue with `reject-item.ps1 -Id <item>`, drop it from its WP in the spec, and tell your manager: it becomes its own item and is specified on its own.
 
 ## Retrospective
 

@@ -515,11 +515,7 @@
       "to": "Closed"
     }
   ],
-  "typeSkips": {
-    "Bug": [
-      "Validating"
-    ]
-  },
+  "typeSkips": {},
   "childShifts": {
     "Approved>Refined": {
       "checks": [

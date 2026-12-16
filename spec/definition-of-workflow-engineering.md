@@ -48,7 +48,7 @@ The four categories are the core: **Proposed** (not started), **In Progress** (s
 | 5 | In Progress | **Specifying** | work | The spec meets its type's bar (below). The spec names the end-to-end scenarios that apply. The operator has approved the spec, whatever the item's type: a "Spec agreed:" line in his words, or automatic approval where `autoApprove` covers the type. |
 | 6 | In Progress | **Specified** | wait (the operator) | **Agreed:** a "Spec agreed:" line in the operator's words, and no open "Decisions for the operator". |
 | 7 | In Progress | **Building** | work | **Output Done** (below). |
-| 8 | In Progress | **Validating** | wait | **Outcome Done** (below). After merge and release, the item waits here until its signal can be read. Bugs skip Validating: a Bug is Closed when its pull request has merged. |
+| 8 | In Progress | **Validating** | wait | **Outcome Done** (below). After merge and release, the item waits here until its signal can be read. Every type goes through Validating, Bugs included: a Bug closes only once its check on the released work passes (the operator, 2026-12-16). |
 | 9 | In Progress | **In review** | work | **Merged:** the PR names the item, passes CI, has been reviewed by every automated reviewer (or 10 minutes have passed since the last push with no review), has every finding fixed and its thread resolved, and merges through the merge queue. |
 | 10 | Completed | **Closed** | | "Finished" is recorded. |
 | – | Removed | **Removed** | | A reason is recorded. |

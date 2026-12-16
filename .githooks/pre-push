@@ -1,0 +1,4 @@
+#!/bin/sh
+# Nothing reaches GitHub that has not passed here first: CI is never where a failure is found (the operator, 2026-12-16).
+# Enable once per clone: git config core.hooksPath .githooks
+exec pwsh -NoProfile -File "$(git rev-parse --show-toplevel)/build.ps1" -Stage Test

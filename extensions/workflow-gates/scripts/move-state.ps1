@@ -29,7 +29,7 @@ if (Test-Path $cur) {
         if ($item -and $item.state -eq (Get-CategoryState $cfg 'Proposed')) { "refused: #$target is in $($item.state); only the manager moves an item out of it, on the operator's word"; exit 1 }
     }
 }
-# An issue on a board that has types (GitHub) must have one: the type decides its route (a Bug skips Validating).
+# An issue on a board that has types (GitHub) must have one: the type decides its route (a repo's typeSkips can skip states for a type).
 $it = try { & (Get-BoardAdapter $cfg $Root).GetItem "$Id".TrimStart('#') } catch { $null }
 if ($it -is [System.Collections.IDictionary] -and $it.Contains('stateSet') -and -not $it['type']) { "refused: #$("$Id".TrimStart('#')) has no type; set it (Product Backlog Item, Bug or Feedback) first"; exit 1 }
 $r = Move-WorkItem -Config $cfg -Id $Id -To $To -Reason $Reason -Root $Root -WhatIf:$WhatIf -RunScripts:$RunScripts -OperatorWords $OperatorWords

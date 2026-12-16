@@ -2553,3 +2553,13 @@ Describe 'Resolve-SkillsFolder follows a file-type link to a folder' {
         $r | Should -Be ([IO.Path]::GetFullPath("$d/target/skills"))
     }
 }
+
+Describe 'WIP count: a parent and its items share one slot (#176)' {
+    It 'counts a parent in Building once, however many of its items are there' {
+        $items = @(@{ id = 530; state = 'Building' }) + (221..225 | % { @{ id = $_; state = 'Building'; parent = 530 } }) + @(@{ id = 9; state = 'Specified' })
+        Get-WipCount $items 'Building' | Should -Be 1
+    }
+    It 'counts each item without a parent' {
+        Get-WipCount @(@{ id = 1; state = 'Building' }, @{ id = 2; state = 'Building' }) 'Building' | Should -Be 2
+    }
+}

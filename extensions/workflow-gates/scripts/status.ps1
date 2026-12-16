@@ -69,7 +69,7 @@ foreach ($g in ($rows | Group-Object { $_.wkr })) {
     $n = 0; foreach ($r in ($g.Group | Sort-Object { [int]$_.item })) { $n++; $r.wp = "$n/$($g.Count)" }
 }
 $wip = foreach ($s in $cfg.states | Where-Object { $_.category -eq 'In Progress' }) {
-    $c = @($all | Where-Object { $_.state -eq $s.name }).Count
+    $c = Get-WipCount $all $s.name
     "$($s.name) $c$(if ($s.wipLimit) { "/$($s.wipLimit)" })"
 }
 $entry = @($cfg.states | Where-Object { $_.category -eq 'Proposed' } | Select-Object -Last 1 | ForEach-Object { $_.name })

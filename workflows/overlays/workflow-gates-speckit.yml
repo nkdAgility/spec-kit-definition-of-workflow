@@ -10,6 +10,11 @@ edits:
       run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/intake.ps1 -Route speckit -Text \"{{ inputs.spec }}\""
   - insert_after: specify
     step:
+      id: nkda-specify-output
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/step-output.ps1 -Expect spec.md"
+  - insert_after: specify
+    step:
       id: nkda-challenge
       type: prompt
       integration: "{{ inputs.integration }}"
@@ -20,6 +25,11 @@ edits:
       id: nkda-challenge-clean
       type: shell
       run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/open-findings.ps1 -File .specify/reviews/challenge.md"
+  - insert_after: plan
+    step:
+      id: nkda-plan-output
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/step-output.ps1 -Expect plan.md"
   - insert_after: plan
     step:
       id: nkda-define-e2e-scenarios
@@ -69,6 +79,11 @@ edits:
       id: nkda-specified
       type: shell
       run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/advance.ps1 -From Specifying -Reason \"spec and plan written, challenged and architecture-checked\""
+  - insert_after: tasks
+    step:
+      id: nkda-tasks-output
+      type: shell
+      run: "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/step-output.ps1 -Expect tasks.md"
   - insert_before: tasks
     step:
       id: nkda-spec-agreed

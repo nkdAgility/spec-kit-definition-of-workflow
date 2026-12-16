@@ -1,7 +1,7 @@
 name: linux-tests
 
-# Run by hand while the unit tests are being made to pass on Linux. Once they do, CI moves to Linux only
-# (the operator, 2026-12-16) and this workflow is removed.
+# Run by hand to prove the whole pipeline on Linux before CI moves there (the operator, 2026-12-16): the unit tests,
+# build and package as the release runs them, and the upgrade test. Removed once release and upgrade-test run on Linux.
 
 on:
   workflow_dispatch:
@@ -20,16 +20,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  unit:
+  pipeline:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Unit tests
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - name: Test, build and package, as the release does
         run: |
           Install-Module Pester -MinimumVersion 5.5.0 -Force -Scope CurrentUser
           git config --global user.name ci; git config --global user.email ci@localhost
-          $c = New-PesterConfiguration
-          $c.Run.Path = 'tests/unit'; $c.Run.PassThru = $true; $c.Output.Verbosity = 'Detailed'
-          $r = Invoke-Pester -Configuration $c
-          "Passed $($r.PassedCount) Failed $($r.FailedCount) Skipped $($r.SkippedCount)"
-          if ($r.FailedCount -or $r.FailedContainersCount) { exit 1 }
+          ./build.ps1 -Stage Test, Build, Package -Version 0.0.1-linux -ReleaseTag v0.0.1-linux
+          Get-ChildItem dist -File | ForEach-Object Name
+      - name: Upgrade test, as upgrade-test does
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./build.ps1 -Stage Upgrade

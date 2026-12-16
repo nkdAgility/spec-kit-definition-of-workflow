@@ -93,6 +93,20 @@ $leftovers = @(
     @(Get-ChildItem (Join-Path $Target '.specify/workflows/overlays') -Recurse -File -Filter *.yml -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(engineering|common)-' } | ForEach-Object FullName)
 )
 foreach ($l in $leftovers) { if (Test-Path $l) { Remove-Item $l -Recurse -Force; "removed $($l.Substring($Target.Length + 1)) (pre-rename name)" } }
+# The removed extensions also leave Spec Kit's own records of them: the installed list and the registry.
+$extYml = Join-Path $Target '.specify/extensions.yml'
+if (Test-Path $extYml) {
+    $y = Get-Content $extYml
+    $kept = @($y | Where-Object { $_ -notmatch '^\s*-\s*(engineering-checks|common)\s*$' })
+    if ($kept.Count -ne $y.Count) { Set-Content $extYml $kept; 'removed engineering-checks and common from .specify/extensions.yml (pre-rename names)' }
+}
+$reg = Join-Path $Target '.specify/extensions/.registry'
+if (Test-Path $reg) {
+    $j = Get-Content $reg -Raw | ConvertFrom-Json -AsHashtable
+    $bag = if ($j.Contains('extensions')) { $j['extensions'] } else { $j }
+    $gone = @('engineering-checks', 'common' | Where-Object { $bag.Contains($_) })
+    if ($gone) { $gone | ForEach-Object { $bag.Remove($_) }; $j | ConvertTo-Json -Depth 20 | Set-Content $reg; "removed $($gone -join ', ') from .specify/extensions/.registry (pre-rename names)" }
+}
 
 Copy-Item (Join-Path $src 'extensions/*') (Join-Path $Target '.specify/extensions') -Recurse -Force
 # A file removed or renamed upstream is removed here too (#93), in the folders nkda-speckit owns (commands, scripts,
@@ -240,7 +254,9 @@ if ($leftUntracked.Count) {
     $gdT = "$(git -C $Target rev-parse --absolute-git-dir 2>$null)".Trim(); $cdT = "$(git -C $Target rev-parse --git-common-dir 2>$null)".Trim()
     $cdFull = if ($cdT) { [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($cdT)) { $cdT } else { Join-Path $Target $cdT })) } else { '' }
     $linked = $gdT -and $cdFull -and ([IO.Path]::GetFullPath($gdT).TrimEnd('\', '/') -ne $cdFull.TrimEnd('\', '/'))
-    if ($linked) {
+    # Only a worker's worktree (it holds .specify/items/worker.json) is refused; a sync branch's own worktree is not.
+    $workerWt = $linked -and (Test-Path (Join-Path $Target '.specify/items/worker.json'))
+    if ($workerWt) {
         foreach ($u in $leftUntracked) { Remove-Item (Join-Path $Target $u) -Force -ErrorAction SilentlyContinue }
         Write-Error "the sync would leave untracked files in this worker's worktree, so it removed them: $($leftUntracked -join ', '). Sync the main checkout and commit there; the worktree gets them from main."
         exit 1

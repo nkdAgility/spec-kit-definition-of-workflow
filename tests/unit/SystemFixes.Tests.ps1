@@ -645,10 +645,18 @@ Describe 'sync-to-repo leaves nothing untracked in a worker''s worktree (#93)' {
     It 'removes what it would leave untracked in a linked worktree, and fails with the list' {
         $m = New-SyncMain; $w = "$m-wt"
         git -C $m worktree add -q -b topic/1-x $w 2>$null
+        New-Item -ItemType Directory -Force "$w/.specify/items" | Out-Null; '{}' | Set-Content "$w/.specify/items/worker.json"
         $out = pwsh -NoProfile -File (Join-Path $syncSrc 'scripts/sync-to-repo.ps1') -Target $w -AllowUncommitted 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 1
         $out | Should -Match 'would leave untracked files in this worker''s worktree'
-        @(git -C $w status --porcelain --untracked-files=all | Where-Object { $_ -like '?? *' }).Count | Should -Be 0
+        @(git -C $w status --porcelain --untracked-files=all | Where-Object { $_ -like '?? *' -and $_ -notmatch 'worker\.json' }).Count | Should -Be 0
+        git -C $m worktree remove --force $w; Remove-Item $m -Recurse -Force
+    }
+    It 'syncs a linked worktree that is not a worker''s (a sync branch)' {
+        $m = New-SyncMain; $w = "$m-wt"
+        git -C $m worktree add -q -b chore/sync $w 2>$null
+        $out = pwsh -NoProfile -File (Join-Path $syncSrc 'scripts/sync-to-repo.ps1') -Target $w -AllowUncommitted 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 0 -Because $out
         git -C $m worktree remove --force $w; Remove-Item $m -Recurse -Force
     }
     It 'reports the untracked files it leaves in the main checkout, to commit' {

@@ -97,6 +97,8 @@ function Test-Manifests {
         }
     }
     if (-not (Test-Path (Join-Path $root 'LICENSE'))) { $problems.Add('LICENSE is missing at the root') }
+    # Every workflow keeps its jobs: a workflow without them fails on GitHub before it runs anything.
+    foreach ($w in Get-ChildItem (Join-Path $root '.github/workflows') -Filter *.yml -ErrorAction SilentlyContinue) { $wt = Get-Content -Raw $w.FullName; foreach ($k in 'on', 'jobs') { if ($wt -notmatch "(?m)^${k}:") { $problems.Add(".github/workflows/$($w.Name): no top-level ${k}:") } }; if (([regex]::Matches($wt, '(?m)^concurrency:')).Count -gt 1) { $problems.Add(".github/workflows/$($w.Name): concurrency is declared twice") } }
     $problems
 }
 

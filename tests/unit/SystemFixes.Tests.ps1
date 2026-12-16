@@ -521,6 +521,10 @@ Describe 'gate text is never a question or a list of choices (#397)' {
         Get-GateTextProblem "Should the export write one file per run?" | Should -Match 'asks a question'
         Get-GateTextProblem "Option A: one file`nOption B: many files" | Should -Match 'list of choices'
         Get-GateTextProblem "Reply yes to ship it or no to hold it." | Should -Match 'list of choices'
+        Get-GateTextProblem "Do it now: 1) ship it 2) hold it" | Should -Match 'list of choices'
+    }
+    It 'Get-GateTextProblem passes a numbered list of scenarios on separate lines' {
+        Get-GateTextProblem "1. Given a member, when they sign in, then they see the night`n2. Given a guest, when they open it, then they are sent to sign in" | Should -BeNullOrEmpty
     }
     It 'present-spec.ps1 refuses a spec that asks a question, and records nothing' {
         $root = New-Repo @((Item 61 'Specifying'))

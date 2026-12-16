@@ -159,8 +159,8 @@ Describe 'The guard keeps control files to their scripts (#182)' {
     It 'blocks a hand edit of <f>' -ForEach @(@{ f = 'C:/r/.specify/memory/workflow.json' }, @{ f = 'C:/r/.specify/manager/board-state.json' }, @{ f = 'C:/r/.agent/settings.json' }, @{ f = 'C:/r/.agent/settings.local.json' }) {
         Invoke-G (@{ tool_name = 'Edit'; tool_input = @{ file_path = $f } } | ConvertTo-Json -Compress) | Should -Be 2
     }
-    It 'blocks a shell write to workflow.json' {
-        Invoke-G (@{ tool_name = 'PowerShell'; tool_input = @{ command = "Set-Content .specify/memory/workflow.json '{}'" } } | ConvertTo-Json -Compress) | Should -Be 2
+    It 'blocks a shell write to board-state.json' {
+        Invoke-G (@{ tool_name = 'PowerShell'; tool_input = @{ command = "Set-Content .specify/manager/board-state.json '{}'" } } | ConvertTo-Json -Compress) | Should -Be 2
     }
 }
 

@@ -1,6 +1,6 @@
 name: upgrade-test
 
-# CI runs on Windows until the unit tests pass on Linux (the operator, 2026-12-16).
+# CI runs on Linux (the operator, 2026-12-16).
 
 on:
   push:
@@ -41,7 +41,7 @@ jobs:
           DRIFT_REPOS: ${{ vars.DRIFT_REPOS }}
         run: ./tests/upgrade/drift.ps1 -Issue
   upgrade-test:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       # The pinned version, and the latest release, so a Spec Kit change shows before the pin moves.

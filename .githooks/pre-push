@@ -1,6 +1,15 @@
 #!/bin/sh
 # Nothing reaches GitHub that has not passed here first: CI is never where a failure is found (the operator, 2026-12-16).
 # Git runs this hook with GIT_DIR and friends set; they are cleared so the tests act only on their own temp repos.
+# The unit tests always run; the upgrade test (as CI runs it) too when the push changes what it installs.
 # Enable once per clone: git config core.hooksPath .githooks
 for v in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
-exec pwsh -NoProfile -File "$(git rev-parse --show-toplevel)/build.ps1" -Stage Test
+top="$(git rev-parse --show-toplevel)"
+upgrade=no
+while read -r lref lsha rref rsha; do
+  case "$lsha" in 0000000000000000000000000000000000000000) continue ;; esac
+  case "$rsha" in 0000000000000000000000000000000000000000) range="$lsha" ;; *) range="$rsha..$lsha" ;; esac
+  if git -C "$top" diff --name-only $range 2>/dev/null | grep -qE '^(extensions|presets|workflows|bundles|tests/upgrade)/'; then upgrade=yes; fi
+done
+if [ "$upgrade" = yes ]; then exec pwsh -NoProfile -Command "& '$top/build.ps1' -Stage Test,Upgrade"; fi
+exec pwsh -NoProfile -File "$top/build.ps1" -Stage Test

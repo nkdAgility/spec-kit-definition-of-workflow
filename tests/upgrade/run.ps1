@@ -28,7 +28,7 @@ try {
 
     # 1. Each overlay resolves against the stock workflow (a missing anchor fails here).
     $expect = @{
-        speckit = 'nkda-intake','specify','nkda-challenge','nkda-challenge-clean','plan','nkda-define-e2e-scenarios','nkda-spec-to-item','nkdatype','nkda-full-bar','nkda-api-story','nkda-mcp-story','nkda-personas','nkda-refactor-assessment','nkda-specified','review-plan','nkda-spec-agreed','nkda-ready','tasks','nkda-analyze','nkda-analyze-clean','implement','nkda-docs-check','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkda-e2e-proof','nkda-open-pr','nkda-merge-queue'
+        speckit = 'nkda-intake','specify','nkda-specify-output','nkda-challenge','nkda-challenge-clean','plan','nkda-plan-output','nkda-define-e2e-scenarios','nkda-spec-to-item','nkdatype','nkda-full-bar','nkda-api-story','nkda-mcp-story','nkda-personas','nkda-refactor-assessment','nkda-specified','review-plan','nkda-spec-agreed','nkda-ready','tasks','nkda-tasks-output','nkda-analyze','nkda-analyze-clean','implement','nkda-docs-check','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkda-e2e-proof','nkda-open-pr','nkda-merge-queue'
         bugfix  = 'nkda-intake','assess','nkda-bug-to-item','nkda-define-e2e-scenarios','nkda-auto-approve','nkda-specified','review-assessment','nkda-spec-agreed','nkda-ready','fix','test','nkda-docs-check','nkda-blind-review','nkda-blind-review-clean','nkda-output-confidence','nkda-output-done','nkda-e2e-proof','nkda-open-pr','nkda-merge-queue'
         assess  = 'nkda-intake','intake','research','define','shape','nkda-challenge','nkda-challenge-clean','decide','review-verdict'
     }
@@ -36,6 +36,7 @@ try {
         Spec workflow overlay add (Join-Path $repo "workflows\overlays/workflow-gates-$wf.yml") | Out-Null; Check "overlay $wf added" ($code -eq 0)
         $steps = Spec workflow resolve $wf | Select-String '^\s+• ([a-z0-9-]+): ' | ForEach-Object { $_.Matches[0].Groups[1].Value }
         Check "overlay $wf resolves in order" ($code -eq 0 -and (($steps -join ',') -eq ($expect[$wf] -join ',')))
+        if (($steps -join ',') -ne ($expect[$wf] -join ',')) { "    expected: $($expect[$wf] -join ',')"; "    resolved: $($steps -join ',')" }
     }
 
     Spec workflow add (Join-Path $repo 'workflows/refine/workflow.yml') | Out-Null; Check 'refine workflow installs' ($code -eq 0)
@@ -92,9 +93,8 @@ steps:
 }
 finally {
     Pop-Location
-    $unit = Invoke-Pester (Join-Path $repo 'tests/unit') -PassThru -Output None
-    $script:lastOut = $unit.Failed | ForEach-Object { "$($_.ExpandedPath): $($_.ErrorRecord | Select-Object -First 1)" }
-    Check "unit tests ($($unit.PassedCount) passed, $($unit.FailedCount) failed)" ($unit.FailedCount -eq 0)
+    # The unit tests run in build.ps1 -Stage Test, which keeps them off GitHub and off this repo; not here.
+
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
 
 if ($failures.Count) { "`n$($failures.Count) failed on Spec Kit $SpecKit"; exit 1 }

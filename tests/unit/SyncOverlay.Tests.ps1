@@ -17,7 +17,7 @@ Describe 'sync-to-repo migrates an old adopter to the new names' {
         $script:syncRepo = Join-Path $PSScriptRoot '..\..'
         function New-OldAdopter {
             $t = Join-Path ([IO.Path]::GetTempPath()) "mig-$([guid]::NewGuid().ToString('N').Substring(0,8))"
-            foreach ($d in '.specify/extensions/engineering-checks/scripts', '.specify/extensions/common/scripts', '.specify/memory', '.specify/adopt', '.specify/workflows/speckit', '.specify/workflows/nkda-refine', '.specify/workflows/overlays/speckit', '.agent/skills/speckit-engineering-checks-wkr', '.agent/skills/speckit-common-ask-operator', '.agent/skills/my-own-skill') { New-Item -ItemType Directory -Force "$t/$d" | Out-Null }
+            foreach ($d in '.specify/extensions/engineering-checks/scripts', '.specify/extensions/common/scripts', '.specify/memory', '.specify/adopt', '.specify/workflows/speckit', '.specify/workflows/nkda-refine', '.specify/workflows/overlays/speckit', '.agent/skills/speckit-engineering-checks-wkr', '.agent/skills/speckit-common-ask-operator', '.agent/skills/my-own-skill', '.agent/skills/speckit-plan') { New-Item -ItemType Directory -Force "$t/$d" | Out-Null }
             '{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"python3 .specify/events.py speckit.engineering-checks.guard pre_tool_use 30","timeout":35,"__speckit_event__":true}]}]},"permissions":{"allow":["Skill(speckit-engineering-checks-wkr)","PowerShell(*.specify/extensions/common/scripts/approval-check.ps1*)"]}}' | Set-Content "$t/.agent/settings.json"
             $cfg = Get-Content (Join-Path $script:syncRepo 'extensions/workflow-gates/workflow/workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
             $cfg.e2eProof = 'pwsh -File .specify/extensions/engineering-checks/scripts/run-proof.ps1'
@@ -30,6 +30,7 @@ Describe 'sync-to-repo migrates an old adopter to the new names' {
             'old' | Set-Content "$t/.agent/skills/speckit-engineering-checks-wkr/SKILL.md"
             'old' | Set-Content "$t/.agent/skills/speckit-common-ask-operator/SKILL.md"
             'mine' | Set-Content "$t/.agent/skills/my-own-skill/SKILL.md"
+            'stock' | Set-Content "$t/.agent/skills/speckit-plan/SKILL.md"
             $t
         }
     }
@@ -48,6 +49,7 @@ Describe 'sync-to-repo migrates an old adopter to the new names' {
         (Get-Content "$t/.specify/adopt/carry.ps1" -Raw).Trim() | Should -Be '# runs adopt-workflow-gates then speckit.workflow-gates.worker'
         foreach ($gone in '.specify/extensions/engineering-checks', '.specify/extensions/common', '.specify/workflows/nkda-refine', '.agent/skills/speckit-engineering-checks-wkr', '.agent/skills/speckit-common-ask-operator', '.specify/workflows/overlays/speckit/engineering-speckit.yml') { Test-Path "$t/$gone" | Should -BeFalse -Because $gone }
         Test-Path "$t/.agent/skills/my-own-skill/SKILL.md" | Should -BeTrue
+        foreach ($sk in 'speckit-workflow-gates-worker', 'speckit-workflow-gates-manager') { Test-Path "$t/.agent/skills/$sk/SKILL.md" | Should -BeTrue -Because $sk }
         Test-Path "$t/.specify/extensions/workflow-gates" | Should -BeTrue
         Remove-Item $t -Recurse -Force
     }

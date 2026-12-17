@@ -131,7 +131,9 @@ foreach ($e in Get-ChildItem (Join-Path $src 'extensions') -Directory) {
     # and each agent's skills folder (a dot folder at the repo root).
     $folders = @(Get-ChildItem (Join-Path $Target ".specify/extensions/$($e.Name)/.specify-dev/agent-commands") -Directory -ErrorAction SilentlyContinue | ForEach-Object FullName) +
         @(Get-ChildItem $Target -Directory -Force -Filter '.*' -ErrorAction SilentlyContinue | ForEach-Object { Resolve-SkillsFolder (Join-Path $_.FullName 'skills') } | Where-Object { Test-Path $_ })
-    $folders = @($folders | Where-Object { Get-ChildItem $_ -Directory -Filter "speckit-$($e.Name)-*" -ErrorAction SilentlyContinue })
+    # A folder that holds any Spec Kit skill gets this extension's skills too: after the 2026-12-16 rename removed the
+    # old ones, no folder held a speckit-<extension>-* skill yet, and none were written.
+    $folders = @($folders | Where-Object { Get-ChildItem $_ -Directory -Filter 'speckit-*' -ErrorAction SilentlyContinue })
     # A skill written as a link whose target does not resolve (a relative link made for .claude/skills/<name>/, where
     # .claude/skills is itself a link elsewhere) is removed, so it is written below as a real file.
     foreach ($dir in $folders) {

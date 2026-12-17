@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Renamed commands: `wkr` is now `worker`, `ask-operator` is now `ask-approver`, and `chat-name` is now `name-session`.
 - Renamed workflows and overlays: `nkda-adopt` is now `adopt-workflow-gates`, `nkda-refine` is now `refine-item`, and `engineering-*` overlays are now `workflow-gates-*`.
 - The sync refuses a repo whose own files still name the old ids.
+- The workflows now require Spec Kit `>=1.5,<1.6`, the same range as the workflow-gates extension they depend on. They previously declared `>=1.4,<2.0`. Their versions are now adopt-workflow-gates 0.1.1, refine-item 0.1.1, nkda-bug 0.2.1 and nkda-bug-rework 0.1.1.
 - Spec Kit requirement narrowed to 1.5.x. `git` and `gh` are declared as required tools.
 - CI runs on Linux only.
 

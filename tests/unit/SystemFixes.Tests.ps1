@@ -523,6 +523,17 @@ Describe 'gate text is never a question or a list of choices (#397)' {
         Get-GateTextProblem "Reply yes to ship it or no to hold it." | Should -Match 'list of choices'
         Get-GateTextProblem "Do it now: 1) ship it 2) hold it" | Should -Match 'list of choices'
     }
+    It 'Update-RunOldPaths repoints a paused run to the renamed extension folders' {
+        $root = Join-Path $TestDrive 'runpaths'
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/workflows/runs/155a') | Out-Null
+        $wf = Join-Path $root '.specify/workflows/runs/155a/workflow.yml'
+        Set-Content $wf "run: pwsh .specify/extensions/engineering-checks/scripts/record-proof.ps1`nskill: speckit-engineering-checks-wkr"
+        @(Update-RunOldPaths $root '155a').Count | Should -Be 1
+        $t = Get-Content $wf -Raw
+        $t | Should -Match 'extensions/workflow-gates/scripts/record-proof\.ps1'
+        $t | Should -Match 'speckit-workflow-gates-worker'
+        @(Update-RunOldPaths $root '155a').Count | Should -Be 0
+    }
     It 'Get-GateTextProblem passes a numbered list of scenarios on separate lines' {
         Get-GateTextProblem "1. Given a member, when they sign in, then they see the night`n2. Given a guest, when they open it, then they are sent to sign in" | Should -BeNullOrEmpty
     }

@@ -216,7 +216,7 @@ pwsh tests/upgrade/run.ps1 -SpecKit v1.5.0 # a candidate version
 | `definition-of-done` preset | `presets/definition-of-done/` | Built. Wraps stock `specify` (the Agreed gate) and `implement` (Definition of Done). |
 | Engineering overlays | `workflows/overlays/` | Built for `speckit`, `bugfix` and `assess`. |
 | `governed-delivery` bundle | `bundles/governed-delivery/` | Manifest written. Installed through the catalog attached to each release. |
-| Upgrade test | `tests/upgrade/run.ps1`, `.github/workflows/upgrade-test.yml` | Built. Passes on v1.5.0. |
+| Upgrade test | `tests/upgrade/run.ps1`, `.github/workflows/upgrade-test.yml` | Built. Passes on v1.5.1. |
 | `architecture`, `testing`, `docs` extensions | | Not built yet. |
 | `content` extension, preset, `content-item` workflow and bundle | | Not built yet. |
 | Catalogs | `build.ps1 -Stage Package` | Built per release: `catalog.json`, `catalog.presets.json` and `catalog.bundles.json` are attached to each GitHub release. |

@@ -775,3 +775,45 @@ Describe 'a worktree holding another item''s leftovers is refused (#3385, #3505)
         $o.out | Should -Match "holds another item's leftovers \(#5 \(Closed\)\)"
     }
 }
+
+Describe 'the design workflow: each move is checked by design.ps1' {
+    BeforeAll {
+        function New-DesignRepo {
+            $root = New-Repo @((Item 9 'Specified'))
+            $wf = Join-Path $root '.specify/memory/workflow.json'
+            $c = Get-Content $wf -Raw | ConvertFrom-Json -AsHashtable; $c.designCanvas = 'docs/design'; $c.designPages = 'docs/design/pages.md'
+            $c | ConvertTo-Json -Depth 10 | Set-Content $wf
+            New-Item -ItemType Directory -Force (Join-Path $root 'docs/design'), (Join-Path $root '.specify/reviews') | Out-Null
+            "- Home`n- Night" | Set-Content (Join-Path $root 'docs/design/pages.md')
+            $root
+        }
+    }
+    It 'runs a request through Drawing and Checking, refusing a gate that is not met' {
+        $root = New-DesignRepo
+        (Invoke-Script $root 'design.ps1' @('-Request', '-Item', '9', '-What', 'seat list')).out | Should -Match 'design 1 is now Requested'
+        (Invoke-Script $root 'design.ps1' @('-Impact', '-Id', '1', '-Pages', 'Home,Settings', '-Boards', 'home')).out | Should -Match 'not in the page list: Settings'
+        (Invoke-Script $root 'design.ps1' @('-Impact', '-Id', '1', '-Pages', 'Home,Night', '-Boards', 'home,night')).out | Should -Match 'now Drawing'
+        (Invoke-Script $root 'design.ps1' @('-Drawn', '-Id', '1', '-Board', 'home', '-Artifact', 'home-v1')).out | Should -Match 'Still to draw: night'
+        (Invoke-Script $root 'design.ps1' @('-Drawn', '-Id', '1', '-Board', 'night', '-Artifact', 'night-v1')).out | Should -Match 'now Checking'
+        (Invoke-Script $root 'design.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'no check report'
+        "- duplicate seat list`n`nOpen findings: 1" | Set-Content (Join-Path $root '.specify/reviews/design-check-1.md')
+        (Invoke-Script $root 'design.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'now Drawing'
+    }
+    It 'holds the item out of Ready while its design request is open' {
+        $root = New-DesignRepo; $x = Ctx $root
+        Invoke-Script $root 'design.ps1' @('-Request', '-Item', '9', '-What', 'seat list') | Out-Null
+        $it = & $x.ad.GetItem 9
+        $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
+        ($t.failures -join ' ') | Should -Match 'design 1 for this item is in Requested'
+    }
+    It 'lets only the UX designer''s checkout edit the design folder' {
+        $root = New-DesignRepo
+        $j = @{ tool_name = 'Edit'; cwd = $root; tool_input = @{ file_path = (Join-Path $root 'docs/design/home.md') } } | ConvertTo-Json -Compress
+        $o = $j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1
+        $LASTEXITCODE | Should -Be 2
+        ($o -join ' ') | Should -Match 'only the UX designer changes'
+        (Invoke-Script $root 'design.ps1' @('-Start')).code | Should -Be 0
+        $j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1 | Out-Null
+        $LASTEXITCODE | Should -Not -Be 2 -Because 'the designer''s checkout may edit the design folder'
+    }
+}

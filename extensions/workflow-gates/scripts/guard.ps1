@@ -305,7 +305,7 @@ function Get-ShellWriteTargets([string]$Command) {
 # The control files are written only by their scripts (move-state, record-approval, the nkda-speckit sync), never by
 # hand: the workflow's definition, the board's own records, and the agent's permissions (settings.json in the agent's
 # dot folder at the repo root) (#182). A change the operator approved goes to the operator to make, or through the sync.
-$controlFiles = '(^|[\\/])(\.specify[\\/]memory[\\/]workflow\.json|\.specify[\\/]manager[\\/]board-state\.json|\.[A-Za-z]+[\\/]settings(\.local)?\.json)$'
+$controlFiles = '(^|[\\/])(\.specify[\\/]memory[\\/]workflow\.json|\.specify[\\/]manager[\\/]board-state\.json|\.[A-Za-z]+[\\/]settings(\.local)?\.json|\.specify[\\/]items[\\/]designer\.json)$'
 $hand = if ($call.tool_name -match '^(Write|Edit|MultiEdit|NotebookEdit)$') { @("$($inputs.file_path)$($inputs.notebook_path)") } elseif ($call.tool_name -match '^(Bash|PowerShell)$') { @(Get-ShellWriteTargets "$($inputs.command)") } else { @() }
 # Route 3: the manager edits its repo's workflow.json in the main checkout (never a worker's worktree); the push checks
 # the text against the operator's recorded approval.
@@ -315,6 +315,19 @@ $inMain = $gd3 -and $cd3 -and ([IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRoo
 $top3 = "$(git -C $base3 rev-parse --show-toplevel 2>$null)".Trim()
 $hit = @($hand | Where-Object { $n = "$_" -replace '\\', '/'; $n -match $controlFiles -and "$_" -notmatch '[\\/]\.vscode[\\/]' -and -not ($inMain -and $n -match '(^|/)\.specify/memory/workflow\.json$' -and $(if ([IO.Path]::IsPathRooted($n)) { $top3 -and [IO.Path]::GetFullPath($n).StartsWith([IO.Path]::GetFullPath($top3), [StringComparison]::OrdinalIgnoreCase) } else { $true })) }) | Select-Object -First 1
 if ($hit) { [Console]::Error.WriteLine("guard: $hit is a control file, written only by its own script (move-state.ps1, record-approval.ps1, the nkda-speckit sync). Give the operator the change to make."); exit 2 }
+# The design folder (designCanvas in workflow.json) is changed only by the UX designer, whose checkout holds
+# .specify/items/designer.json. Any other agent sends the designer a design request instead.
+if ($top3 -and $hand.Count -and -not (Test-Path (Join-Path $top3 '.specify/items/designer.json'))) {
+    $wjD = Join-Path $top3 '.specify/memory/workflow.json'
+    $canvas = if (Test-Path $wjD) { try { "$((Get-Content $wjD -Raw | ConvertFrom-Json).designCanvas)".Trim().Trim('/').Replace('\', '/') } catch { '' } } else { '' }
+    if ($canvas) {
+        $dHit = @($hand | Where-Object { $_ } | Where-Object {
+            $full = if ([IO.Path]::IsPathRooted("$_")) { [IO.Path]::GetFullPath("$_") } else { [IO.Path]::GetFullPath((Join-Path $base3 "$_")) }
+            $full.Replace('\', '/').StartsWith(([IO.Path]::GetFullPath((Join-Path $top3 $canvas))).Replace('\', '/') + '/', [StringComparison]::OrdinalIgnoreCase)
+        }) | Select-Object -First 1
+        if ($dHit) { [Console]::Error.WriteLine("guard: $dHit is in the design folder ($canvas), which only the UX designer changes. Send it a design request: design.ps1 -Request -Item <id> -What `"<what is needed>`"."); exit 2 }
+    }
+}
 
 # Draft until ready: a pull request is marked ready only through pr-ready.ps1, is always opened as a draft,
 # and is marked draft before any edit on its branch. This runs before the scope check below, so an edit that is

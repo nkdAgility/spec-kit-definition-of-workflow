@@ -1,6 +1,6 @@
 # The design workflow: each design request moves Requested > Impact > Drawing > Checking > In review > Integrating >
 # Handed off, and each move is checked here. Kept in board state under "designs". The repo names its design folder and
-# page list in workflow.json (designCanvas, designPages).
+# page list in workflow.json (designCanvas, docs/design-canvas by default; designPages). "designer": false turns it off.
 #   design.ps1 -Request -Item <id> -What "<what is asked>"                  any agent: a new request, printed with its number
 #   design.ps1 -Impact -Id <d> -Pages a,b -Boards x,y [-PageChange "<what>" -Words "<his words>"]
 #   design.ps1 -Drawn -Id <d> -Board <name> -Artifact <name>                one per board; the last moves it to Checking
@@ -15,6 +15,7 @@ param([switch]$Request, [switch]$Impact, [switch]$Drawn, [switch]$Checked, [swit
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $cfg = Get-WorkflowConfig -Root $Root
+if ($cfg.ContainsKey('designer') -and $cfg.designer -eq $false) { [Console]::Error.WriteLine('refused: this repo has no UX designer (designer is false in workflow.json)'); exit 1 }
 $Item = "$Item".TrimStart('#')
 function Split-List($v) { @($v | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
 function Stop-Refused([string]$Why) { [Console]::Error.WriteLine("refused: $Why"); exit 1 }
@@ -89,7 +90,7 @@ if ($Approved) {
 }
 if ($Integrated) {
     Assert-State 'Integrating'
-    $canvas = if ($cfg.ContainsKey('designCanvas') -and $cfg.designCanvas) { "$($cfg.designCanvas)" } else { Stop-Refused 'workflow.json names no design folder (designCanvas)' }
+    $canvas = if ($cfg.ContainsKey('designCanvas') -and $cfg.designCanvas) { "$($cfg.designCanvas)" } else { 'docs/design-canvas' }
     $since = "$($d.approval.head)"
     $changed = if ($since) { @(git -C $Root diff --name-only "$since" HEAD -- $canvas 2>$null) } else { @() }
     if (-not $changed.Count) { Stop-Refused "nothing in $canvas has been committed since the approval: move the approved boards in and commit them" }

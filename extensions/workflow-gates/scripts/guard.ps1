@@ -85,8 +85,8 @@ function Get-DirectToMainRefusal([string]$dir, [string[]]$pa) {
         # A 'design:' commit (the UX designer's) goes to main directly when it touches only the design folder and the
         # documents Integrating reconciles: specs and READMEs.
         if ($subject0 -match '^design(\([^)]*\))?:') {
-            $canvasP = try { "$((Get-Content $cfgPath -Raw | ConvertFrom-Json).designCanvas)".Trim().Trim('/').Replace('\', '/') } catch { '' }
-            if (-not $canvasP) { return "commit $($c.Substring(0,8)) is a design change, but workflow.json names no design folder (designCanvas)." }
+            $canvasP = try { $wd = Get-Content $cfgPath -Raw | ConvertFrom-Json; if ($wd.PSObject.Properties['designer'] -and $wd.designer -eq $false) { '' } elseif ($wd.PSObject.Properties['designCanvas'] -and "$($wd.designCanvas)".Trim()) { "$($wd.designCanvas)".Trim().Trim('/').Replace('\', '/') } else { 'docs/design-canvas' } } catch { '' }
+            if (-not $canvasP) { return "commit $($c.Substring(0,8)) is a design change, but this repo has no UX designer (designer is false in workflow.json)." }
             foreach ($f in @(git -C $dir diff-tree --no-commit-id --name-only -r --root $c)) {
                 if (-not ($f.StartsWith("$canvasP/") -or $f -like 'specs/*' -or $f -match '(^|/)README\.md$')) { return "commit $($c.Substring(0,8)) is a design change but touches $f, outside the design folder, specs and READMEs." }
             }
@@ -332,7 +332,8 @@ if ($call.transcript_path -and (Test-Path "$($call.transcript_path)")) { $tl = S
 $isDesigner = $inMain -and "$titleD" -match '^\s*DESIGNER\b'
 if ($top3 -and $hand.Count -and -not $isDesigner) {
     $wjD = Join-Path $top3 '.specify/memory/workflow.json'
-    $canvas = if (Test-Path $wjD) { try { "$((Get-Content $wjD -Raw | ConvertFrom-Json).designCanvas)".Trim().Trim('/').Replace('\', '/') } catch { '' } } else { '' }
+    # The UX designer is on unless workflow.json says "designer": false; its folder is designCanvas, docs/design-canvas by default.
+    $canvas = if (Test-Path $wjD) { try { $wd = Get-Content $wjD -Raw | ConvertFrom-Json; if ($wd.PSObject.Properties['designer'] -and $wd.designer -eq $false) { '' } elseif ($wd.PSObject.Properties['designCanvas'] -and "$($wd.designCanvas)".Trim()) { "$($wd.designCanvas)".Trim().Trim('/').Replace('\', '/') } else { 'docs/design-canvas' } } catch { '' } } else { '' }
     if ($canvas) {
         $dHit = @($hand | Where-Object { $_ } | Where-Object {
             $full = if ([IO.Path]::IsPathRooted("$_")) { [IO.Path]::GetFullPath("$_") } else { [IO.Path]::GetFullPath((Join-Path $base3 "$_")) }

@@ -19,7 +19,7 @@ Set the design folder and its page list in `.specify/memory/workflow.json` (the 
 approval of the exact text):
 
 ```json
-"designCanvas": "docs/design",
+"designCanvas": "docs/design-canvas",
 "designPages": "docs/design/pages.md"
 ```
 
@@ -64,6 +64,8 @@ specify extension add workflow-gates --from https://github.com/nkdAgility/spec-k
 Or install everything at once with the [governed-delivery bundle](../../bundles/governed-delivery/README.md).
 
 ## Configure
+
+`"designer": false` turns the UX designer off.
 
 - `.specify/memory/workflow.json` replaces the default workflow (`workflow/workflow.default.json`) as a whole: states, WIP limits, exit policies, proof commands, `operatorOnly` commands.
 - `.specify/memory/done-checks.json` names your build and test commands.

@@ -484,6 +484,28 @@ Describe 'review-done.ps1 refuses a blind review that does not list what it read
         $o.out | Should -Match 'does not list the Read: section'
         $o.out | Should -Match ([regex]::Escape('- the spec: specs/41-x/spec.md'))
     }
+    It 'refuses a review with no Open findings line, and a recorded one without it counts as no review' {
+        $root = New-ReviewRepo
+        $f = Join-Path $root '.specify/reviews/blind-review.md'
+        $body = "- a finding`n`nRead:`n- the issue: https://github.com/o/r/issues/41`n- the spec: specs/41-x/spec.md`n- the repo's rules: AGENTS.md`n- the diff: git diff main...HEAD`n"
+        $body | Set-Content $f
+        $o = Invoke-Script $root 'review-done.ps1' @('-Record')
+        $o.code | Should -Be 1
+        $o.out | Should -Match "no 'Open findings: N' line"
+        (InModule { $s = Read-BoardState; (Get-ItemRecord $s 41)['blindReview'] } $root) | Should -BeNullOrEmpty
+        # One recorded before the check (as #56's was) is cleared, and a new review of the same commit records.
+        $h = (Get-FileHash $f -Algorithm SHA256).Hash
+        InModule { param($x) $s = Read-BoardState; (Get-ItemRecord $s 41)['blindReview'] = @{ hash = $x; head = 'abc' }; Write-BoardState $s } $root @($h)
+        (Invoke-Script $root 'review-done.ps1' @('-Record')).code | Should -Be 1
+        (InModule { $s = Read-BoardState; (Get-ItemRecord $s 41)['blindReview'] } $root) | Should -BeNullOrEmpty
+        ($body + "`nOpen findings: 0`n") | Set-Content $f
+        (Invoke-Script $root 'review-done.ps1' @('-Record')).out | Should -Match 'recorded'
+    }
+    It '-Brief asks for the Open findings line' {
+        $root = New-ReviewRepo
+        Invoke-Script $root 'review-done.ps1' @('-Brief') | Out-Null
+        Get-Content (Join-Path $root '.specify/reviews/review-inputs.md') -Raw | Should -Match 'then the line Open findings: N'
+    }
     It '-Brief writes the item''s inputs for the reviewer' {
         $root = New-ReviewRepo -Plan
         $o = Invoke-Script $root 'review-done.ps1' @('-Brief')
@@ -820,6 +842,17 @@ Describe 'the design workflow: each move is checked by design.ps1' {
         $w.code | Should -Be 2
         $w.out | Should -Match 'only the UX designer changes'
         (& $guardAs 'DESIGNER - repo').out | Should -Not -Match 'only the UX designer changes'
+    }
+    It 'turns the UX designer off with "designer": false, and defaults its folder to docs/design-canvas' {
+        $root = New-Repo @((Item 9 'Specified'))
+        $j = @{ tool_name = 'Edit'; cwd = $root; tool_input = @{ file_path = (Join-Path $root 'docs/design-canvas/home.md') } } | ConvertTo-Json -Compress
+        ($j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1) -join ' ' | Should -Match 'only the UX designer changes'
+        $wf = Join-Path $root '.specify/memory/workflow.json'
+        $c = Get-Content $wf -Raw | ConvertFrom-Json -AsHashtable; $c.designer = $false; $c | ConvertTo-Json -Depth 10 | Set-Content $wf
+        ($j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1) -join ' ' | Should -Not -Match 'only the UX designer changes'
+        $o = Invoke-Script $root 'design.ps1' @('-Request', '-Item', '9', '-What', 'x')
+        $o.code | Should -Be 1
+        $o.out | Should -Match 'no UX designer'
     }
     It 'lets a design: commit go to main only when it touches the design folder, specs and READMEs' {
         $root = New-DesignRepo

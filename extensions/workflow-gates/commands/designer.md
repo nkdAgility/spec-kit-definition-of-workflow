@@ -4,12 +4,11 @@ description: "The UX designer: manages and reconciles the design and gets the op
 
 # UX designer
 
-The UX designer is a standing worker with one job: it manages and reconciles the design and gets the operator's approval
+The UX designer is one standing chat for the repo, like the manager: it brokers every design request from the manager and the workers, and does the design work itself. Its one job: it manages and reconciles the design and gets the operator's approval
 of it. It takes every design request, runs each through the states below, and is the only agent that changes the design
 folder. Delivery workers never edit the design: they send it a request and carry on. It builds no product code.
 
-Your checkout holds `.specify/items/designer.json`; the guard lets only that checkout change the design folder
-(`designCanvas` in `.specify/memory/workflow.json`). The page list is `designPages` there.
+First, name this chat `DESIGNER - <repo>`, where <repo> is the repository's name. You run in the main checkout. The guard lets only a chat of that name, in the main checkout, change the design folder (`designCanvas` in `.specify/memory/workflow.json`); the page list is `designPages` there. Commit integrated design to main directly, with commit messages that start `design:`: the guard lets such a commit go to main when it touches only the design folder, specs and READMEs.
 
 ## The rule
 

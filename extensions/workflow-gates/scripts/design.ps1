@@ -1,7 +1,6 @@
 # The design workflow: each design request moves Requested > Impact > Drawing > Checking > In review > Integrating >
 # Handed off, and each move is checked here. Kept in board state under "designs". The repo names its design folder and
 # page list in workflow.json (designCanvas, designPages).
-#   design.ps1 -Start                                                       the UX designer, once, in its own worktree
 #   design.ps1 -Request -Item <id> -What "<what is asked>"                  any agent: a new request, printed with its number
 #   design.ps1 -Impact -Id <d> -Pages a,b -Boards x,y [-PageChange "<what>" -Words "<his words>"]
 #   design.ps1 -Drawn -Id <d> -Board <name> -Artifact <name>                one per board; the last moves it to Checking
@@ -10,27 +9,18 @@
 #   design.ps1 -Integrated -Id <d>                                          after the boards are committed to the design folder
 #   design.ps1 -HandedOff -Id <d> -Told "WKR-1,WKR-2"
 #   design.ps1 [-Item <id>]                                                 lists the requests and their states
-param([switch]$Start, [switch]$Request, [switch]$Impact, [switch]$Drawn, [switch]$Checked, [switch]$Approved, [switch]$Integrated, [switch]$HandedOff,
+param([switch]$Request, [switch]$Impact, [switch]$Drawn, [switch]$Checked, [switch]$Approved, [switch]$Integrated, [switch]$HandedOff,
       [string]$Id, [string]$Item, [string]$What, [string[]]$Pages, [string[]]$Boards, [string]$PageChange, [string]$Words,
       [string]$Board, [string]$Artifact, [string[]]$Told, [string]$Root = '.')
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force
 $cfg = Get-WorkflowConfig -Root $Root
 $Item = "$Item".TrimStart('#')
-# -Start: makes this checkout the UX designer's (.specify/items/designer.json), the only one the guard lets change the
-# design folder. A worker's checkout (one that holds an item) is never the designer's.
-if ($Start) {
-    if (Test-Path (Join-Path $Root '.specify/items/current.json')) { [Console]::Error.WriteLine("refused: this checkout holds an item; the UX designer works in its own worktree"); exit 1 }
-    New-Item -ItemType Directory -Force (Join-Path $Root '.specify/items') | Out-Null
-    @{ role = 'designer'; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $Root '.specify/items/designer.json') -Encoding utf8
-    'this checkout is the UX designer''s'
-    exit 0
-}
 function Split-List($v) { @($v | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
 function Stop-Refused([string]$Why) { [Console]::Error.WriteLine("refused: $Why"); exit 1 }
 $m = Get-Module Workflow
-$read = { & $m { param($r) $script:StoreRoot = $r; $s = Read-BoardState; if (-not $s.ContainsKey('designs')) { $s['designs'] = @{} }; $s } (Resolve-Path $Root).Path }
-$write = { param($s) & $m { param($r, $x) $script:StoreRoot = $r; Write-BoardState $x } (Resolve-Path $Root).Path $s }
+$read = { & (Get-Module Workflow) { param($r) $script:StoreRoot = $r; $s = Read-BoardState; if (-not $s.ContainsKey('designs')) { $s['designs'] = @{} }; $s } (Resolve-Path $Root).Path }
+$write = { param($s) & (Get-Module Workflow) { param($r, $x) $script:StoreRoot = $r; Write-BoardState $x } (Resolve-Path $Root).Path $s }
 $s = & $read
 $d = if ($Id) { $s.designs["$Id"] } else { $null }
 if (($Impact -or $Drawn -or $Checked -or $Approved -or $Integrated -or $HandedOff) -and -not $d) { Stop-Refused "no design request $Id (design.ps1 lists them)" }
@@ -59,7 +49,7 @@ if ($Impact) {
     if ($unknown.Count -and -not "$PageChange".Trim()) { Stop-Refused "not in the page list: $($unknown -join ', '). A page to add, rename or move is a page change (-PageChange, with the operator's -Words)" }
     if ("$PageChange".Trim()) {
         if (-not "$Words".Trim()) { Stop-Refused "a page change needs the operator's approval of the page list, in his words (-Words)" }
-        if (-not (& $m { param($r, $w) Test-OperatorSaid $r $w } (Resolve-Path $Root).Path $Words)) { Stop-Refused "'$Words' is not in anything the operator typed in this checkout's sessions in the last 3 days" }
+        if (-not (& (Get-Module Workflow) { param($r, $w) Test-OperatorSaid $r $w } (Resolve-Path $Root).Path $Words)) { Stop-Refused "'$Words' is not in anything the operator typed in this checkout's sessions in the last 3 days" }
         $d.pageChange = @{ what = $PageChange.Trim(); words = $Words.Trim(); at = (Get-Date).ToUniversalTime().ToString('o') }
     }
     $d.pages = $p; $d.boards = $b; $d.drawn = @{}
@@ -89,7 +79,7 @@ if ($Checked) {
 if ($Approved) {
     Assert-State 'In review'
     if (-not "$Words".Trim()) { Stop-Refused "the operator's approval of this design, in his words (-Words)" }
-    if (-not (& $m { param($r, $w) Test-OperatorSaid $r $w } (Resolve-Path $Root).Path $Words)) { Stop-Refused "'$Words' is not in anything the operator typed in this checkout's sessions in the last 3 days" }
+    if (-not (& (Get-Module Workflow) { param($r, $w) Test-OperatorSaid $r $w } (Resolve-Path $Root).Path $Words)) { Stop-Refused "'$Words' is not in anything the operator typed in this checkout's sessions in the last 3 days" }
     # The design's hash: its boards, the artifact each is drawn in, and the clean check of them.
     $text = (@($d.boards | ForEach-Object { "$_=$($d.drawn[$_])" }) + "check=$($d.checkHash)") -join "`n"
     $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).Replace('-', '')

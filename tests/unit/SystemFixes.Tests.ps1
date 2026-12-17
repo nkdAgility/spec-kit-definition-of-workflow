@@ -806,14 +806,34 @@ Describe 'the design workflow: each move is checked by design.ps1' {
         $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
         ($t.failures -join ' ') | Should -Match 'design 1 for this item is in Requested'
     }
-    It 'lets only the UX designer''s checkout edit the design folder' {
+    It 'lets only the chat named DESIGNER, in the main checkout, edit the design folder' {
         $root = New-DesignRepo
-        $j = @{ tool_name = 'Edit'; cwd = $root; tool_input = @{ file_path = (Join-Path $root 'docs/design/home.md') } } | ConvertTo-Json -Compress
-        $o = $j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1
-        $LASTEXITCODE | Should -Be 2
-        ($o -join ' ') | Should -Match 'only the UX designer changes'
-        (Invoke-Script $root 'design.ps1' @('-Start')).code | Should -Be 0
-        $j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1 | Out-Null
-        $LASTEXITCODE | Should -Not -Be 2 -Because 'the designer''s checkout may edit the design folder'
+        $guardAs = {
+            param($title)
+            $tr = Join-Path ([IO.Path]::GetTempPath()) "tr-$([guid]::NewGuid().ToString('N').Substring(0,8)).jsonl"
+            (@{ type = 'custom-title'; customTitle = $title } | ConvertTo-Json -Compress) | Set-Content $tr
+            $j = @{ tool_name = 'Edit'; cwd = $root; transcript_path = $tr; tool_input = @{ file_path = (Join-Path $root 'docs/design/home.md') } } | ConvertTo-Json -Compress
+            $o = $j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1
+            @{ code = $LASTEXITCODE; out = ($o -join ' ') }
+        }
+        $w = & $guardAs 'MANAGER - repo'
+        $w.code | Should -Be 2
+        $w.out | Should -Match 'only the UX designer changes'
+        (& $guardAs 'DESIGNER - repo').out | Should -Not -Match 'only the UX designer changes'
+    }
+    It 'lets a design: commit go to main only when it touches the design folder, specs and READMEs' {
+        $root = New-DesignRepo
+        $bare = Join-Path ([IO.Path]::GetTempPath()) "bare-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        git init -q --bare $bare; git -C $root remote add origin $bare
+        git -C $root -c user.name=t -c user.email=t@t add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'chore: setup'; git -C $root push -q origin main 2>$null
+        $push = { $j = @{ tool_name = 'PowerShell'; cwd = $root; tool_input = @{ command = 'git push' } } | ConvertTo-Json -Compress; $o = $j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1; @{ code = $LASTEXITCODE; out = ($o -join ' ') } }
+        'home' | Set-Content (Join-Path $root 'docs/design/home.md')
+        git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'design: home board'
+        (& $push).code | Should -Not -Be 2
+        'x' | Set-Content (Join-Path $root 'src.cs')
+        git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'design: and some code'
+        $r = & $push
+        $r.code | Should -Be 2
+        $r.out | Should -Match 'touches src\.cs, outside the design folder'
     }
 }

@@ -726,3 +726,52 @@ Describe 'step-setup.ps1 runs a Spec Kit step''s setup script and saves its JSON
         Remove-Item $root -Recurse -Force
     }
 }
+
+Describe 'work packages keep an item in Building, and an item moved on by mistake goes back on the operator''s words (#55)' {
+    BeforeAll {
+        function New-WpRepo([int]$Current) {
+            $root = New-Repo @((Item 7 'In review'))
+            New-Item -ItemType Directory -Force (Join-Path $root 'specs/7-x') | Out-Null
+            "# #7 x`n`n## Vertical slice`n`n### Step 1 (WP1)`n### Step 2 (WP2)`n### Step 3 (WP3)`n" | Set-Content (Join-Path $root 'specs/7-x/item.md')
+            "# Feature Specification: #7 WP$Current - x" | Set-Content (Join-Path $root 'specs/7-x/spec.md')
+            $root
+        }
+    }
+    It 'counts the packages and the one being built' {
+        $root = New-WpRepo 1
+        $p = Get-ItemPackages $root 7
+        $p.total | Should -Be 3; $p.current | Should -Be 1; $p.left | Should -BeTrue
+        (Get-ItemPackages (New-WpRepo 3) 7).left | Should -BeFalse
+    }
+    It 'refuses the merge move with packages left, and sends the item back to Building' {
+        $root = New-WpRepo 1; $x = Ctx $root
+        $it = & $x.ad.GetItem 7
+        $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Validating' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
+        ($t.failures -join ' ') | Should -Match 'built in 3 work packages and WP1 is the one merged: it goes back to Building for WP2'
+        $b = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
+        $b.ok | Should -BeTrue
+        $b.shift.name | Should -Be 'NextPackage'
+    }
+    It 'takes an item back to Building only on words the operator typed' {
+        $root = New-Repo @((Item 8 'Validating')); $x = Ctx $root
+        $it = & $x.ad.GetItem 8
+        $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -Reason 'moved on by mistake' -OperatorWords 'words he never typed' -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
+        $t.ok | Should -BeFalse
+        $t.shift.name | Should -Be 'Reopened'
+        ($t.failures -join ' ') | Should -Match 'is not in anything the operator typed'
+    }
+}
+
+Describe 'a worktree holding another item''s leftovers is refused (#3385, #3505)' {
+    It 'names a finished item''s current.json and untracked specs folder' {
+        $root = New-Repo @((Item 5 'Closed'), (Item 6 'Building')); $x = Ctx $root
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/items'), (Join-Path $root 'specs/5-old') | Out-Null
+        '{"number":5}' | Set-Content (Join-Path $root '.specify/items/current.json')
+        'x' | Set-Content (Join-Path $root 'specs/5-old/spec.md')
+        @(Get-WorktreeLeftovers $root 6 $x.cfg $x.ad) | Should -Be @('#5 (Closed)')
+        @(Get-WorktreeLeftovers $root 5 $x.cfg $x.ad).Count | Should -Be 0
+        $o = Invoke-Script $root 'wf-start.ps1' @('-Id', '6')
+        $o.code | Should -Be 1
+        $o.out | Should -Match "holds another item's leftovers \(#5 \(Closed\)\)"
+    }
+}

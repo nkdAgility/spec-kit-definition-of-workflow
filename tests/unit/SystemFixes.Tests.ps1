@@ -470,10 +470,26 @@ Describe 'review-done.ps1 refuses a blind review that does not list what it read
         "Open findings: 0`n`nRead:`n- issue #41`n- specs/41-x/spec.md`n- rules: AGENTS.md`n- the diff`n" | Set-Content (Join-Path $root '.specify/reviews/blind-review.md')
         $o = Invoke-Script $root 'review-done.ps1' @('-Record')
         $o.code | Should -Be 1
-        $o.out | Should -Match ([regex]::Escape("the blind review does not list what it read, or missed the plan: run it again; a refused review is not the commit's one review."))
+        $o.out | Should -Match 'the blind review does not list the plan\. If the reviewer read it, add these lines'
+        $o.out | Should -Match ([regex]::Escape('- the plan: specs/41-x/plan.md'))
         (InModule { $s = Read-BoardState; (Get-ItemRecord $s 41)['blindReview'] } $root) | Should -BeNullOrEmpty
+        Add-Content (Join-Path $root '.specify/reviews/blind-review.md') '- the plan: specs/41-x/plan.md'
+        (Invoke-Script $root 'review-done.ps1' @('-Record')).out | Should -Match 'recorded'
+    }
+    It 'gives every line to add when the Read: section is missing' {
+        $root = New-ReviewRepo
         "Open findings: 0`n" | Set-Content (Join-Path $root '.specify/reviews/blind-review.md')
-        (Invoke-Script $root 'review-done.ps1' @('-Record')).out | Should -Match 'missed the Read: section'
+        $o = Invoke-Script $root 'review-done.ps1' @('-Record')
+        $o.code | Should -Be 1
+        $o.out | Should -Match 'does not list the Read: section'
+        $o.out | Should -Match ([regex]::Escape('- the spec: specs/41-x/spec.md'))
+    }
+    It '-Brief writes the item''s inputs for the reviewer' {
+        $root = New-ReviewRepo -Plan
+        $o = Invoke-Script $root 'review-done.ps1' @('-Brief')
+        $o.code | Should -Be 0
+        $t = Get-Content (Join-Path $root '.specify/reviews/review-inputs.md') -Raw
+        foreach ($l in '- the issue: #41', '- the spec: specs/41-x/spec.md', '- the plan: specs/41-x/plan.md', '- the diff:') { $t | Should -Match ([regex]::Escape($l)) }
     }
 }
 

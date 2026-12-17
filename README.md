@@ -34,13 +34,25 @@ What only a change to the shared pieces can fix (scripts, commands, overlays, th
 
 ## Quick start
 
+Run this in the root of a git repository that Spec Kit has initialised (`specify init --here`):
+
 ```powershell
-specify extension catalog add https://github.com/nkdAgility/spec-kit-definition-of-workflow/releases/latest/download/catalog.json
+$r = 'https://github.com/nkdAgility/spec-kit-definition-of-workflow/releases/latest/download'
+specify extension catalog add "$r/catalog.json" --name definition-of-workflow --install-allowed
+specify preset catalog add "$r/catalog.presets.json" --name definition-of-workflow --install-allowed
+specify bundle catalog add "$r/catalog.bundles.json" --id definition-of-workflow --policy install-allowed
 specify bundle add governed-delivery
-specify workflow run adopt-workflow-gates
 ```
 
-Needs Spec Kit 1.5.x, PowerShell 7.4 or later (Windows, Linux or macOS; CI tests on Linux), git, and the GitHub CLI signed in. The full install is below.
+That installs both extensions and the preset at one version. Add the workflows and overlays next ([Install into a project](#install-into-a-project)), then run `specify workflow run adopt-workflow-gates`.
+
+**You need:**
+- Spec Kit 1.5.x. It is tested on v1.5.1; install it with `uv tool install specify-cli --from git+https://github.com/github/spec-kit.git@v1.5.1`.
+- PowerShell 7.4 or later, on Windows, Linux or macOS. CI tests on Linux.
+- git.
+- The GitHub CLI, signed in (`gh auth login`).
+
+Each [release](https://github.com/nkdAgility/spec-kit-definition-of-workflow/releases) attaches the packages, their catalogs and SHA256SUMS.
 
 | Component | What it is |
 |---|---|
@@ -174,18 +186,20 @@ A manager changes its repo's workflow by route 3 (`spec/change-routes.md`): it r
 
 ## Install into a project
 
+First install the bundle ([Quick start](#quick-start)). Then add the stock workflows that the overlays extend, and this repo's workflows and overlays from the release:
+
 ```powershell
 specify workflow add bugfix
 specify workflow add assess
-specify extension add <this repo>/extensions/agent-evidence --dev
-specify extension add <this repo>/extensions/workflow-gates --dev
-specify preset add --dev <this repo>/presets/definition-of-done
-specify workflow overlay add <this repo>/workflows/overlays/workflow-gates-speckit.yml
-specify workflow overlay add <this repo>/workflows/overlays/workflow-gates-bugfix.yml
-specify workflow overlay add <this repo>/workflows/overlays/workflow-gates-assess.yml
+gh release download -R nkdAgility/spec-kit-definition-of-workflow -p 'workflows-*.zip' -O workflows.zip
+Expand-Archive workflows.zip .specify/nkda-workflows -Force
+foreach ($o in 'speckit','bugfix','assess') { specify workflow overlay add ".specify/nkda-workflows/overlays/workflow-gates-$o.yml" }
+foreach ($w in 'adopt','refine','bug','bug-rework') { specify workflow add ".specify/nkda-workflows/$w" --dev }
 ```
 
 The project must also have `.specify/memory/done-checks.json`, which names its build and test commands.
+
+To work on these components, install them from a clone instead: `specify extension add <clone>/extensions/workflow-gates --dev`, `specify preset add --dev <clone>/presets/definition-of-done`, and the same for `agent-evidence`.
 
 ## Adopt a repo
 
@@ -201,7 +215,7 @@ See `spec/adopting-a-repo.md`. It covers installing Spec Kit and these pieces in
 
 ```powershell
 pwsh tests/upgrade/run.ps1                 # pinned version
-pwsh tests/upgrade/run.ps1 -SpecKit v1.5.0 # a candidate version
+pwsh tests/upgrade/run.ps1 -SpecKit v1.6.0 # a candidate version
 ```
 
 ## What is built

@@ -68,6 +68,20 @@ Describe 'wait.ps1 records why an item waits (system-fixes A)' {
         InModule { Set-StoredWait 1 'operator' 'WP approval' 'Approved' } $x.root
         @((Invoke-WorkflowManager -Config $x.cfg -Adapter $x.ad -Root $x.root).actions | Where-Object id -eq 1).Count | Should -Be 0
     }
+    It 'records a dated wait, refuses a bad or past day, and frees the item on its day' {
+        $x = Ctx (New-Repo @((Item 1 'Approved')))
+        $day = (Get-Date).AddDays(3).ToString('yyyy-MM-dd')
+        $o = Invoke-Script $x.root 'wait.ps1' @('-Id', '1', '-On', 'date', '-Until', $day, '-What', 'second count')
+        $o.code | Should -Be 0
+        $o.out | Should -Match "waiting until ${day}: second count"
+        (Invoke-Script $x.root 'wait.ps1' @('-Id', '1', '-On', 'date', '-What', 'x')).code | Should -Be 1
+        (Invoke-Script $x.root 'wait.ps1' @('-Id', '1', '-On', 'date', '-Until', (Get-Date).ToString('yyyy-MM-dd'), '-What', 'x')).code | Should -Be 1
+        (Invoke-Script $x.root 'wait.ps1' @('-Id', '1', '-On', 'operator', '-Until', $day, '-What', 'x')).code | Should -Be 1
+        InModule { param($c, $a, $r) Get-ItemWait $c (& $a.GetItem 1) $a $r } $x.root @($x.cfg, $x.ad, $x.root) | Should -Not -BeNullOrEmpty
+        InModule { Set-StoredWait 1 'date' 'second count' 'Approved' ((Get-Date).ToString('yyyy-MM-dd')) } $x.root
+        InModule { param($c, $a, $r) Get-ItemWait $c (& $a.GetItem 1) $a $r } $x.root @($x.cfg, $x.ad, $x.root) | Should -BeNullOrEmpty
+        InModule { Get-StoredWait 1 } $x.root | Should -BeNullOrEmpty
+    }
     It 'clears a wait on another item once that item is closed' {
         $x = Ctx (New-Repo @((Item 1 'Refining'), (Item 2 'Building')))
         InModule { Set-StoredWait 1 'item #2' 'its fix' 'Refining' } $x.root

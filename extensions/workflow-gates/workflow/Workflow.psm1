@@ -1244,10 +1244,12 @@ function Set-StoredWorktree($Id, [string]$Path) { $s = Read-BoardState; $r = Get
 # ---------------------------------------------------------------- waits
 # An agent never waits silently: every wait is one record in board state (wait.ps1), read by staffing, the stop
 # hooks and the manager. A wait is cleared by the worker when it resumes, or here once its condition is gone.
-$script:WaitKinds = 'operator', 'ci', 'merge-queue', 'manager', 'slot', 'self', 'review'
-function Set-StoredWait($Id, [string]$On, [string]$What, [string]$State) {
+$script:WaitKinds = 'operator', 'ci', 'merge-queue', 'manager', 'slot', 'self', 'review', 'date'
+function Set-StoredWait($Id, [string]$On, [string]$What, [string]$State, [string]$Until = '') {
     $s = Read-BoardState; $r = Get-ItemRecord $s $Id
-    $r['wait'] = @{ on = $On; what = $What; state = $State; at = (Get-Date).ToUniversalTime().ToString('o') }; Write-BoardState $s
+    $r['wait'] = @{ on = $On; what = $What; state = $State; at = (Get-Date).ToUniversalTime().ToString('o') }
+    if ($Until) { $r['wait']['until'] = $Until }
+    Write-BoardState $s
 }
 function Clear-StoredWait($Id) { $s = Read-BoardState; $k = "$Id"; if ($s.ContainsKey($k) -and $s[$k].ContainsKey('wait')) { $s[$k].Remove('wait'); Write-BoardState $s } }
 function Get-StoredWait($Id) { $s = Read-BoardState; $k = "$Id"; if ($s.ContainsKey($k) -and $s[$k]['wait']) { $s[$k]['wait'] } else { $null } }
@@ -1261,6 +1263,12 @@ function Get-WaitGone($Config, $Item, $Wait, $Adapter, [string]$Root = '.') {
         return $null
     }
     switch ($on) {
+        # A dated wait stands until its day (local date); on that day the manager's next run sees the item free again.
+        'date' {
+            $u = "$($Wait['until'])"
+            if (-not $u) { return 'it names no date' }
+            if ((Get-Date).ToString('yyyy-MM-dd') -ge $u) { return "its date $u has come" }
+        }
         'slot' {
             $order = Get-ItemOrder $Config $Item; $i = Get-StateIndex $order $Item.state
             if ($i -lt 0 -or $i -ge $order.Count - 1) { return $null }
@@ -1309,7 +1317,7 @@ function Test-OperatorActed($Id, [string]$State) {
     $spec = if ($r['spec'] -and $r['spec'] -is [System.Collections.IDictionary] -and $r['spec']['approval']) { @("$($r['spec']['approval']['at'])") } else { @() }
     [bool](@($ap + $spec | Where-Object { $_ -and (-not $entered -or $_ -gt $entered) }).Count)
 }
-function Format-Wait($Wait) { $who = if ("$($Wait['on'])" -eq 'operator') { 'the operator' } elseif ("$($Wait['on'])" -eq 'self') { 'its own run' } elseif ("$($Wait['on'])" -eq 'review') { 'a reviewer (Fable, blind review or a subagent)' } else { "$($Wait['on'])" }; "waiting on ${who}: $($Wait['what'])" }
+function Format-Wait($Wait) { if ("$($Wait['on'])" -eq 'date') { return "waiting until $($Wait['until']): $($Wait['what'])" }; $who = if ("$($Wait['on'])" -eq 'operator') { 'the operator' } elseif ("$($Wait['on'])" -eq 'self') { 'its own run' } elseif ("$($Wait['on'])" -eq 'review') { 'a reviewer (Fable, blind review or a subagent)' } else { "$($Wait['on'])" }; "waiting on ${who}: $($Wait['what'])" }
 
 # ---------------------------------------------------------------- the worker's next step
 # The one next step for an item, read-only: kind 'step' (something to do now), 'wait' (a recorded wait stands) or

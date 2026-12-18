@@ -484,6 +484,28 @@ Describe 'review-done.ps1 refuses a blind review that does not list what it read
         $o.out | Should -Match 'does not list the Read: section'
         $o.out | Should -Match ([regex]::Escape('- the spec: specs/41-x/spec.md'))
     }
+    It 'refuses a review with no Open findings line, and a recorded one without it counts as no review' {
+        $root = New-ReviewRepo
+        $f = Join-Path $root '.specify/reviews/blind-review.md'
+        $body = "- a finding`n`nRead:`n- the issue: https://github.com/o/r/issues/41`n- the spec: specs/41-x/spec.md`n- the repo's rules: AGENTS.md`n- the diff: git diff main...HEAD`n"
+        $body | Set-Content $f
+        $o = Invoke-Script $root 'review-done.ps1' @('-Record')
+        $o.code | Should -Be 1
+        $o.out | Should -Match "no 'Open findings: N' line"
+        (InModule { $s = Read-BoardState; (Get-ItemRecord $s 41)['blindReview'] } $root) | Should -BeNullOrEmpty
+        # One recorded before the check (as #56's was) is cleared, and a new review of the same commit records.
+        $h = (Get-FileHash $f -Algorithm SHA256).Hash
+        InModule { param($x) $s = Read-BoardState; (Get-ItemRecord $s 41)['blindReview'] = @{ hash = $x; head = 'abc' }; Write-BoardState $s } $root @($h)
+        (Invoke-Script $root 'review-done.ps1' @('-Record')).code | Should -Be 1
+        (InModule { $s = Read-BoardState; (Get-ItemRecord $s 41)['blindReview'] } $root) | Should -BeNullOrEmpty
+        ($body + "`nOpen findings: 0`n") | Set-Content $f
+        (Invoke-Script $root 'review-done.ps1' @('-Record')).out | Should -Match 'recorded'
+    }
+    It '-Brief asks for the Open findings line' {
+        $root = New-ReviewRepo
+        Invoke-Script $root 'review-done.ps1' @('-Brief') | Out-Null
+        Get-Content (Join-Path $root '.specify/reviews/review-inputs.md') -Raw | Should -Match 'then the line Open findings: N'
+    }
     It '-Brief writes the item''s inputs for the reviewer' {
         $root = New-ReviewRepo -Plan
         $o = Invoke-Script $root 'review-done.ps1' @('-Brief')
@@ -773,5 +795,78 @@ Describe 'a worktree holding another item''s leftovers is refused (#3385, #3505)
         $o = Invoke-Script $root 'wf-start.ps1' @('-Id', '6')
         $o.code | Should -Be 1
         $o.out | Should -Match "holds another item's leftovers \(#5 \(Closed\)\)"
+    }
+}
+
+Describe 'the design workflow: each move is checked by design.ps1' {
+    BeforeAll {
+        function New-DesignRepo {
+            $root = New-Repo @((Item 9 'Specified'))
+            $wf = Join-Path $root '.specify/memory/workflow.json'
+            $c = Get-Content $wf -Raw | ConvertFrom-Json -AsHashtable; $c.designCanvas = 'docs/design'; $c.designPages = 'docs/design/pages.md'
+            $c | ConvertTo-Json -Depth 10 | Set-Content $wf
+            New-Item -ItemType Directory -Force (Join-Path $root 'docs/design'), (Join-Path $root '.specify/reviews') | Out-Null
+            "- Home`n- Night" | Set-Content (Join-Path $root 'docs/design/pages.md')
+            $root
+        }
+    }
+    It 'runs a request through Drawing and Checking, refusing a gate that is not met' {
+        $root = New-DesignRepo
+        (Invoke-Script $root 'design.ps1' @('-Request', '-Item', '9', '-What', 'seat list')).out | Should -Match 'design 1 is now Requested'
+        (Invoke-Script $root 'design.ps1' @('-Impact', '-Id', '1', '-Pages', 'Home,Settings', '-Boards', 'home')).out | Should -Match 'not in the page list: Settings'
+        (Invoke-Script $root 'design.ps1' @('-Impact', '-Id', '1', '-Pages', 'Home,Night', '-Boards', 'home,night')).out | Should -Match 'now Drawing'
+        (Invoke-Script $root 'design.ps1' @('-Drawn', '-Id', '1', '-Board', 'home', '-Artifact', 'home-v1')).out | Should -Match 'Still to draw: night'
+        (Invoke-Script $root 'design.ps1' @('-Drawn', '-Id', '1', '-Board', 'night', '-Artifact', 'night-v1')).out | Should -Match 'now Checking'
+        (Invoke-Script $root 'design.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'no check report'
+        "- duplicate seat list`n`nOpen findings: 1" | Set-Content (Join-Path $root '.specify/reviews/design-check-1.md')
+        (Invoke-Script $root 'design.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'now Drawing'
+    }
+    It 'holds the item out of Ready while its design request is open' {
+        $root = New-DesignRepo; $x = Ctx $root
+        Invoke-Script $root 'design.ps1' @('-Request', '-Item', '9', '-What', 'seat list') | Out-Null
+        $it = & $x.ad.GetItem 9
+        $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
+        ($t.failures -join ' ') | Should -Match 'design 1 for this item is in Requested'
+    }
+    It 'lets only the chat named DESIGNER, in the main checkout, edit the design folder' {
+        $root = New-DesignRepo
+        $guardAs = {
+            param($title)
+            $tr = Join-Path ([IO.Path]::GetTempPath()) "tr-$([guid]::NewGuid().ToString('N').Substring(0,8)).jsonl"
+            (@{ type = 'custom-title'; customTitle = $title } | ConvertTo-Json -Compress) | Set-Content $tr
+            $j = @{ tool_name = 'Edit'; cwd = $root; transcript_path = $tr; tool_input = @{ file_path = (Join-Path $root 'docs/design/home.md') } } | ConvertTo-Json -Compress
+            $o = $j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1
+            @{ code = $LASTEXITCODE; out = ($o -join ' ') }
+        }
+        $w = & $guardAs 'MANAGER - repo'
+        $w.code | Should -Be 2
+        $w.out | Should -Match 'only the UX designer changes'
+        (& $guardAs 'DESIGNER - repo').out | Should -Not -Match 'only the UX designer changes'
+    }
+    It 'turns the UX designer off with "designer": false, and defaults its folder to docs/design-canvas' {
+        $root = New-Repo @((Item 9 'Specified'))
+        $j = @{ tool_name = 'Edit'; cwd = $root; tool_input = @{ file_path = (Join-Path $root 'docs/design-canvas/home.md') } } | ConvertTo-Json -Compress
+        ($j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1) -join ' ' | Should -Match 'only the UX designer changes'
+        $wf = Join-Path $root '.specify/memory/workflow.json'
+        $c = Get-Content $wf -Raw | ConvertFrom-Json -AsHashtable; $c.designer = $false; $c | ConvertTo-Json -Depth 10 | Set-Content $wf
+        ($j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1) -join ' ' | Should -Not -Match 'only the UX designer changes'
+        $o = Invoke-Script $root 'design.ps1' @('-Request', '-Item', '9', '-What', 'x')
+        $o.code | Should -Be 1
+        $o.out | Should -Match 'no UX designer'
+    }
+    It 'lets a design: commit go to main only when it touches the design folder, specs and READMEs' {
+        $root = New-DesignRepo
+        $bare = Join-Path ([IO.Path]::GetTempPath()) "bare-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        git init -q --bare $bare; git -C $root remote add origin $bare
+        git -C $root -c user.name=t -c user.email=t@t add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'chore: setup'; git -C $root push -q origin main 2>$null
+        $push = { $j = @{ tool_name = 'PowerShell'; cwd = $root; tool_input = @{ command = 'git push' } } | ConvertTo-Json -Compress; $o = $j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1; @{ code = $LASTEXITCODE; out = ($o -join ' ') } }
+        'home' | Set-Content (Join-Path $root 'docs/design/home.md')
+        git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'design: home board'
+        (& $push).code | Should -Not -Be 2
+        'x' | Set-Content (Join-Path $root 'src.cs')
+        git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'design: and some code'
+        $r = & $push
+        $r.code | Should -Be 2
+        $r.out | Should -Match 'touches src\.cs, outside the design folder'
     }
 }

@@ -94,6 +94,13 @@ Describe 'wait.ps1 records why an item waits (system-fixes A)' {
         InModule { param($t) Get-ApprovalLineProblem $t } $null @("- New names (build; Martin, 2026-12-09: ""Approve all"")") | Should -Match 'approval line'
         InModule { param($t) Get-ApprovalLineProblem $t } $null @("- D-6: the block uses the engagement's timezone.`nSee 2026-12-08 notes.") | Should -BeNullOrEmpty
     }
+    It 'Test-OnlyApprovalWordingRemoved passes a fix that only strips approval wording, and nothing else' {
+        $old = "## Decisions`n- D-1: use the suffix (Martin, 2026-12-08: ""Add the suffix"").`n- Approved by Martin on 2026-12-09.`n- D-2: blocks show as busy.`n"
+        $new = "## Decisions`n- D-1: use the suffix`n- D-2: blocks show as busy.`n"
+        InModule { param($o, $n) Test-OnlyApprovalWordingRemoved $o $n } $null @($old, $new) | Should -BeTrue
+        InModule { param($o, $n) Test-OnlyApprovalWordingRemoved $o $n } $null @($old, $new.Replace('busy', 'free')) | Should -BeFalse
+        InModule { param($o, $n) Test-OnlyApprovalWordingRemoved $o $n } $null @($old, $new.Replace("- D-2: blocks show as busy.`n", '')) | Should -BeFalse
+    }
     It 'clears a wait on another item once that item is closed' {
         $x = Ctx (New-Repo @((Item 1 'Refining'), (Item 2 'Building')))
         InModule { Set-StoredWait 1 'item #2' 'its fix' 'Refining' } $x.root

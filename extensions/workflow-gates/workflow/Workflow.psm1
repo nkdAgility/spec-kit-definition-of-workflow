@@ -769,6 +769,28 @@ function Get-ApprovalLineProblem([string]$Text) {
     if ($m.Success) { return "it holds an approval line ('$($m.Value.Trim())'): approvals and answers are kept in board state, never in the record. Write only the decision itself" }
     $null
 }
+# Whether the change from $Old to $New only removes approval wording (an item specified before #397 or Hub #563 carries
+# it): every line removed says who approved or answered, and every line changed is the old line with such words taken
+# out. Such a fix changes nothing that is built, whatever its size.
+function Test-OnlyApprovalWordingRemoved([string]$Old, [string]$New) {
+    $said = '(?i)\b(approv\w*|agreed|accept\w*|answered|decided|signed off)\b|\(\s*[A-Z][\w-]+,\s*\d{4}-\d{2}-\d{2}'
+    $d = @(Compare-Object @(("$Old" -replace "`r`n", "`n") -split "`n") @(("$New" -replace "`r`n", "`n") -split "`n"))
+    $gone = [Collections.Generic.List[string]]::new(); @($d | Where-Object SideIndicator -eq '<=' | ForEach-Object { $gone.Add("$($_.InputObject)") })
+    $added = @($d | Where-Object SideIndicator -eq '=>' | ForEach-Object { "$($_.InputObject)" } | Where-Object { $_.Trim() })
+    if (-not $gone.Count) { return $false }
+    foreach ($a in $added) {
+        $tok = @($a -split '\s+' | Where-Object { $_ })
+        $hit = $null
+        foreach ($g in $gone) {
+            $gt = @($g -split '\s+' | Where-Object { $_ }); $i = 0; $dropped = @()
+            foreach ($w in $gt) { if ($i -lt $tok.Count -and $w -eq $tok[$i]) { $i++ } else { $dropped += $w } }
+            if ($i -eq $tok.Count -and $dropped.Count -and (($dropped -join ' ') -match $said)) { $hit = $g; break }
+        }
+        if (-not $hit) { return $false }
+        [void]$gone.Remove($hit)
+    }
+    -not @($gone | Where-Object { $_.Trim() -and $_ -notmatch $said }).Count
+}
 # Which parts of a spec that decide what is built differ between two versions: its paths (front matter), its Permanent
 # names section or line, its Vertical slice section and any "Slice ..." line. $null when none differs.
 function Get-BuildTermsChange([string]$Old, [string]$New) {

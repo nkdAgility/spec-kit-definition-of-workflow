@@ -67,6 +67,8 @@ Or install everything at once with the [governed-delivery bundle](../../bundles/
 
 `"designer": false` turns the UX designer off.
 
+`"itemTypes": { "Feature": "Product Backlog Item" }` maps the repo's own issue types to the workflow's three: Bug, Product Backlog Item and Feedback.
+
 - `.specify/memory/workflow.json` replaces the default workflow (`workflow/workflow.default.json`) as a whole: states, WIP limits, exit policies, proof commands, `operatorOnly` commands.
 - `.specify/memory/done-checks.json` names your build and test commands.
 

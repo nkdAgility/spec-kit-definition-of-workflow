@@ -105,6 +105,14 @@ Describe 'wait.ps1 records why an item waits (system-fixes A)' {
         InModule { param($o, $n) Test-OnlyApprovalWordingRemoved $o $n } $null @("- Approved: use blue, not red.`n", "- use red.`n") | Should -BeFalse
         InModule { param($o, $n) Test-OnlyApprovalWordingRemoved $o $n } $null @("- Size: 6 PRs. Martin: ""14 PRs is not approved"" (2026-12-08). Proposed, not yet approved.`n", "- Size: 6 PRs. One PR per step is not the plan (2026-12-08).`n") | Should -BeFalse
     }
+    It 'maps the repo''s own item types through itemTypes' {
+        $r = New-Repo @(@{ id = 1; title = 'a'; type = 'Feature'; state = 'Refining'; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @(); pr = $null })
+        $p = Join-Path $r '.specify/memory/workflow.json'; $j = Get-Content $p -Raw | ConvertFrom-Json -AsHashtable
+        $j.itemTypes = @{ Feature = 'Product Backlog Item' }; $j | ConvertTo-Json -Depth 20 | Set-Content $p
+        $c = Get-WorkflowConfig -Root $r; $a = Get-BoardAdapter $c $r
+        (& $a.GetItem 1).type | Should -Be 'Product Backlog Item'
+        @(& $a.GetItems)[0].type | Should -Be 'Product Backlog Item'
+    }
     It 'clears a wait on another item once that item is closed' {
         $x = Ctx (New-Repo @((Item 1 'Refining'), (Item 2 'Building')))
         InModule { Set-StoredWait 1 'item #2' 'its fix' 'Refining' } $x.root

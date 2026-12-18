@@ -260,6 +260,19 @@ function New-GitHubBoardAdapter {
 }
 function Get-BoardAdapter {
     param($Config, [string]$Root = '.')
+    $ad = Get-RawBoardAdapter $Config $Root
+    # itemTypes in workflow.json maps the repo's own item types to the workflow's three (Bug, Product Backlog Item,
+    # Feedback), for example { "Feature": "Product Backlog Item" }: every script then reads the mapped type.
+    $map = if ($Config -is [System.Collections.IDictionary] -and $Config.ContainsKey('itemTypes') -and $Config.itemTypes) { $Config.itemTypes } else { $null }
+    if ($map -and $map.Count) {
+        $getItems = $ad.GetItems; $getItem = $ad.GetItem
+        $conv = { param($i) if ($i -and $i.type -and $map.ContainsKey("$($i.type)")) { $i.type = "$($map["$($i.type)"])" }; $i }.GetNewClosure()
+        $ad.GetItems = { @(& $getItems) | ForEach-Object { & $conv $_ } }.GetNewClosure()
+        $ad.GetItem = { param($id) & $conv (& $getItem $id) }.GetNewClosure()
+    }
+    $ad
+}
+function Get-RawBoardAdapter($Config, [string]$Root = '.') {
     switch ($Config.board.adapter) {
         'file'   { New-FileBoardAdapter -Path (Join-Path $Root $Config.board.path) }
         'github' {

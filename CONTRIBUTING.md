@@ -26,3 +26,8 @@ Before you propose a change:
 - Keep a change to one concern, and describe the evidence for it.
 
 By contributing you agree your contribution is licensed under the [MIT licence](LICENSE).
+
+## Releasing
+
+How to release a new version and update the Spec Kit catalogs: [docs/releasing.md](docs/releasing.md).
+

@@ -46,7 +46,11 @@ foreach ($f in $migrate) {
     foreach ($k in $renames.Keys) { $n = [regex]::Replace($n, $k, $renames[$k]) }
     if ($n -ne $t) { $rewrites[$f] = $n }
 }
-$checkFiles = @(@($migrate) + @('.specify/memory/done-checks.json', 'CLAUDE.md', 'AGENTS.md' | ForEach-Object { Join-Path $Target $_ }) | Where-Object { Test-Path $_ -PathType Leaf } | Sort-Object -Unique)
+# CLAUDE.md and AGENTS.md are often links to one file (.agents/agents.md): each file is checked, and named, once.
+$checkFiles = @(@($migrate) + @('.specify/memory/done-checks.json', 'CLAUDE.md', 'AGENTS.md' | ForEach-Object { Join-Path $Target $_ }) | Where-Object { Test-Path $_ -PathType Leaf } | ForEach-Object {
+    $it = Get-Item $_ -Force
+    if ($it.LinkType -and $it.Target) { $to = [IO.Path]::GetFullPath((Join-Path $it.DirectoryName "$(@($it.Target)[0])")); if (Test-Path $to -PathType Leaf) { $to } else { $_ } } else { $_ }
+} | Sort-Object -Unique)
 $stale = @(foreach ($f in $checkFiles) {
     $t = if ($rewrites.Contains($f)) { $rewrites[$f] } else { [IO.File]::ReadAllText($f) }
     $i = 0; foreach ($line in ($t -split "`n")) { $i++; if ($line -match $oldIds) { "$($f.Substring($Target.Length + 1)):$i" } }

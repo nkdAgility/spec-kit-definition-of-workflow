@@ -82,6 +82,18 @@ Describe 'wait.ps1 records why an item waits (system-fixes A)' {
         InModule { param($c, $a, $r) Get-ItemWait $c (& $a.GetItem 1) $a $r } $x.root @($x.cfg, $x.ad, $x.root) | Should -BeNullOrEmpty
         InModule { Get-StoredWait 1 } $x.root | Should -BeNullOrEmpty
     }
+    It 'Get-BuildTermsChange names a change to paths, permanent names or the slice, and passes a wording fix (Hub #563)' {
+        $base = "---`npurpose: x`npaths:`n  - src/a/**`n---`n`n## Permanent names`nNone`n`n## Vertical slice`n### Step 1: a`n- Shows: page`n`n## Notes`nteh text`n"
+        InModule { param($o, $n) Get-BuildTermsChange $o $n } $null @($base, $base.Replace('teh', 'the')) | Should -BeNullOrEmpty
+        InModule { param($o, $n) Get-BuildTermsChange $o $n } $null @($base, $base.Replace("  - src/a/**", "  - src/a/**`n  - src/b/**")) | Should -Be 'paths'
+        InModule { param($o, $n) Get-BuildTermsChange $o $n } $null @($base, $base.Replace("names`nNone", "names`n- tbl_x: a table")) | Should -Be 'permanent names'
+        InModule { param($o, $n) Get-BuildTermsChange $o $n } $null @($base, $base.Replace('- Shows: page', "- Shows: page`nSlice reached: Step 1")) | Should -Be 'vertical slice'
+    }
+    It 'Get-ApprovalLineProblem finds approval lines and passes plain decisions (Hub #563)' {
+        InModule { param($t) Get-ApprovalLineProblem $t } $null @("Q-2 answered by Martin, 2026-12-08: use A") | Should -Match 'approval line'
+        InModule { param($t) Get-ApprovalLineProblem $t } $null @("- New names (build; Martin, 2026-12-09: ""Approve all"")") | Should -Match 'approval line'
+        InModule { param($t) Get-ApprovalLineProblem $t } $null @("- D-6: the block uses the engagement's timezone.`nSee 2026-12-08 notes.") | Should -BeNullOrEmpty
+    }
     It 'clears a wait on another item once that item is closed' {
         $x = Ctx (New-Repo @((Item 1 'Refining'), (Item 2 'Building')))
         InModule { Set-StoredWait 1 'item #2' 'its fix' 'Refining' } $x.root
@@ -295,8 +307,9 @@ Describe 'nkda-bug Building works on the approved spec and an actual change (#33
     }
     It 'commits the work but not the workflow''s own files' {
         $root = New-Repo @((Item 9 'Building'))
-        New-Item -ItemType Directory -Force (Join-Path $root 'src'), (Join-Path $root '.specify/reviews') | Out-Null
+        New-Item -ItemType Directory -Force (Join-Path $root 'src'), (Join-Path $root '.specify/reviews'), (Join-Path $root '.agents/skills/speckit-bug-fix') | Out-Null
         'code' | Set-Content (Join-Path $root 'src/a.cs'); 'r' | Set-Content (Join-Path $root '.specify/reviews/blind-review.md')
+        's' | Set-Content (Join-Path $root '.agents/skills/speckit-bug-fix/SKILL.md')
         Push-Location $root; git config user.email t@t; git config user.name t; git add board.json; git commit -q -m base; Pop-Location
         (Invoke-Script $root 'commit-work.ps1' @('-Id', '9', '-What', 'fix')).code | Should -Be 0
         @(git -C $root show --name-only --format= HEAD) | Should -Be @('src/a.cs')

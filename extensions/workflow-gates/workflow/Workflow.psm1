@@ -760,6 +760,31 @@ function Get-RecordTermsHash([string]$Text) {
     $sha = [Security.Cryptography.SHA256]::Create()
     try { -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($joined)) | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
 }
+# An approval line written into a spec or item record (Hub #563): approvals and answers are kept in board state, never
+# in the record. Catches "answered by <who>, <date>" and "(<Name>, <date>: ...". $null when there is none.
+function Get-ApprovalLineProblem([string]$Text) {
+    $t = "$Text" -replace "`r`n", "`n"
+    $m = [regex]::Match($t, '(?im)^.*\b(answered|approved|agreed|accepted|decided)\s+by\s+(the\s+)?\w+\b[^\n]*\d{4}-\d{2}-\d{2}.*$')
+    if (-not $m.Success) { $m = [regex]::Match($t, '(?m)^.*[(;]\s*[A-Z][\w-]+,\s*\d{4}-\d{2}-\d{2}\s*:.*$') }
+    if ($m.Success) { return "it holds an approval line ('$($m.Value.Trim())'): approvals and answers are kept in board state, never in the record. Write only the decision itself" }
+    $null
+}
+# Which parts of a spec that decide what is built differ between two versions: its paths (front matter), its Permanent
+# names section or line, its Vertical slice section and any "Slice ..." line. $null when none differs.
+function Get-BuildTermsChange([string]$Old, [string]$New) {
+    $parts = {
+        param([string]$t)
+        $t = "$t" -replace "`r`n", "`n"
+        $fm = [regex]::Match($t, '\A---\n(?<f>[\s\S]*?)\n---')
+        $paths = if ($fm.Success) { [regex]::Match($fm.Groups['f'].Value, '(?m)^paths:.*(\n[ \t]+.*)*').Value.Trim() } else { '' }
+        $names = "$(Get-Section $t 'Permanent names')".Trim() + '|' + [regex]::Match($t, '(?m)^Permanent names:.*$').Value.Trim()
+        $slice = "$(Get-Section $t 'Vertical slice')".Trim() + '|' + (@([regex]::Matches($t, '(?m)^Slice\b.*$') | ForEach-Object { $_.Value.Trim() }) -join "`n")
+        @{ paths = $paths; 'permanent names' = $names; 'vertical slice' = $slice }
+    }
+    $a = & $parts $Old; $b = & $parts $New
+    $diff = @('paths', 'permanent names', 'vertical slice' | Where-Object { $a[$_] -ne $b[$_] })
+    if ($diff.Count) { $diff -join ', ' } else { $null }
+}
 function Add-StoredSpecFix([string]$Root = '.', $Id, [string]$Path, [string]$From, [string]$To, [string]$Reason) {
     Update-StoredSpec $Root $Id {
         param($r)

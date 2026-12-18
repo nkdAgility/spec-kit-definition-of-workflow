@@ -230,7 +230,7 @@ if ($commit -and (Test-Path $cfgPath)) {
 
 # The permission rules the workers' rules depend on: worker.md tells the worker to run merge.ps1 itself, so the harness
 # must allow it (#161). Each is added to the repo's .claude/settings.json if missing; nothing else there is touched.
-$allowRules = @('PowerShell(pwsh *.specify/extensions/workflow-gates/scripts/merge.ps1*)', 'PowerShell(pwsh *.specify/extensions/workflow-gates/scripts/wake.ps1*)')
+$allowRules = @('PowerShell(pwsh *.specify/extensions/workflow-gates/scripts/open-pr.ps1*)', 'PowerShell(pwsh *.specify/extensions/workflow-gates/scripts/merge.ps1*)', 'PowerShell(pwsh *.specify/extensions/workflow-gates/scripts/wake.ps1*)')
 $setPath = Join-Path $Target '.claude/settings.json'
 $set = if (Test-Path $setPath) { Get-Content $setPath -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
 if (-not $set.PSObject.Properties['permissions']) { $set | Add-Member permissions ([pscustomobject]@{}) }

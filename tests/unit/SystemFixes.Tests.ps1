@@ -100,6 +100,10 @@ Describe 'wait.ps1 records why an item waits (system-fixes A)' {
         InModule { param($o, $n) Test-OnlyApprovalWordingRemoved $o $n } $null @($old, $new) | Should -BeTrue
         InModule { param($o, $n) Test-OnlyApprovalWordingRemoved $o $n } $null @($old, $new.Replace('busy', 'free')) | Should -BeFalse
         InModule { param($o, $n) Test-OnlyApprovalWordingRemoved $o $n } $null @($old, $new.Replace("- D-2: blocks show as busy.`n", '')) | Should -BeFalse
+        $o2 = "- out: no rule for class data (Martin, 2026-12-17: ""1A"").`n"
+        InModule { param($o, $n) Test-OnlyApprovalWordingRemoved $o $n } $null @($o2, "- out: no rule for class data.`n") | Should -BeTrue
+        InModule { param($o, $n) Test-OnlyApprovalWordingRemoved $o $n } $null @("- Approved: use blue, not red.`n", "- use red.`n") | Should -BeFalse
+        InModule { param($o, $n) Test-OnlyApprovalWordingRemoved $o $n } $null @("- Size: 6 PRs. Martin: ""14 PRs is not approved"" (2026-12-08). Proposed, not yet approved.`n", "- Size: 6 PRs. One PR per step is not the plan (2026-12-08).`n") | Should -BeFalse
     }
     It 'clears a wait on another item once that item is closed' {
         $x = Ctx (New-Repo @((Item 1 'Refining'), (Item 2 'Building')))

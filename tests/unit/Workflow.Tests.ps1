@@ -95,6 +95,13 @@ exit 0
         $vs[0] | Should -Match 'version one'; $vs[1] | Should -Match 'version two'
         Get-ItemArtifactText $r 7 'spec.md' -Version 1 | Should -Match 'version one'
     }
+    It 'updates the first of two same-named artifacts, then refuses and names the duplicates' {
+        $r = New-DocsRepo 'artifacts'
+        Publish-ItemDocs $r 7 | Out-Null
+        Mock Get-ItemArtifacts -ModuleName Workflow { @(Invoke-Expression 'gh issue artifact list 7 --limit 1000 --json number,name' | ConvertFrom-Json) + @([pscustomobject]@{ number = 99; name = 'spec.md' }) }
+        "# Spec`n`nversion three" | Set-Content "$r/specs/7-thing/spec.md"
+        { Publish-ItemDocs $r 7 } | Should -Throw '*duplicate artifacts: spec.md (*99)*'
+    }
     It 'reads the record from the issue when there is no working copy' {
         $r = New-DocsRepo 'artifacts'
         Publish-ItemDocs $r 7 | Out-Null

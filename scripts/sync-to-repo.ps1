@@ -155,6 +155,15 @@ foreach ($e in Get-ChildItem (Join-Path $src 'extensions') -Directory) {
         }
     }
 }
+# Spec Kit writes skills for the workflows it runs (.<agent>/skills/speckit-*) into the worktree; they are never
+# committed, so .gitignore keeps them out of every clean-worktree check. The extensions' own skills, written above, stay seen.
+$giPath = Join-Path $Target '.gitignore'
+$giText = if (Test-Path $giPath) { [IO.File]::ReadAllText($giPath) -replace "`r`n", "`n" } else { '' }
+$giBlock = (@('# nkda-speckit: Spec Kit writes workflow skills during runs; they are never committed.', '/.*/skills/speckit-*/') +
+    @(Get-ChildItem (Join-Path $src 'extensions') -Directory | ForEach-Object { "!/.*/skills/speckit-$($_.Name)-*/" }) + @('# end nkda-speckit')) -join "`n"
+$giNew = if ($giText -match '(?s)# nkda-speckit: Spec Kit writes workflow skills.*?# end nkda-speckit') { $giText.Replace($Matches[0], $giBlock) } else { ($giText.TrimEnd("`n") + "`n`n" + $giBlock).TrimStart("`n") }
+$giNew = $giNew.TrimEnd("`n") + "`n"
+if ($giNew -ne $giText) { [IO.File]::WriteAllText($giPath, $giNew); 'updated .gitignore: Spec Kit workflow skills are ignored' }
 # Extension events (extension.yml "events:") are hooks in the agent's settings; add any that are missing, written the
 # way Spec Kit writes them, so a new event reaches the repo without a reinstall.
 $native = @{ pre_tool_use = 'PreToolUse'; post_tool_use = 'PostToolUse'; session_start = 'SessionStart'; session_end = 'SessionEnd'; user_prompt_submit = 'UserPromptSubmit'; stop = 'Stop' }

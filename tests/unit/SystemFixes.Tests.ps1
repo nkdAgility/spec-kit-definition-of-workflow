@@ -916,3 +916,22 @@ Describe 'the design workflow: each move is checked by design.ps1' {
         $r.out | Should -Match 'touches src\.cs, outside the design folder'
     }
 }
+
+Describe 'wf-check -Check changed counts only what the step changed (GameKnights #113)' {
+    It 'fails when the only change was there before the step started, and passes once the step edits a file' {
+        $root = Join-Path ([IO.Path]::GetTempPath()) "sfc-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        git init -q -b main $root; Push-Location $root
+        try {
+            'a' | Set-Content a.txt; git add a.txt; git -c user.name=t -c user.email=t@t commit -q -m init
+            'stray' | Set-Content stray.txt
+            New-Item -ItemType Directory -Force .specify | Out-Null
+            $files = @{ 'stray.txt' = "$(git hash-object stray.txt)".Trim() }
+            @{ head = "$(git rev-parse HEAD)".Trim(); files = $files } | ConvertTo-Json | Set-Content .specify/step-baseline.json
+            $out = pwsh -NoProfile -File (Join-Path $script:scripts 'wf-check.ps1') -Id 1 -Check changed -Base HEAD | ConvertFrom-Json
+            $out.ok | Should -BeFalse
+            'b' | Set-Content a.txt
+            $out = pwsh -NoProfile -File (Join-Path $script:scripts 'wf-check.ps1') -Id 1 -Check changed -Base HEAD | ConvertFrom-Json
+            $out.ok | Should -BeTrue
+        } finally { Pop-Location; Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue }
+    }
+}

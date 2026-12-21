@@ -865,7 +865,21 @@ Describe 'the design workflow: each move is checked by design.ps1' {
         (Invoke-Script $root 'design.ps1' @('-Drawn', '-Id', '1', '-Board', 'night', '-Artifact', 'night-v1')).out | Should -Match 'now Checking'
         (Invoke-Script $root 'design.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'no check report'
         "- duplicate seat list`n`nOpen findings: 1" | Set-Content (Join-Path $root '.specify/reviews/design-check-1.md')
+        (Invoke-Script $root 'design.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'no usability report'
+        "- Home, first-time participant, phone: no next step`n`nOpen findings: 1" | Set-Content (Join-Path $root '.specify/reviews/design-usability-1.md')
         (Invoke-Script $root 'design.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'now Drawing'
+    }
+    It 'sends a request back to Drawing when only the usability check has open findings' {
+        $root = New-DesignRepo
+        Invoke-Script $root 'design.ps1' @('-Request', '-Item', '9', '-What', 'seat list') | Out-Null
+        Invoke-Script $root 'design.ps1' @('-Impact', '-Id', '1', '-Pages', 'Home', '-Boards', 'home') | Out-Null
+        Invoke-Script $root 'design.ps1' @('-Drawn', '-Id', '1', '-Board', 'home', '-Artifact', 'home-v1') | Out-Null
+        "Open findings: 0" | Set-Content (Join-Path $root '.specify/reviews/design-check-1.md')
+        "- Home, operator, desktop: no confirmation`n`nOpen findings: 1" | Set-Content (Join-Path $root '.specify/reviews/design-usability-1.md')
+        (Invoke-Script $root 'design.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'design-usability-1.md has 1 open findings[\s\S]*now Drawing'
+        Invoke-Script $root 'design.ps1' @('-Drawn', '-Id', '1', '-Board', 'home', '-Artifact', 'home-v2') | Out-Null
+        "Open findings: 0" | Set-Content (Join-Path $root '.specify/reviews/design-usability-1.md')
+        (Invoke-Script $root 'design.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'now In review'
     }
     It 'holds the item out of Ready while its design request is open' {
         $root = New-DesignRepo; $x = Ctx $root

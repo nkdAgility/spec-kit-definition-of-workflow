@@ -1903,9 +1903,15 @@ function Test-Move {
             }
         }
         # The architect's blind check of the diff, before Building > In review, in every repo with an architect.
-        if ($shift.name -eq 'OutputDone' -and -not $SkipScripts -and -not ($Config.ContainsKey('architect') -and $Config.architect -eq $false)) {
-            $null = & pwsh -NoProfile -File (Join-Path $PSScriptRoot '..\scripts\arch-review-done.ps1') -Root $Root 2>&1
-            if ($LASTEXITCODE -ne 0) { $failures.Add("the architect's blind check (.specify/reviews/arch-review-$($Item.id).md, of the current commit, no open findings) is missing") }
+        if ($shift.name -eq 'OutputDone' -and -not ($Config.ContainsKey('architect') -and $Config.architect -eq $false)) {
+            $archMsg = "the architect's blind check (.specify/reviews/arch-review-$($Item.id).md, of the current commit, no open findings) is missing"
+            if ($SkipScripts) { $skipped.Add($archMsg) }
+            else {
+                $archScript = Join-Path $Root '.specify/extensions/workflow-gates/scripts/arch-review-done.ps1'
+                if (-not (Test-Path $archScript)) { $archScript = Join-Path $PSScriptRoot '..\scripts\arch-review-done.ps1' }
+                Push-Location $Root; try { $null = & pwsh -NoProfile -File $archScript 2>&1 } finally { Pop-Location }
+                if ($LASTEXITCODE -ne 0) { $failures.Add($archMsg) }
+            }
         }
         if ($shift.name -eq 'Merged' -and $pk.left) {
             $failures.Add("#$($Item.id) is built in $($pk.total) work packages and WP$($pk.current) is the one merged: it goes back to $buildState for WP$($pk.current + 1) (move-state.ps1 -Id $($Item.id) -To `"$buildState`" -Reason `"WP$($pk.current) merged; building WP$($pk.current + 1)`")")

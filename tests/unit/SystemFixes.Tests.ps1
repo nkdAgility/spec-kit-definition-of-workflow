@@ -931,6 +931,100 @@ Describe 'the design workflow: each move is checked by design.ps1' {
     }
 }
 
+Describe 'the architecture workflow: each move is checked by arch.ps1' {
+    BeforeAll {
+        function New-ArchRepo {
+            $root = New-Repo @((Item 9 'Specified'))
+            New-Item -ItemType Directory -Force (Join-Path $root 'docs/specs/seating'), (Join-Path $root '.specify/reviews') | Out-Null
+            'Seat: a place at a table.' | Set-Content (Join-Path $root 'docs/specs/lexicon.md')
+            $root
+        }
+        function Invoke-GuardEdit($root, $title, $file) {
+            $tr = Join-Path ([IO.Path]::GetTempPath()) "tr-$([guid]::NewGuid().ToString('N').Substring(0,8)).jsonl"
+            (@{ type = 'custom-title'; customTitle = $title } | ConvertTo-Json -Compress) | Set-Content $tr
+            $j = @{ tool_name = 'Edit'; cwd = $root; transcript_path = $tr; tool_input = @{ file_path = (Join-Path $root $file) } } | ConvertTo-Json -Compress
+            $o = $j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1
+            @{ code = $LASTEXITCODE; out = ($o -join ' ') }
+        }
+    }
+    It 'runs a request from Requested to Handed off, refusing a gate that is not met' {
+        $root = New-ArchRepo
+        git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'chore: setup'
+        (Invoke-Script $root 'arch.ps1' @('-Request', '-Item', '9', '-What', 'seat contract')).out | Should -Match 'architecture request 1 is now Requested'
+        (Invoke-Script $root 'arch.ps1' @('-Impact', '-Id', '1', '-Parts', 'seating module')).out | Should -Match 'list the code'
+        (Invoke-Script $root 'arch.ps1' @('-Impact', '-Id', '1', '-Parts', 'seating module,seat contract', '-Code', 'src/Seating')).out | Should -Match 'now Drafting'
+        (Invoke-Script $root 'arch.ps1' @('-Drafted', '-Id', '1', '-Artifact', 'seat-v1')).out | Should -Match 'now Checking'
+        (Invoke-Script $root 'arch.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'no check report'
+        "- seat named twice`n`nOpen findings: 1" | Set-Content (Join-Path $root '.specify/reviews/arch-check-1.md')
+        (Invoke-Script $root 'arch.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'now Drafting'
+        Invoke-Script $root 'arch.ps1' @('-Drafted', '-Id', '1', '-Artifact', 'seat-v2') | Out-Null
+        "Open findings: 0" | Set-Content (Join-Path $root '.specify/reviews/arch-check-1.md')
+        (Invoke-Script $root 'arch.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'now In review'
+        # The approval is checked against what the operator typed; set it directly for the rest of the run.
+        $x = InModule { param($r) $script:StoreRoot = $r; $s = Read-BoardState; $a = $s['archs']['1']; $a['state'] = 'Integrating'; $a['approval'] = @{ words = 'ok'; at = (Get-Date).ToUniversalTime().AddMinutes(-1).ToString('o'); head = "$(git -C $r rev-parse HEAD)".Trim() }; Write-BoardState $s } $root @($root)
+        (Invoke-Script $root 'arch.ps1' @('-Integrated', '-Id', '1')).out | Should -Match 'no architecture doc'
+        'The seating module owns seats. It was previously part of nights.' | Set-Content (Join-Path $root 'docs/specs/seating/architecture.md')
+        git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'architecture: seating'
+        "Open findings: 0" | Set-Content (Join-Path $root '.specify/reviews/arch-check-1.md')
+        (Invoke-Script $root 'arch.ps1' @('-Integrated', '-Id', '1')).out | Should -Match 'describes the change as a change'
+        'The seating module owns seats.' | Set-Content (Join-Path $root 'docs/specs/seating/architecture.md')
+        git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'architecture: seating'
+        (Invoke-Script $root 'arch.ps1' @('-Integrated', '-Id', '1')).out | Should -Match 'now Handed off'
+        (Invoke-Script $root 'arch.ps1' @('-HandedOff', '-Id', '1', '-Told', 'WKR-9')).out | Should -Match '-Items none'
+        (Invoke-Script $root 'arch.ps1' @('-HandedOff', '-Id', '1', '-Told', 'WKR-9', '-Items', '12')).out | Should -Match 'items for the code: 12'
+    }
+    It 'holds the item out of Ready while its architecture request is open' {
+        $root = New-ArchRepo; $x = Ctx $root
+        Invoke-Script $root 'arch.ps1' @('-Request', '-Item', '9', '-What', 'seat contract') | Out-Null
+        $it = & $x.ad.GetItem 9
+        $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
+        ($t.failures -join ' ') | Should -Match 'architecture request 1 for this item is in Requested'
+    }
+    It 'lets only the chat named ARCHITECT, in the main checkout, edit the architecture docs, and "architect": false turns it off' {
+        $root = New-ArchRepo
+        $w = Invoke-GuardEdit $root 'MANAGER - repo' 'docs/specs/seating/contracts.md'
+        $w.code | Should -Be 2
+        $w.out | Should -Match 'only the architect changes'
+        (Invoke-GuardEdit $root 'MANAGER - repo' 'docs/specs/seating/README.md').out | Should -Not -Match 'only the architect changes'
+        (Invoke-GuardEdit $root 'ARCHITECT - repo' 'docs/specs/lexicon.md').out | Should -Not -Match 'only the architect changes'
+        $wf = Join-Path $root '.specify/memory/workflow.json'
+        $c = Get-Content $wf -Raw | ConvertFrom-Json -AsHashtable; $c.architect = $false; $c | ConvertTo-Json -Depth 10 | Set-Content $wf
+        (Invoke-GuardEdit $root 'MANAGER - repo' 'docs/specs/lexicon.md').out | Should -Not -Match 'only the architect changes'
+        (Invoke-Script $root 'arch.ps1' @('-Request', '-Item', '9', '-What', 'x')).out | Should -Match 'no architect'
+    }
+    It 'lets an architecture: commit go to main only when it touches the architecture docs, specs and READMEs' {
+        $root = New-ArchRepo
+        $bare = Join-Path ([IO.Path]::GetTempPath()) "bare-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        git init -q --bare $bare; git -C $root remote add origin $bare
+        git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'chore: setup'; git -C $root push -q origin main 2>$null
+        $push = { $j = @{ tool_name = 'PowerShell'; cwd = $root; tool_input = @{ command = 'git push' } } | ConvertTo-Json -Compress; $o = $j | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1; @{ code = $LASTEXITCODE; out = ($o -join ' ') } }
+        'Seats.' | Set-Content (Join-Path $root 'docs/specs/seating/contracts.md')
+        git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'architecture: seat contract'
+        (& $push).code | Should -Not -Be 2
+        'x' | Set-Content (Join-Path $root 'src.cs')
+        git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'architecture: and some code'
+        $r = & $push
+        $r.code | Should -Be 2
+        $r.out | Should -Match 'touches src\.cs, outside the architecture docs'
+    }
+    It 'checks the architect''s blind review at Done: recorded, unedited, of the current commit, no open findings' {
+        $root = New-ArchRepo
+        New-Item -ItemType Directory -Force (Join-Path $root '.specify/items') | Out-Null
+        '{"number":9}' | Set-Content (Join-Path $root '.specify/items/current.json')
+        git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'chore: setup'
+        $done = { $o = & pwsh -NoProfile -File (Join-Path $script:scripts 'arch-review-done.ps1') -Root $root 2>&1; @{ code = $LASTEXITCODE; out = ($o -join ' ') } }
+        (& $done).out | Should -Match 'no architecture review'
+        "- names a table 'data'`n`nOpen findings: 1" | Set-Content (Join-Path $root '.specify/reviews/arch-review-9.md')
+        (& $done).out | Should -Match 'never recorded'
+        (Invoke-Script $root 'arch.ps1' @('-Reviewed')).code | Should -Be 1
+        (& $done).out | Should -Match 'open findings'
+        "Open findings: 0" | Set-Content (Join-Path $root '.specify/reviews/arch-review-9.md')
+        (& $done).out | Should -Match 'edited afterwards'
+        Invoke-Script $root 'arch.ps1' @('-Reviewed') | Out-Null
+        (& $done).code | Should -Be 0
+    }
+}
+
 Describe 'wf-check -Check changed counts only what the step changed (GameKnights #113)' {
     It 'fails when the only change was there before the step started, and passes once the step edits a file' {
         $root = Join-Path ([IO.Path]::GetTempPath()) "sfc-$([guid]::NewGuid().ToString('N').Substring(0,8))"

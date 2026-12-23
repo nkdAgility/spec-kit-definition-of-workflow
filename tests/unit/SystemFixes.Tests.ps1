@@ -908,6 +908,19 @@ Describe 'the design workflow: each move is checked by design.ps1' {
         $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
         ($t.failures -join ' ') | Should -Not -Match 'design 1 for this item'
     }
+    It 'withdraws a request raised by mistake only before any drawing, and a withdrawn request no longer holds the item' {
+        $root = New-DesignRepo; $x = Ctx $root
+        Invoke-Script $root 'design.ps1' @('-Request', '-Item', '9', '-What', 'seat list') | Out-Null
+        Invoke-Script $root 'design.ps1' @('-Request', '-Item', '9', '-What', 'night list') | Out-Null
+        Invoke-Script $root 'design.ps1' @('-Impact', '-Id', '2', '-Pages', 'Night', '-Boards', 'night') | Out-Null
+        (Invoke-Script $root 'design.ps1' @('-Withdrawn', '-Id', '2', '-Reason', 'raised in error')).out | Should -Match 'only a request in Requested or Impact'
+        (Invoke-Script $root 'design.ps1' @('-Withdrawn', '-Id', '1')).out | Should -Match 'say why'
+        (Invoke-Script $root 'design.ps1' @('-Withdrawn', '-Id', '1', '-Reason', 'raised in error')).out | Should -Match 'design 1 is now Withdrawn'
+        $it = & $x.ad.GetItem 9
+        $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
+        ($t.failures -join ' ') | Should -Not -Match 'design 1 for this item'
+        ($t.failures -join ' ') | Should -Match 'design 2 for this item is in Drawing'
+    }
     It 'lets only the chat named DESIGNER, in the main checkout, edit the design folder' {
         $root = New-DesignRepo
         $guardAs = {

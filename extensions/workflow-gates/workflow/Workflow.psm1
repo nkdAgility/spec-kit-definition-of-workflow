@@ -2029,7 +2029,8 @@ function Get-ApprovalWordingProblems([string]$Root = '.', $Id) {
     $name = "$(git -C $Root config user.name 2>$null)".Trim()
     $who = @(@(if ($name) { $name; ($name -split '\s+')[0] }) | Where-Object { $_.Length -ge 2 } | Select-Object -Unique | ForEach-Object { [regex]::Escape($_) })
     $pat = '(?i)\bapproved by\b|\baccept(?:ed)? as written\b'
-    if ($who.Count) { $pat += "|(?i)\b(?:$($who -join '|'))(?:'s)?\s+(?:approved|approves|approval|accepted|agreed|signed off)\b" }
+    if ($who.Count) { $pat += "|(?i)\b(?:$($who -join '|'))\s+(?:approved|accepted|agreed|signed off)\b" }
+    # Past tense only: "Martin approved this" records an approval; "Martin approves that revision" states a rule.
     $legacy = -not (Get-StoredSpec $Root $Id)
     @(foreach ($f in @(Get-ItemDocFiles $Root $Id | Where-Object { $_.rel -ne 'retro.md' })) {
         $n = 0

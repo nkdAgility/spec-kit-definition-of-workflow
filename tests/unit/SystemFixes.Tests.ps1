@@ -664,6 +664,15 @@ Describe 'publish-item-docs.ps1 refuses approval wording in an item document (#3
         "Approved by Pat." | Add-Content (Join-Path $root 'specs/64-x/item.md')
         Push-Location $root; try { @(Get-ApprovalWordingProblems '.' 64).Count | Should -Be 1 } finally { Pop-Location }
     }
+    It 'tells a rule in a spec apart from a record of an approval: only the past tense is a record' {
+        $root = New-Repo @((Item 65 'Building'))
+        git -C $root config user.name 'Pat Operator'
+        New-Item -ItemType Directory -Force (Join-Path $root 'specs/65-x') | Out-Null
+        "# Spec`nThe spec is revised and Pat approves that revision before the code changes.`nPaths are added with this plan for Pat's approval." | Set-Content (Join-Path $root 'specs/65-x/spec.md')
+        Push-Location $root; try { @(Get-ApprovalWordingProblems '.' 65).Count | Should -Be 0 } finally { Pop-Location }
+        "Pat approved this revision." | Add-Content (Join-Path $root 'specs/65-x/spec.md')
+        Push-Location $root; try { @(Get-ApprovalWordingProblems '.' 65) | Should -Match 'spec\.md line 4: Pat approved' } finally { Pop-Location }
+    }
 }
 
 Describe 'review-done.ps1 records one review per head commit (#284)' {

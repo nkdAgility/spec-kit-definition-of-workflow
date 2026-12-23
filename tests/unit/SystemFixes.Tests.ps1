@@ -888,6 +888,17 @@ Describe 'the design workflow: each move is checked by design.ps1' {
         $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
         ($t.failures -join ' ') | Should -Match 'design 1 for this item is in Requested'
     }
+    It 'settles a request only with the operator''s words, and a settled request no longer holds the item' {
+        $root = New-DesignRepo; $x = Ctx $root
+        Invoke-Script $root 'design.ps1' @('-Request', '-Item', '9', '-What', 'seat list') | Out-Null
+        (Invoke-Script $root 'design.ps1' @('-Settled', '-Id', '1')).out | Should -Match 'words settling this request'
+        (Invoke-Script $root 'design.ps1' @('-Settled', '-Id', '1', '-Words', 'never typed this')).out | Should -Match 'is not in anything the operator typed'
+        (Invoke-Script $root 'design.ps1' @('-Item', '9')).out | Should -Match 'design 1 for #9: Requested'
+        InModule { $s = Read-BoardState; $s['designs']['1']['state'] = 'Settled'; Write-BoardState $s } $root
+        $it = & $x.ad.GetItem 9
+        $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
+        ($t.failures -join ' ') | Should -Not -Match 'design 1 for this item'
+    }
     It 'lets only the chat named DESIGNER, in the main checkout, edit the design folder' {
         $root = New-DesignRepo
         $guardAs = {

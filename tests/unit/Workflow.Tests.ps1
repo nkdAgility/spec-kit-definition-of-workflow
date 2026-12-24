@@ -102,6 +102,28 @@ exit 0
         "# Spec`n`nversion three" | Set-Content "$r/specs/7-thing/spec.md"
         { Publish-ItemDocs $r 7 } | Should -Throw '*duplicate artifacts: spec.md (*99)*'
     }
+    It 'publishes nothing while a file holds <what>, and names the file and line but never the text' -ForEach @(
+        @{ what = 'a Windows home path'; text = 'see C:\Users\PatOperator\repo\x.md' }
+        @{ what = 'an escaped Windows home path'; text = '"cwd":"C:\\Users\\PatOperator\\repo"' }
+        @{ what = 'a macOS home path'; text = 'see /Users/PatOperator/repo/x.md' }
+        @{ what = 'a Linux home path'; text = 'see /home/PatOperator/repo/x.md' }
+        @{ what = 'a Git Bash home path'; text = 'see /c/Users/PatOperator/repo' }
+        @{ what = 'an encoded project folder'; text = 'projects/C--Users-PatOperator-repo/a.jsonl' }
+        @{ what = 'the git user''s full name'; text = 'asked by pat  operator today' }
+    ) {
+        $r = New-DocsRepo 'artifacts'
+        git -C $r init -q; git -C $r config user.name 'Pat Operator'
+        "# Spec`n`n$text" | Set-Content "$r/specs/7-thing/spec.md"
+        $e = { Publish-ItemDocs $r 7 } | Should -Throw '*nothing was published*spec.md line 3*' -PassThru
+        "$e" | Should -Not -Match 'PatOperator|pat  operator'
+        Test-Path "$ar/bin/artifacts.json" | Should -BeFalse
+    }
+    It 'publishes placeholders, build-agent paths, web routes and a first name' {
+        $r = New-DocsRepo 'artifacts'
+        git -C $r init -q; git -C $r config user.name 'Pat Operator'
+        "# Spec`nC:\Users\<name>\x C:\Users\%USERNAME%\x /home/runner/work/x https://x.test/home/night/1 /api/users/12/ Pat asked" | Set-Content "$r/specs/7-thing/spec.md"
+        @(Publish-ItemDocs $r 7) | Should -Contain 'created spec.md'
+    }
     It 'reads the record from the issue when there is no working copy' {
         $r = New-DocsRepo 'artifacts'
         Publish-ItemDocs $r 7 | Out-Null
@@ -2416,6 +2438,55 @@ Describe 'pr-ready: the item''s own local working copies are not uncommitted wor
             "$out" | Should -Match 'uncommitted changes: stray\.txt'
             "$out" | Should -Not -Match 'blind-review\.md'
         } finally { Pop-Location; Remove-Item $d -Recurse -Force }
+    }
+}
+
+Describe 'pr-ready: the blind review, a parent''s work package and its parameters' {
+    BeforeAll {
+        $script:ready = (Resolve-Path (Join-Path $PSScriptRoot '../../extensions/workflow-gates/scripts/pr-ready.ps1')).Path
+        $script:pcfg = Get-WorkflowConfig -Path (Join-Path $PSScriptRoot '../../extensions/workflow-gates/workflow/workflow.default.json')
+        function Get-Package($States, $Body) {
+            $kids = @{}; foreach ($k in $States.Keys) { $kids["$k"] = @{ id = "$k"; state = $States[$k]; type = 'Feature'; parent = 530 } }
+            $ad = @{ GetItem = { param($i) $kids["$i"] }.GetNewClosure() }
+            @(Get-ParentPackageProblems $pcfg $ad @{ id = 530; state = 'Building'; type = 'Feature'; children = @(221, 222, 223) } $Body)
+        }
+    }
+    It 'accepts the Read: section before or after the count, and refuses <why>' -ForEach @(
+        @{ why = 'nothing: count last'; text = "Read:`n- the diff`n`nOpen findings: 0"; bad = $false }
+        @{ why = 'nothing: Read: last'; text = "Open findings: 0`n`nRead:`n- the diff"; bad = $false }
+        @{ why = 'open findings'; text = "- a bug`n`nOpen findings: 1`n`nRead:`n- the diff"; bad = $true }
+        @{ why = 'no count'; text = "Read:`n- the diff"; bad = $true }
+        @{ why = 'a finding after the count'; text = "Open findings: 0`n- a bug"; bad = $true }
+    ) {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "prr-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+        New-Item -ItemType Directory (Join-Path $d '.specify/reviews'), (Join-Path $d '.specify/items') -Force | Out-Null
+        Push-Location $d
+        try {
+            git init -q -b main; git config user.email t@t; git config user.name t; git commit -q --allow-empty -m base
+            '{ "number": 7 }' | Set-Content .specify/items/current.json
+            $text | Set-Content .specify/reviews/blind-review.md
+            $out = pwsh -NoProfile -File $ready 2>&1 | Out-String
+            $out | Should -Match 'not ready'
+            if ($bad) { $out | Should -Match 'blind-review\.md has open findings' } else { $out | Should -Not -Match 'blind-review\.md' }
+        } finally { Pop-Location; Remove-Item $d -Recurse -Force }
+    }
+    It 'refuses an unknown parameter instead of ignoring it' {
+        $out = pwsh -NoProfile -File $ready -Id 7 2>&1 | Out-String
+        $LASTEXITCODE | Should -Not -Be 0
+        $out | Should -Match "parameter name 'Id'"
+    }
+    It 'checks a parent by its items, and any other item by its own move' {
+        Test-ReadyByItems $pcfg @{ id = 530; state = 'Building'; type = 'Feature'; children = @(221) } | Should -BeTrue
+        Test-ReadyByItems $pcfg @{ id = 7; state = 'Building'; type = 'Feature'; children = @() } | Should -BeFalse
+    }
+    It 'passes a package whose named items are all in In review or past it, whatever the others are in' {
+        (Get-Package @{ 221 = 'In review'; 222 = 'Validating'; 223 = 'Specified' } "Refs #530`nRefs #221`nRefs #222").Count | Should -Be 0
+    }
+    It 'names each item of the package that is still behind' {
+        Get-Package @{ 221 = 'In review'; 222 = 'Building'; 223 = 'In review' } "Refs #221`nRefs #222" | Should -Be @('#222 is in Building, not In review or past it')
+    }
+    It 'refuses a pull request that names none of the parent''s items' {
+        Get-Package @{ 221 = 'In review' } "Refs #530`nRefs #999" | Should -Match "names none of #530's items"
     }
 }
 

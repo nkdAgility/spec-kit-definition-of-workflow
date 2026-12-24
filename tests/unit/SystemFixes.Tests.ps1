@@ -908,6 +908,20 @@ Describe 'the design workflow: each move is checked by design.ps1' {
         $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
         ($t.failures -join ' ') | Should -Not -Match 'design 1 for this item'
     }
+    It 'settles a request in Checking or In review with the operator''s words, and refuses one he has approved' {
+        $root = New-DesignRepo
+        $tr = Join-Path ([IO.Path]::GetTempPath()) "tr-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $tr | Out-Null
+        @{ type = 'user'; message = @{ role = 'user'; content = 'close design request 1' } } | ConvertTo-Json -Compress -Depth 6 | Set-Content (Join-Path $tr 's.jsonl')
+        $env:NKDA_TRANSCRIPT_DIR = $tr
+        try {
+            Invoke-Script $root 'design.ps1' @('-Request', '-Item', '9', '-What', 'seat list') | Out-Null
+            foreach ($c in @{ s = 'Checking'; ok = $true }, @{ s = 'In review'; ok = $true }, @{ s = 'Integrating'; ok = $false }, @{ s = 'Handed off'; ok = $false }) {
+                InModule { param($to) $s = Read-BoardState; $s['designs']['1']['state'] = $to; Write-BoardState $s } $root @($c.s)
+                $o = Invoke-Script $root 'design.ps1' @('-Settled', '-Id', '1', '-Words', 'close design request 1')
+                if ($c.ok) { $o.out | Should -Match 'design 1 is now Settled' } else { $o.code | Should -Be 1; $o.out | Should -Match "design 1 is in $($c.s)" }
+            }
+        } finally { Remove-Item env:NKDA_TRANSCRIPT_DIR; Remove-Item $tr -Recurse -Force }
+    }
     It 'withdraws a request raised by mistake only before any drawing, and a withdrawn request no longer holds the item' {
         $root = New-DesignRepo; $x = Ctx $root
         Invoke-Script $root 'design.ps1' @('-Request', '-Item', '9', '-What', 'seat list') | Out-Null

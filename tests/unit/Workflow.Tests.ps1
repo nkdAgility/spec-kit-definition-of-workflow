@@ -1261,6 +1261,34 @@ Describe 'guard: the Purpose decides scope' {
         Invoke-Guard @{ tool_name = 'PowerShell'; tool_input = @{ command = 'Remove-Item docs/mine.md' }; cwd = $sr } | Should -BeNullOrEmpty
         $LASTEXITCODE | Should -Be 0
     }
+    It 'keeps a file the worker made its own when renamed or moved: <cmd>' -ForEach @(
+        @{ cmd = 'Rename-Item docs/own.md own.md.off'; to = 'docs/own.md.off' }, @{ cmd = 'Rename-Item -Path docs/own.md -NewName own.md.off'; to = 'docs/own.md.off' }
+        @{ cmd = 'mv docs/own.md docs/other.md'; to = 'docs/other.md' }, @{ cmd = 'Move-Item docs/own.md -Destination src/A'; to = 'src/A/own.md' }
+    ) {
+        $f = Join-Path $sr 'docs/own.md'; $n = Join-Path $sr $to
+        try {
+            Invoke-Guard @{ tool_name = 'Write'; tool_input = @{ file_path = $f } } | Out-Null
+            'mine' | Set-Content $f
+            Invoke-Guard @{ tool_name = 'PowerShell'; tool_input = @{ command = $cmd }; cwd = $sr } | Out-Null; $LASTEXITCODE | Should -Be 0
+            Move-Item $f $n
+            Invoke-Guard @{ tool_name = 'PowerShell'; tool_input = @{ command = "Remove-Item $to" }; cwd = $sr } | Out-Null; $LASTEXITCODE | Should -Be 0
+        } finally { Remove-Item $f, $n, (Join-Path $sr '.git/nkda-made.json') -ErrorAction SilentlyContinue }
+    }
+    It 'claims nothing by a refused move, or by a move onto a file that is there' {
+        $mine = Join-Path $sr 'docs/own.md'; $theirs = Join-Path $sr 'docs/stray.md'
+        try {
+            Invoke-Guard @{ tool_name = 'Write'; tool_input = @{ file_path = $mine } } | Out-Null
+            'mine' | Set-Content $mine; 'theirs' | Set-Content $theirs
+            foreach ($c in 'Rename-Item docs/stray.md -NewName taken.md', 'Move-Item docs/stray.md -Destination docs/taken.md') { Invoke-Guard @{ tool_name = 'PowerShell'; tool_input = @{ command = $c }; cwd = $sr } 2>$null | Out-Null; $LASTEXITCODE | Should -Be 2 }
+            Invoke-Guard @{ tool_name = 'PowerShell'; tool_input = @{ command = 'mv docs/own.md docs/stray.md' }; cwd = $sr } 2>$null | Out-Null
+            Invoke-Guard @{ tool_name = 'PowerShell'; tool_input = @{ command = 'Remove-Item docs/stray.md' }; cwd = $sr } 2>$null | Out-Null; $LASTEXITCODE | Should -Be 2
+            @(Get-Content (Join-Path $sr '.git/nkda-made.json') -Raw | ConvertFrom-Json) | Should -Not -Contain 'docs/taken.md'
+        } finally { Remove-Item $mine, $theirs, (Join-Path $sr '.git/nkda-made.json') -ErrorAction SilentlyContinue }
+    }
+    It 'lets the worker delete the files a setup step writes' {
+        $f = Join-Path $sr '.specify/step-setup.json'; '{}' | Set-Content $f
+        try { Invoke-Guard @{ tool_name = 'PowerShell'; tool_input = @{ command = 'Remove-Item .specify/step-setup.json' }; cwd = $sr } | Out-Null; $LASTEXITCODE | Should -Be 0 } finally { Remove-Item $f }
+    }
     It 'blocks when the call cannot be read' {
         'not json' | pwsh -NoProfile -File $guard 2>$null
         $LASTEXITCODE | Should -Be 2
@@ -2433,10 +2461,11 @@ Describe 'pr-ready: the item''s own local working copies are not uncommitted wor
         try {
             git init -q -b main; git config user.email t@t; git config user.name t; git commit -q --allow-empty -m base
             'Open findings: 0' | Set-Content .specify/reviews/blind-review.md
+            '{}' | Set-Content .specify/step-setup.json; '{}' | Set-Content .specify/step-baseline.json
             'x' | Set-Content stray.txt
             $out = pwsh -NoProfile -File (Join-Path $PSScriptRoot '../../extensions/workflow-gates/scripts/pr-ready.ps1') 2>&1
             "$out" | Should -Match 'uncommitted changes: stray\.txt'
-            "$out" | Should -Not -Match 'blind-review\.md'
+            "$out" | Should -Not -Match 'blind-review\.md|step-setup|step-baseline'
         } finally { Pop-Location; Remove-Item $d -Recurse -Force }
     }
 }

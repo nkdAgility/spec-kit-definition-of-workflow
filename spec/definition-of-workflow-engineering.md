@@ -71,7 +71,7 @@ The merge method is the repo's `mergeMethod` in `workflow.json`: `squash` (the d
 
 **Importing a backlog.** When a repo adopts the workflow, a backlog kept in files is imported with `import-backlog.ps1`. A dry run first lists each item with its type and state. Once the operator approves the list, each item becomes an issue of that type in Proposed, linked to its source file.
 
-**Items never move back.** An item only ever moves forward, or to Removed. When it is stuck, it keeps its state and is tagged `blocked` plus one tag saying why, so the manager and the worker know what needs doing: `spec-reconcile-required` (the agreed spec cannot be met as written) or `more-information-needed` (an answer the worker cannot find itself). With `spec-reconcile-required`, the worker revises the spec, records what it found, and asks the operator to approve the new version; product code is not changed while the tag is on. When the cause is settled the tags are removed (`set-blocked.ps1 -Clear`) and the work carries on. If the operator does not approve a revised spec, the item stays tagged until he decides.
+**Items never move back.** An item only ever moves forward, or to Removed. When it is stuck, it keeps its state and is tagged `blocked` plus one tag saying why, so the manager and the worker know what needs doing: `spec-reconcile-required` (the agreed spec cannot be met as written) or `more-information-needed` (an answer the worker cannot find itself). With `spec-reconcile-required`, the worker revises the spec, records what it found, and asks the operator to approve the new version; the product code the revision affects is not changed while the tag is on, and the rest of the work carries on. When the cause is settled the tags are removed (`set-blocked.ps1 -Clear`) and the work carries on. If the operator does not approve a revised spec, the item stays tagged until he decides.
 
 **Watching.** Each WKR watches its item, and a parent's WPs, for changes and acts on them. A manager runs a watchdog: it pulls work only within the WIP limits, checks every In Progress item is either moving or waiting for a known reason, restarts a hung step once, checks in with each worker on a cadence, asking whether it is following the rules, whether it is still working, and what it needs to move forward, and brings anything it cannot resolve to the operator's attention.
 
@@ -171,7 +171,7 @@ The guard enforces this. Before an edit, or a shell command that writes, on a br
 | `Expedite` | Pulled first; not held by a WIP limit. Only with the operator's recorded approval. |
 | `focus` (the repo's own tag) | Pulled after `Expedite`, before the rest; held by WIP limits. |
 | `blocked` | Stuck; it keeps its state. A second tag says why. |
-| `spec-reconcile-required` | The agreed spec cannot be met as written; a revised spec waits for the operator's approval. Product code is locked. |
+| `spec-reconcile-required` | The agreed spec cannot be met as written; a revised spec waits for the operator's approval. The product code it affects is locked. |
 | `more-information-needed` | Waiting for an answer the worker cannot find itself. |
 | `class-c-approved` | A recorded exception the operator granted. |
 | `evidence-waived` | A recorded exception the operator granted. |

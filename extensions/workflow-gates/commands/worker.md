@@ -73,6 +73,7 @@ Every item goes through every stage and writes every section its type asks for. 
 - You never create an issue. A problem too large for your item goes to the manager in one line, and an issue is created only once the operator approves it in chat.
 - Your item's change always goes on your item's branch and through its pull request, unless the operator tells you to fix it on main. You never ask whether to make the branch or follow the workflow: you do.
 - Never change the repo's main checkout: no pull, commit, write or command run there. The git stash is shared by every worktree: prefer a work-in-progress commit; if you stash, name your item in the message (`git stash push -u -m "#<id> <what>"`), apply or drop it by its SHA before the item leaves Building, and never touch another entry. You work only in your own worktree. If a step needs the main checkout current or clean, tell the manager, which keeps it so; never ask the operator.
+- Keep commands simple enough to run without a permission prompt. Change files with the edit and write tools, not with a script. Never change folder and write a file in the same command: use full paths. Run `git add` and `git commit` in a command of their own, with no file changes, builds or tests in it. Give every subagent these rules.
 
 ## Only your own work
 

@@ -12,9 +12,9 @@ Where the two disagree, that is a question for the operator. Use the term here, 
 - **Bug:** an option for a fault that can be shown to happen.
 - **Feedback:** an option that changes an existing feature.
 - **Future:** a large item, broken down into options in refining.
-- **Work package:** what one pull request delivers: one option on its own, or the options a parent's pre-build spec groups in one section. A parent has one pre-build spec and one pull request per work package. A work package is split, into steps or into separate packages, only when one
-  part must be done before another. Two outcomes a user can see are not a reason to split: one step can show both,
-  with a `Shows:` line each.
+- **Work package:** what one pull request delivers: one option on its own, or the options a parent's pre-build spec groups in one section. A parent has one pre-build spec and one pull request per work package. An item with more than one outcome a user can use is split into
+  work packages, one for each. Each is a full vertical slice: it works and is useful on `main` without the next one. A
+  work package is never split by layer.
 - **Pre-build spec:** what one item will build, written before any code and approved by the operator. Kept with the item,
   never on `main`. Never call it "the spec" without the qualifier where post-build docs could be meant.
 - **Post-build docs:** the lasting description of how each part of the repo works, in git under `docsRoot`, updated

@@ -506,14 +506,14 @@ Describe 'review-done.ps1 refuses a blind review that does not list what it read
     }
     It 'records a review whose Read: section names every input the item has' {
         $root = New-ReviewRepo
-        "- none`n`nOpen findings: 0`n`nRead:`n- the issue: https://github.com/o/r/issues/41`n- the spec: specs/41-x/spec.md`n- the repo's rules: AGENTS.md`n- the diff: git diff main...HEAD`n" | Set-Content (Join-Path $root '.specify/reviews/blind-review.md')
+        "- none`n`nOpen blockers: 0`nMinor findings: 0`n`nRead:`n- the issue: https://github.com/o/r/issues/41`n- the spec: specs/41-x/spec.md`n- the repo's rules: AGENTS.md`n- the diff: git diff main...HEAD`n" | Set-Content (Join-Path $root '.specify/reviews/blind-review.md')
         $o = Invoke-Script $root 'review-done.ps1' @('-Record')
         $o.code | Should -Be 0
         $o.out | Should -Match 'recorded'
     }
     It 'refuses and does not record a review that misses the plan the item has, or has no Read: section' {
         $root = New-ReviewRepo -Plan
-        "Open findings: 0`n`nRead:`n- issue #41`n- specs/41-x/spec.md`n- rules: AGENTS.md`n- the diff`n" | Set-Content (Join-Path $root '.specify/reviews/blind-review.md')
+        "Open blockers: 0`nMinor findings: 0`n`nRead:`n- issue #41`n- specs/41-x/spec.md`n- rules: AGENTS.md`n- the diff`n" | Set-Content (Join-Path $root '.specify/reviews/blind-review.md')
         $o = Invoke-Script $root 'review-done.ps1' @('-Record')
         $o.code | Should -Be 1
         $o.out | Should -Match 'the blind review does not list the plan\. If the reviewer read it, add these lines'
@@ -524,33 +524,33 @@ Describe 'review-done.ps1 refuses a blind review that does not list what it read
     }
     It 'gives every line to add when the Read: section is missing' {
         $root = New-ReviewRepo
-        "Open findings: 0`n" | Set-Content (Join-Path $root '.specify/reviews/blind-review.md')
+        "Open blockers: 0`nMinor findings: 0`n" | Set-Content (Join-Path $root '.specify/reviews/blind-review.md')
         $o = Invoke-Script $root 'review-done.ps1' @('-Record')
         $o.code | Should -Be 1
         $o.out | Should -Match 'does not list the Read: section'
         $o.out | Should -Match ([regex]::Escape('- the spec: specs/41-x/spec.md'))
     }
-    It 'refuses a review with no Open findings line, and a recorded one without it counts as no review' {
+    It 'refuses a review with no Open blockers line, and a recorded one without it counts as no review' {
         $root = New-ReviewRepo
         $f = Join-Path $root '.specify/reviews/blind-review.md'
         $body = "- a finding`n`nRead:`n- the issue: https://github.com/o/r/issues/41`n- the spec: specs/41-x/spec.md`n- the repo's rules: AGENTS.md`n- the diff: git diff main...HEAD`n"
         $body | Set-Content $f
         $o = Invoke-Script $root 'review-done.ps1' @('-Record')
         $o.code | Should -Be 1
-        $o.out | Should -Match "no 'Open findings: N' line"
+        $o.out | Should -Match "no 'Open blockers: N' line"
         (InModule { $s = Read-BoardState; (Get-ItemRecord $s 41)['blindReview'] } $root) | Should -BeNullOrEmpty
         # One recorded before the check (as #56's was) is cleared, and a new review of the same commit records.
         $h = (Get-FileHash $f -Algorithm SHA256).Hash
         InModule { param($x) $s = Read-BoardState; (Get-ItemRecord $s 41)['blindReview'] = @{ hash = $x; head = 'abc' }; Write-BoardState $s } $root @($h)
         (Invoke-Script $root 'review-done.ps1' @('-Record')).code | Should -Be 1
         (InModule { $s = Read-BoardState; (Get-ItemRecord $s 41)['blindReview'] } $root) | Should -BeNullOrEmpty
-        ($body + "`nOpen findings: 0`n") | Set-Content $f
+        ($body + "`nOpen blockers: 0`nMinor findings: 0`n") | Set-Content $f
         (Invoke-Script $root 'review-done.ps1' @('-Record')).out | Should -Match 'recorded'
     }
-    It '-Brief asks for the Open findings line' {
+    It '-Brief asks for the two counts' {
         $root = New-ReviewRepo
         Invoke-Script $root 'review-done.ps1' @('-Brief') | Out-Null
-        Get-Content (Join-Path $root '.specify/reviews/review-inputs.md') -Raw | Should -Match 'then the line Open findings: N'
+        Get-Content (Join-Path $root '.specify/reviews/review-inputs.md') -Raw | Should -Match 'the lines Open blockers: N and Minor findings: N'
     }
     It '-Brief writes the item''s inputs for the reviewer' {
         $root = New-ReviewRepo -Plan
@@ -681,10 +681,10 @@ Describe 'review-done.ps1 records one review per head commit (#284)' {
         New-Item -ItemType Directory -Force (Join-Path $root '.specify/items'), (Join-Path $root '.specify/reviews') | Out-Null
         '{"number":65}' | Set-Content (Join-Path $root '.specify/items/current.json')
         $review = Join-Path $root '.specify/reviews/blind-review.md'
-        "Open findings: 0`n`nRead:`n- issue #65`n- the repo's rules: AGENTS.md`n- the diff`n" | Set-Content $review
+        "Open blockers: 0`n`nRead:`n- issue #65`n- the repo's rules: AGENTS.md`n- the diff`n" | Set-Content $review
         (Invoke-Script $root 'review-done.ps1' @('-Record')).code | Should -Be 0
         (Invoke-Script $root 'review-done.ps1' @('-Record')).code | Should -Be 0
-        "Open findings: 0`n`nA second look.`n`nRead:`n- issue #65`n- the repo's rules: AGENTS.md`n- the diff`n" | Set-Content $review
+        "Open blockers: 0`n`nA second look.`n`nRead:`n- issue #65`n- the repo's rules: AGENTS.md`n- the diff`n" | Set-Content $review
         $o = Invoke-Script $root 'review-done.ps1' @('-Record')
         $o.code | Should -Be 1
         ($o.out -replace '\s+', ' ') | Should -Match 'already recorded, and there is one review per head commit'
@@ -1054,18 +1054,18 @@ Describe 'the architecture workflow: each move is checked by arch.ps1' {
         $r.code | Should -Be 2
         $r.out | Should -Match 'touches src\.cs, outside the architecture docs'
     }
-    It 'checks the architect''s blind review at Done: recorded, unedited, of the current commit, no open findings' {
+    It 'checks the architect''s blind review at Done: recorded, unedited, of the current commit, no open blockers' {
         $root = New-ArchRepo
         New-Item -ItemType Directory -Force (Join-Path $root '.specify/items') | Out-Null
         '{"number":9}' | Set-Content (Join-Path $root '.specify/items/current.json')
         git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'chore: setup'
         $done = { $o = & pwsh -NoProfile -File (Join-Path $script:scripts 'arch-review-done.ps1') -Root $root 2>&1; @{ code = $LASTEXITCODE; out = ($o -join ' ') } }
         (& $done).out | Should -Match 'no architecture review'
-        "- names a table 'data'`n`nOpen findings: 1" | Set-Content (Join-Path $root '.specify/reviews/arch-review-9.md')
+        "- **blocker** names a table 'data'`n`nOpen blockers: 1" | Set-Content (Join-Path $root '.specify/reviews/arch-review-9.md')
         (& $done).out | Should -Match 'never recorded'
         (Invoke-Script $root 'arch.ps1' @('-Reviewed')).code | Should -Be 1
-        (& $done).out | Should -Match 'open findings'
-        "Open findings: 0" | Set-Content (Join-Path $root '.specify/reviews/arch-review-9.md')
+        (& $done).out | Should -Match 'open blockers'
+        "Open blockers: 0" | Set-Content (Join-Path $root '.specify/reviews/arch-review-9.md')
         (& $done).out | Should -Match 'edited afterwards'
         Invoke-Script $root 'arch.ps1' @('-Reviewed') | Out-Null
         (& $done).code | Should -Be 0

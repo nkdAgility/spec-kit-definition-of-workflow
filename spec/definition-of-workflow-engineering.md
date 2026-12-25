@@ -104,7 +104,7 @@ Every item goes through every stage and writes every section its type asks for. 
 
    Before the pull request is marked ready, the item's folder and every temporary workflow file (`.specify/bugs/`, `.specify/assessments/`, `.specify/reviews/`, `.specify/wkr/`) are removed in the same change, so nothing temporary reaches `main`.
 5. The architecture check has no open findings.
-6. The blind review has no open findings. The reviewer sees only the diff, the item and the rules. There is one review per head commit.
+6. The blind review and the architect's check of the diff have no open blockers. Minor findings are listed in the completion report and never hold a merge. The reviewer sees only the diff, the item and the rules. There is one review per head commit.
 7. The completion report says what was done, how it was tested, and what was not done.
 8. It works on the real system: the end-to-end scenarios the spec names pass in the merge queue, on the combined result.
 

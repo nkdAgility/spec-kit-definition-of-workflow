@@ -2452,11 +2452,14 @@ Describe 'pr-ready: the blind review, a parent''s work package and its parameter
         }
     }
     It 'accepts the Read: section before or after the count, and refuses <why>' -ForEach @(
-        @{ why = 'nothing: count last'; text = "Read:`n- the diff`n`nOpen findings: 0"; bad = $false }
-        @{ why = 'nothing: Read: last'; text = "Open findings: 0`n`nRead:`n- the diff"; bad = $false }
-        @{ why = 'open findings'; text = "- a bug`n`nOpen findings: 1`n`nRead:`n- the diff"; bad = $true }
+        @{ why = 'nothing: count last'; text = "Read:`n- the diff`n`nOpen blockers: 0"; bad = $false }
+        @{ why = 'nothing: Read: last'; text = "Open blockers: 0`n`nRead:`n- the diff"; bad = $false }
+        @{ why = 'nothing: a review from before the marks, none open'; text = "Open findings: 0`n`nRead:`n- the diff"; bad = $false }
+        @{ why = 'nothing: minor findings only'; text = "- **minor** a typo`n`nOpen blockers: 0`nMinor findings: 1"; bad = $false }
+        @{ why = 'open findings with no marks'; text = "- a bug`n`nOpen findings: 1"; bad = $true }
+        @{ why = 'open blockers'; text = "- **blocker** a bug`n`nOpen blockers: 1`n`nRead:`n- the diff"; bad = $true }
         @{ why = 'no count'; text = "Read:`n- the diff"; bad = $true }
-        @{ why = 'a finding after the count'; text = "Open findings: 0`n- a bug"; bad = $true }
+        @{ why = 'a finding after the count'; text = "Open blockers: 0`n- a bug"; bad = $true }
     ) {
         $d = Join-Path ([IO.Path]::GetTempPath()) "prr-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory (Join-Path $d '.specify/reviews'), (Join-Path $d '.specify/items') -Force | Out-Null
@@ -2467,7 +2470,7 @@ Describe 'pr-ready: the blind review, a parent''s work package and its parameter
             $text | Set-Content .specify/reviews/blind-review.md
             $out = pwsh -NoProfile -File $ready 2>&1 | Out-String
             $out | Should -Match 'not ready'
-            if ($bad) { $out | Should -Match 'blind-review\.md has open findings' } else { $out | Should -Not -Match 'blind-review\.md' }
+            if ($bad) { $out | Should -Match 'blind-review\.md (has|lists)' } else { $out | Should -Not -Match 'blind-review\.md' }
         } finally { Pop-Location; Remove-Item $d -Recurse -Force }
     }
     It 'refuses an unknown parameter instead of ignoring it' {

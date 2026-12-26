@@ -986,6 +986,11 @@ Describe 'the architecture workflow: each move is checked by arch.ps1' {
             'Seat: a place at a table.' | Set-Content (Join-Path $root 'docs/specs/lexicon.md')
             $root
         }
+        # The record the architecture gate leaves for a report it wrote (arch_gate.py); ArchGate.Tests.ps1 runs the two together.
+        function Set-GateRecord($root, $name, $move, $minutes = 0, $head = "$(git -C $root rev-parse HEAD)".Trim()) {
+            New-Item -ItemType Directory -Force (Join-Path $root '.specify/manager/arch-gate') | Out-Null
+            @{ move = $move; hash = (Get-FileHash (Join-Path $root ".specify/reviews/$name.md")).Hash; head = $head; at = (Get-Date).ToUniversalTime().AddMinutes($minutes).ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $root ".specify/manager/arch-gate/$name.pass")
+        }
         function Invoke-GuardEdit($root, $title, $file) {
             $tr = Join-Path ([IO.Path]::GetTempPath()) "tr-$([guid]::NewGuid().ToString('N').Substring(0,8)).jsonl"
             (@{ type = 'custom-title'; customTitle = $title } | ConvertTo-Json -Compress) | Set-Content $tr
@@ -1003,19 +1008,32 @@ Describe 'the architecture workflow: each move is checked by arch.ps1' {
         (Invoke-Script $root 'arch.ps1' @('-Drafted', '-Id', '1', '-Artifact', 'seat-v1')).out | Should -Match 'now Checking'
         (Invoke-Script $root 'arch.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'no check report'
         "- seat named twice`n`nOpen findings: 1" | Set-Content (Join-Path $root '.specify/reviews/arch-check-1.md')
+        Set-GateRecord $root 'arch-check-1' 'checked'
         (Invoke-Script $root 'arch.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'now Drafting'
         Invoke-Script $root 'arch.ps1' @('-Drafted', '-Id', '1', '-Artifact', 'seat-v2') | Out-Null
         "Open findings: 0" | Set-Content (Join-Path $root '.specify/reviews/arch-check-1.md')
-        (Invoke-Script $root 'arch.ps1' @('-Checked', '-Id', '1')).out | Should -Match 'now In review'
+        # A clean report is not taken without the gate's record of it: none, one for another move, an old one, another text.
+        $clean = @('-Checked', '-Id', '1'); $not = 'not written by the architecture gate'
+        (Invoke-Script $root 'arch.ps1' $clean).out | Should -Match $not
+        Set-GateRecord $root 'arch-check-1' 'integrated'; (Invoke-Script $root 'arch.ps1' $clean).out | Should -Match $not
+        Set-GateRecord $root 'arch-check-1' 'checked' -5; (Invoke-Script $root 'arch.ps1' $clean).out | Should -Match $not
+        Set-GateRecord $root 'arch-check-1' 'checked'; "By hand`nOpen findings: 0" | Set-Content (Join-Path $root '.specify/reviews/arch-check-1.md')
+        (Invoke-Script $root 'arch.ps1' $clean).out | Should -Match $not
+        (Invoke-Script $root 'arch.ps1' @()).out | Should -Match 'request 1 for #9: Checking'
+        Set-GateRecord $root 'arch-check-1' 'checked'
+        (Invoke-Script $root 'arch.ps1' $clean).out | Should -Match 'now In review'
         # The approval is checked against what the operator typed; set it directly for the rest of the run.
         $x = InModule { param($r) $script:StoreRoot = $r; $s = Read-BoardState; $a = $s['archs']['1']; $a['state'] = 'Integrating'; $a['approval'] = @{ words = 'ok'; at = (Get-Date).ToUniversalTime().AddMinutes(-1).ToString('o'); head = "$(git -C $r rev-parse HEAD)".Trim() }; Write-BoardState $s } $root @($root)
         (Invoke-Script $root 'arch.ps1' @('-Integrated', '-Id', '1')).out | Should -Match 'no architecture doc'
         'The seating module owns seats. It was previously part of nights.' | Set-Content (Join-Path $root 'docs/specs/seating/architecture.md')
         git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'architecture: seating'
         "Open findings: 0" | Set-Content (Join-Path $root '.specify/reviews/arch-check-1.md')
+        (Invoke-Script $root 'arch.ps1' @('-Integrated', '-Id', '1')).out | Should -Match $not
+        Set-GateRecord $root 'arch-check-1' 'integrated'
         (Invoke-Script $root 'arch.ps1' @('-Integrated', '-Id', '1')).out | Should -Match 'describes the change as a change'
         'The seating module owns seats.' | Set-Content (Join-Path $root 'docs/specs/seating/architecture.md')
         git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'architecture: seating'
+        Set-GateRecord $root 'arch-check-1' 'integrated'
         (Invoke-Script $root 'arch.ps1' @('-Integrated', '-Id', '1')).out | Should -Match 'now Handed off'
         (Invoke-Script $root 'arch.ps1' @('-HandedOff', '-Id', '1', '-Told', 'WKR-9')).out | Should -Match '-Items none'
         (Invoke-Script $root 'arch.ps1' @('-HandedOff', '-Id', '1', '-Told', 'WKR-9', '-Items', '12')).out | Should -Match 'items for the code: 12'
@@ -1063,10 +1081,14 @@ Describe 'the architecture workflow: each move is checked by arch.ps1' {
         (& $done).out | Should -Match 'no architecture review'
         "- **blocker** names a table 'data'`n`nOpen blockers: 1" | Set-Content (Join-Path $root '.specify/reviews/arch-review-9.md')
         (& $done).out | Should -Match 'never recorded'
+        (Invoke-Script $root 'arch.ps1' @('-Reviewed')).out | Should -Match 'not written by the architecture gate'; (& $done).out | Should -Match 'never recorded'
+        Set-GateRecord $root 'arch-review-9' 'reviewed' 0 'another commit'; (Invoke-Script $root 'arch.ps1' @('-Reviewed')).out | Should -Match 'not written by the architecture gate'
+        Set-GateRecord $root 'arch-review-9' 'reviewed'
         (Invoke-Script $root 'arch.ps1' @('-Reviewed')).code | Should -Be 1
         (& $done).out | Should -Match 'open blockers'
         "Open blockers: 0" | Set-Content (Join-Path $root '.specify/reviews/arch-review-9.md')
         (& $done).out | Should -Match 'edited afterwards'
+        Set-GateRecord $root 'arch-review-9' 'reviewed'
         Invoke-Script $root 'arch.ps1' @('-Reviewed') | Out-Null
         (& $done).code | Should -Be 0
     }

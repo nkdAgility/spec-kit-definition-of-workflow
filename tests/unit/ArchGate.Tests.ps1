@@ -172,7 +172,15 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
         $o = Invoke-Move $rev; $o.code | Should -Be 2; $p = Get-Prompts $o.out; $p.Count | Should -Be 8; $p[0] | Should -Match 'done-9-'
         (Start-Agent $p[3]).code | Should -Be 0
         $p[0..6] | ForEach-Object { Add-Step $_ }; Add-Step $p[7] -Report $bad
+        # Started where the gate does not see it, arch.ps1 takes no report; after the gate has written one, it takes it once.
+        $c = Get-Content "$PSScriptRoot/../../extensions/workflow-gates/workflow/workflow.default.json" -Raw | ConvertFrom-Json -AsHashtable; $c.board = @{ adapter = 'file'; path = 'board.json' }
+        $c | ConvertTo-Json -Depth 20 | Set-Content "$repo/.specify/memory/workflow.json"
+        $arch = { $o = pwsh -NoProfile -File "$PSScriptRoot/../../extensions/workflow-gates/scripts/arch.ps1" -Reviewed -Item 9 -Root $repo 2>&1; ($o -join ' ') -replace '\s+', ' ' }
+        New-Item -ItemType Directory -Force "$repo/.specify/reviews" | Out-Null; 'Open blockers: 0' | Set-Content "$repo/.specify/reviews/arch-review-9.md"
+        & $arch | Should -Match 'not written by the architecture gate'
         (Invoke-Move $rev).code | Should -Be 0
+        & $arch | Should -Match 'recorded for #9'
+        & $arch | Should -Match 'not written by the architecture gate'
         Import-Module "$PSScriptRoot/../../extensions/workflow-gates/workflow/Workflow.psm1" -Force
         $c = Get-ReviewCount "$repo/.specify/reviews/arch-review-9.md"; $c.problem | Should -BeNullOrEmpty; $c.blockers | Should -Be 1; $c.marked.Count | Should -Be 1
         git -C $repo -c user.name=t -c user.email=t@t commit -q --allow-empty -m b

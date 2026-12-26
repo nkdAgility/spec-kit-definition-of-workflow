@@ -70,9 +70,55 @@ Describe 'a review of the diff counts blockers, not findings' {
         git -C $r commit -q --allow-empty -m fix1
         Invoke-In $r 'review-done.ps1' @('-Brief') | Out-Null
         Get-Content "$r/.specify/reviews/review-inputs.md" -Raw | Should -Match "later review[\s\S]*git diff $first\.\.HEAD"
+        "- **blocker** a.cs:1: wrong total`n`nOpen blockers: 1`nMinor findings: 0$read" | Set-Content "$r/.specify/reviews/blind-review.md"
         (Invoke-In $r 'review-done.ps1' @('-Record')).out | Should -Not -Match 'two rounds'
         git -C $r commit -q --allow-empty -m fix2
+        "- **blocker** a.cs:1: wrong total`n`nOpen blockers: 1`nMinor findings: 0$read" | Set-Content "$r/.specify/reviews/blind-review.md"
         $o = Invoke-In $r 'review-done.ps1' @('-Record'); $o.code | Should -Be 1; $o.out | Should -Match 'two rounds of fixes: stop'
+    }
+    It 'gives a later reviewer the open blockers, and moves the old report out of the worktree' {
+        $r = New-ItemRepo -Review "- **blocker** a.cs:1: wrong total`n- **minor** b.cs:1: a name`n`nOpen blockers: 1`nMinor findings: 1"; $f = "$r/.specify/reviews/blind-review.md"
+        Invoke-In $r 'review-done.ps1' @('-Record') | Out-Null
+        git -C $r commit -q --allow-empty -m fix1; Invoke-In $r 'review-done.ps1' @('-Brief') | Out-Null
+        Test-Path $f | Should -BeFalse
+        $in = Get-Content "$r/.specify/reviews/review-inputs.md" -Raw
+        $in | Should -Match 'the blockers to check:\s+- \*\*blocker\*\* a\.cs:1: wrong total'; $in | Should -Not -Match 'a name|blind-review\.md'
+        # Run again, it says the same.
+        Invoke-In $r 'review-done.ps1' @('-Brief') | Out-Null; Get-Content "$r/.specify/reviews/review-inputs.md" -Raw | Should -Be $in
+        "Open blockers: 0`nMinor findings: 0$read" | Set-Content $f; (Invoke-In $r 'review-done.ps1' @('-Record')).out | Should -Match 'review 2 of this work package'
+        git -C $r commit -q --allow-empty -m more; Invoke-In $r 'review-done.ps1' @('-Brief') | Out-Null
+        Get-Content "$r/.specify/reviews/review-inputs.md" -Raw | Should -Match 'the blockers to check: none'
+    }
+    It 'keeps every review and the count when the branch goes back or is rebased' {
+        $r = New-ItemRepo -Review "- **blocker** a.cs:1: wrong total`n`nOpen blockers: 1`nMinor findings: 0"; $f = "$r/.specify/reviews/blind-review.md"
+        git -C $r add -A; git -C $r reset -q -- .specify/reviews; '.specify/' | Set-Content "$r/.gitignore"; git -C $r rm -rq --cached .specify; git -C $r add .gitignore; git -C $r commit -q -m base
+        'one' | Set-Content "$r/a.cs"; git -C $r add a.cs; git -C $r commit -q -m a; $a = git -C $r rev-parse HEAD; $first = Get-Content $f -Raw
+        Invoke-In $r 'review-done.ps1' @('-Record') | Out-Null
+        'two' | Set-Content "$r/a.cs"; git -C $r commit -qam b
+        Invoke-In $r 'review-done.ps1' @('-Brief') | Out-Null; "- **blocker** a.cs:2: still wrong`n`nOpen blockers: 1`nMinor findings: 0$read" | Set-Content $f; Invoke-In $r 'review-done.ps1' @('-Record') | Out-Null
+        # Back to the first commit: its review is back, with no new round, and another review of it is not taken.
+        git -C $r reset -q --hard $a
+        (Invoke-In $r 'review-done.ps1' @()).out | Should -Not -Match 'review the latest code again|edited afterwards'
+        Get-Content $f -Raw | Should -Be $first
+        Invoke-In $r 'review-done.ps1' @('-Brief') | Out-Null
+        Get-Content "$r/.specify/reviews/review-inputs.md" -Raw | Should -Match 'already reviewed'
+        (Invoke-In $r 'review-done.ps1' @('-Record')).out | Should -Match 'already recorded'
+        "Open blockers: 0`nMinor findings: 0$read" | Set-Content $f
+        (Invoke-In $r 'review-done.ps1' @('-Record')).out | Should -Match 'one review per head commit'; Get-Content $f -Raw | Should -Be $first
+        # Rebased: no review is on the branch, so the next is complete, and it is the third.
+        git -C $r reset -q --hard "$a~1"; 'three' | Set-Content "$r/a.cs"; git -C $r add a.cs; git -C $r commit -q -m c
+        Invoke-In $r 'review-done.ps1' @('-Brief') | Out-Null; Get-Content "$r/.specify/reviews/review-inputs.md" -Raw | Should -Match 'This is the first review: it is complete'
+        "- **blocker** a.cs:3: wrong again`n`nOpen blockers: 1`nMinor findings: 0$read" | Set-Content $f
+        (Invoke-In $r 'review-done.ps1' @('-Record')).out | Should -Match 'review 3 of this work package.*two rounds of fixes: stop'
+        # An edited report still fails the check.
+        Add-Content $f 'edited'; (Invoke-In $r 'review-done.ps1' @()).out | Should -Match 'edited afterwards'
+    }
+    It 'takes on the one review kept before every review was' {
+        $r = New-ItemRepo -Review "- **blocker** a.cs:1: wrong total`n`nOpen blockers: 1`nMinor findings: 0"; $f = "$r/.specify/reviews/blind-review.md"
+        Set-StoredItemValue $r 12 'blindReview' @{ hash = (Get-FileHash $f).Hash; head = "$(git -C $r rev-parse HEAD)"; round = 2; wp = 0 }
+        git -C $r commit -q --allow-empty -m fix; Invoke-In $r 'review-done.ps1' @('-Brief') | Out-Null
+        Get-Content "$r/.specify/reviews/review-inputs.md" -Raw | Should -Match 'the blockers to check:\s+- \*\*blocker\*\* a\.cs:1'
+        "Open blockers: 0`nMinor findings: 0$read" | Set-Content $f; (Invoke-In $r 'review-done.ps1' @('-Record')).out | Should -Match 'review 3 of'
     }
 }
 

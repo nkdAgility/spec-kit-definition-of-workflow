@@ -117,6 +117,45 @@ Describe 'small changes while building are approved together at the end' {
     }
 }
 
+Describe 'a recorded wait is true about who is working' {
+    BeforeAll {
+        function Row($r, $o) { $o | ConvertTo-Json -Depth 9 -Compress | Add-Content "$r/.t/s.jsonl" }
+        function Start-Run($r, $id, [switch]$Agent, $Command = 'pwsh tests.ps1') {
+            Row $r @{ type = 'assistant'; message = @{ content = @(@{ type = 'tool_use'; id = "t$id"; name = $(if ($Agent) { 'Agent' } else { 'PowerShell' }); input = $(if ($Agent) { @{ description = 'blind review'; name = 'rev' } } else { @{ command = $Command } }) }) } }
+            Row $r @{ type = 'user'; message = @{ content = @(@{ type = 'tool_result'; tool_use_id = "t$id"; content = 'started' }) }; toolUseResult = $(if ($Agent) { @{ isAsync = $true; agentId = $id } } else { @{ backgroundTaskId = $id } }) }
+        }
+        function End-Run($r, $id) { Row $r @{ type = 'user'; message = @{ role = 'user'; content = "<task-notification>`n<task-id>$id</task-id>`n</task-notification>" } } }
+        function Wait-On($r, $on, $what = 'the blind review') { Invoke-In $r 'wait.ps1' @('-Id', '7', '-On', $on, '-What', $what) }
+    }
+    It 'names the architect and the designer' {
+        $r = New-WaitRepo; Say $r 'go'
+        (Wait-On $r 'architect' 'request 7').out | Should -Match 'waiting on the architect: request 7'
+        (Wait-On $r 'designer' 'the boards').out | Should -Match 'waiting on the designer: the boards'
+        (Wait-On $r 'manager' 'merge.ps1 refused').out | Should -Match 'waiting on the manager: merge'
+    }
+    It 'refuses <on> for "<what>", which another agent has' -ForEach @(
+        @{ on = 'review'; what = "the architect's blind check of 16 names" }, @{ on = 'review'; what = 'the architect: request 7' }
+        @{ on = 'manager'; what = "the architect's proposal for request 8" }, @{ on = 'self'; what = 'boards from the designer' }) {
+        $r = New-WaitRepo; Start-Run $r 'a1' -Agent
+        $o = Wait-On $r $on $what; $o.code | Should -Be 1; $o.out | Should -Match 'nothing was recorded: the (architect|designer) has this'
+    }
+    It 'takes a review or its own run only while the worker has one running' {
+        $r = New-WaitRepo; Say $r 'a review is running: backgroundTaskId agentId'
+        foreach ($on in 'review', 'self') { $o = Wait-On $r $on; $o.code | Should -Be 1; $o.out | Should -Match 'nothing you started is running' }
+        Start-Run $r 'w1' -Command 'pwsh wake.ps1 -Id 7'; (Wait-On $r 'self').code | Should -Be 1
+        Start-Run $r 'a1' -Agent; (Wait-On $r 'review').out | Should -Match 'waiting on a reviewer'
+        End-Run $r 'a1'; (Wait-On $r 'review').code | Should -Be 1
+        Row $r @{ type = 'assistant'; message = @{ content = @(@{ type = 'tool_use'; id = 'm1'; name = 'SendMessage'; input = @{ to = 'rev'; message = 'again' } }) } }
+        (Wait-On $r 'review').code | Should -Be 0; End-Run $r 'a1'
+        Start-Run $r 'b1'; (Wait-On $r 'self' 'tests').out | Should -Match 'waiting on its own run: tests'
+        Row $r @{ type = 'assistant'; message = @{ content = @(@{ type = 'tool_use'; id = 's1'; name = 'TaskStop'; input = @{ task_id = 'b1' } }) } }
+        (Wait-On $r 'self' 'tests').code | Should -Be 1
+    }
+    It 'records the wait where there is no transcript to read' {
+        $r = New-WaitRepo; (Wait-On $r 'self' 'tests').code | Should -Be 0
+    }
+}
+
 Describe 'an answer is the approval of the change it leads to' {
     It 'binds his answer to the reviewed version, and refuses without the review' {
         $r = New-WaitRepo; Say $r 'Hosts count towards the limit like everyone else'

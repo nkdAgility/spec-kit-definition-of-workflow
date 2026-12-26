@@ -109,6 +109,7 @@ Describe 'wf-check.ps1 reports checks as JSON for the workflow engine' {
 }
 
 Describe 'wait.ps1 records the worker''s own run and survives an unreadable board' {
+    BeforeEach { Remove-Item env:NKDA_TRANSCRIPT_DIR -ErrorAction SilentlyContinue }
     It 'records a wait on self (#200)' {
         $r = New-Repo @((Item 15 'Building'))
         $o = Invoke-Script $r 'wait.ps1' @('-Id', '15', '-On', 'self', '-What', 'bugfix run')

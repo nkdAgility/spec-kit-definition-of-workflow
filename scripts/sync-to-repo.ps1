@@ -197,6 +197,16 @@ if ($settingsPath) {
             }
         }
     }
+    # The architect's chat is held until an architecture check has run. Wired here, not as a Spec Kit event:
+    # Spec Kit runs one command for each event, and those are taken. Called directly, it is also fast.
+    $gateTools = 'Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|Agent|Task|Workflow|AskUserQuestion|ExitPlanMode|SendMessage|SendUserFile|PushNotification|RemoteTrigger|CronCreate|mcp__.*'
+    foreach ($ev in 'UserPromptSubmit', 'PreToolUse', 'Stop') {
+        $list = @($settings.hooks[$ev] | Where-Object { $_ })
+        if ($list | Where-Object { $_.hooks | Where-Object { "$($_.command)" -match 'arch_gate\.py' } }) { continue }
+        $entry = @{ hooks = @(@{ type = 'command'; command = "python3 `"`${CLAUDE_PROJECT_DIR}/.specify/extensions/workflow-gates/scripts/arch_gate.py`" $ev"; timeout = 30 }) }
+        if ($ev -eq 'PreToolUse') { $entry.matcher = $gateTools }
+        $settings.hooks[$ev] = @($list + $entry); $changed = $true; "added the architecture gate to $ev"
+    }
     if ($changed) { $settings | ConvertTo-Json -Depth 10 | Set-Content $settingsPath -Encoding utf8 }
 }
 

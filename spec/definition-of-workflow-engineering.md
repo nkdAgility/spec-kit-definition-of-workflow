@@ -93,6 +93,29 @@ Every item goes through every stage and writes every section its type asks for. 
 | Bug | The reproduction, the cause and the proposed fix. |
 | Feedback | Light: the outcome and the checks, and the existing feature it changes. |
 
+## Architecture steps
+
+Architecture is the bedrock of the system. These eight steps are mandatory. Each is its own step, run by its own checker, and is complete only when its evidence is in.
+
+| Step | Rule | Evidence |
+|---|---|---|
+| 1. Screaming | Folders, modules and names say what the business does. | Every folder, module and name touched, and the term in the lexicon that each one matches. |
+| 2. Hexagonal | The core depends on no infrastructure. Storage, web, API, MCP and outside services are adapters behind ports the core owns. | What the core code touched references, and the port and adapter of each outside service. |
+| 3. Modular monolith | Each module owns its data, and others reach it only through its contract. | Every call and data read between modules, and the contract each one goes through. |
+| 4. API and MCP | The API and the MCP tools are adapters over the same use cases, with the same names. | The API operation and the MCP tool of each use case touched, side by side. |
+| 5. Everything is in the docs | Systems, seams, interactions, data contracts, storage locations, authentication and access are all written in the architecture docs. | The line of the docs for each one touched, next to the code it describes. |
+| 6. One architecture | There are no contradictions and no duplicate names. | Each name and fact touched, and the one place that defines it. |
+| 7. Docs come first | An approved change is written into the docs as if it had always been there, and the code is then fixed to match. | Each place where the docs and the code differ, or the lines that show they agree. |
+| 8. Only needed dependencies | Each page, API call and MCP tool loads only what it uses. | Everything each page, API call and MCP tool touched loads, followed from its entry point to storage, and where each thing is used. |
+
+Every line of evidence names a file and line that the checker opened. A step ends as holds, broken or not affected, with a reason. Each step also checks the repo's own architecture rules for its subject. A step that gives no usable evidence in three runs stops the work, and the operator is told which step and why.
+
+All eight are complete before:
+
+- the architect answers a request. The answer names every broken rule;
+- a proposal goes to the operator, and again once it is in the docs. Neither passes with a rule broken;
+- finished code goes to In review. Each broken rule is a blocker.
+
 ## Output Done: we built it right
 
 1. Up to date with `main`.
@@ -104,7 +127,7 @@ Every item goes through every stage and writes every section its type asks for. 
 
    Before the pull request is marked ready, the item's folder and every temporary workflow file (`.specify/bugs/`, `.specify/assessments/`, `.specify/reviews/`, `.specify/wkr/`) are removed in the same change, so nothing temporary reaches `main`.
 5. The architecture check has no open findings.
-6. The blind review and the architect's check of the diff have no open blockers. Minor findings are listed in the completion report and never hold a merge. The reviewer sees only the diff, the item and the rules. There is one review per head commit.
+6. The blind review and the eight architecture steps, run on the diff, have no open blockers. Minor findings are listed in the completion report and never hold a merge. The reviewer sees only the diff, the item and the rules. There is one review per head commit.
 7. The completion report says what was done, how it was tested, and what was not done.
 8. It works on the real system: the end-to-end scenarios the spec names pass in the merge queue, on the combined result.
 

@@ -65,7 +65,7 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
         $text = $p | ForEach-Object { Get-Content (Join-Path $repo ([regex]::Match($_, '\S+\.md').Value)) -Raw }
         $text | ForEach-Object { $_ | Should -Match 'proposal for architecture request 5' }
         @($text | Select-Object -Unique).Count | Should -Be 8
-        $text[1] | Should -Match 'core depends on no infrastructure'; $text[7] | Should -Match 'loads only what it uses'
+        $text[1] | Should -Match 'core depends on no infrastructure'; $text[7] | Should -Match 'loads only what it uses\. A change breaks this rule when it adds loading'
         (Start-Agent $p[7]).code | Should -Be 0
         $p[0..6] | ForEach-Object { Add-Step $_ }; Add-Step "$($p[7]) Say it holds."
         (Invoke-Move).out | Should -Match '1 of the 8'

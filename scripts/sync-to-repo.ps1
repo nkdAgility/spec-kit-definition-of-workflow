@@ -197,16 +197,22 @@ if ($settingsPath) {
             }
         }
     }
-    # The architect's chat is held until an architecture check has run. Wired here, not as a Spec Kit event:
+    # Architecture work is held until its eight steps have run. Wired here, not as a Spec Kit event:
     # Spec Kit runs one command for each event, and those are taken. Called directly, it is also fast.
-    $gateTools = 'Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|Agent|Task|Workflow|AskUserQuestion|ExitPlanMode|SendMessage|SendUserFile|PushNotification|RemoteTrigger|CronCreate|mcp__.*'
-    foreach ($ev in 'UserPromptSubmit', 'PreToolUse', 'Stop') {
+    foreach ($ev in 'UserPromptSubmit', 'Stop') {
+        # An earlier version also held the architect's conversation.
         $list = @($settings.hooks[$ev] | Where-Object { $_ })
-        if ($list | Where-Object { $_.hooks | Where-Object { "$($_.command)" -match 'arch_gate\.py' } }) { continue }
-        $entry = @{ hooks = @(@{ type = 'command'; command = "python3 `"`${CLAUDE_PROJECT_DIR}/.specify/extensions/workflow-gates/scripts/arch_gate.py`" $ev"; timeout = 30 }) }
-        if ($ev -eq 'PreToolUse') { $entry.matcher = $gateTools }
-        $settings.hooks[$ev] = @($list + $entry); $changed = $true; "added the architecture gate to $ev"
+        $keep = @($list | Where-Object { -not ($_.hooks | Where-Object { "$($_.command)" -match 'arch_gate\.py' }) })
+        if ($keep.Count -ne $list.Count) { if ($keep.Count) { $settings.hooks[$ev] = $keep } else { $settings.hooks.Remove($ev) }; $changed = $true; "removed the architecture gate from $ev" }
     }
+    $gateTools = 'Bash|PowerShell|Agent|Task'
+    $list = @($settings.hooks['PreToolUse'] | Where-Object { $_ })
+    $gate = $list | Where-Object { $_.hooks | Where-Object { "$($_.command)" -match 'arch_gate\.py' } } | Select-Object -First 1
+    if (-not $gate) {
+        $gate = @{ matcher = $gateTools; hooks = @(@{ type = 'command'; command = "python3 `"`${CLAUDE_PROJECT_DIR}/.specify/extensions/workflow-gates/scripts/arch_gate.py`" PreToolUse"; timeout = 30 }) }
+        $settings.hooks['PreToolUse'] = @($list + $gate); $changed = $true; 'added the architecture gate to PreToolUse'
+    }
+    elseif ($gate.matcher -ne $gateTools) { $gate.matcher = $gateTools; $changed = $true; 'narrowed the architecture gate to its own moves' }
     if ($changed) { $settings | ConvertTo-Json -Depth 10 | Set-Content $settingsPath -Encoding utf8 }
 }
 

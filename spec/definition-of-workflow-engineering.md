@@ -108,13 +108,9 @@ Architecture is the bedrock of the system. These eight steps are mandatory. Each
 | 7. Docs come first | An approved change is written into the docs as if it had always been there, and the code is then fixed to match. | Each place where the docs and the code differ, or the lines that show they agree. |
 | 8. Only needed dependencies | Each page, API call and MCP tool loads only what it uses. | Everything each page, API call and MCP tool touched loads, followed from its entry point to storage, and where each thing is used. |
 
-Every line of evidence names a file and line that the checker opened. A step ends as holds, broken or not affected, with a reason. Each step also checks the repo's own architecture rules for its subject. A step that gives no usable evidence in three runs stops the work, and the operator is told which step and why.
+Every line of evidence names a file and line that the checker opened. A line that does not is marked unverified, and the step still needs at least one verified line of code and one of the docs. A step ends as holds, broken or not affected, with a reason. Each step also checks the repo's own architecture rules for its subject. A step that gives no usable evidence in three runs stops the work, and the operator is told which step and why. The operator's next reply allows three more runs.
 
-All eight are complete before:
-
-- the architect answers a request. The answer names every broken rule;
-- a proposal goes to the operator, and again once it is in the docs. Neither passes with a rule broken;
-- finished code goes to In review. Each broken rule is a blocker.
+All eight steps run on each proposal before it goes to the operator, again once it is in the docs, and on finished code before review. Questions, go-aheads and messages do not start them. An architecture opinion given in chat says that it has not been checked. No proposal passes with a rule broken, and in finished code each broken rule is a blocker.
 
 ## Output Done: we built it right
 

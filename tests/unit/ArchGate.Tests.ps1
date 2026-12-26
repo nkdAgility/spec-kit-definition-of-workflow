@@ -102,6 +102,18 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
         $f | Should -Match '8\. Only needed dependencies: broken'; $f | Should -Match 'Open findings: 1'
         $f | Should -Match 'Only needed dependencies: src/Other\.cs:9 loads the night \(unverified'
     }
+    It 'reads a path with a short name for its folder (<short>), and a note after the word Evidence' -ForEach @(@{ short = 'W\' }, @{ short = 'B/' }, @{ short = 'branch:' }) {
+        $p = Get-Prompts; $p[0..6] | ForEach-Object { Add-Step $_ }
+        Add-Step $p[7] -Report "Result: holds`nReason: ok`n`nEvidence ('$short' is ``$repo``, the branch):`n- holds: ``${short}src/Seating/Seats.cs:1-2`` ok`n- holds: ${short}docs/specs/rules.md:1 the rule"
+        $s = Invoke-Move; $s.code | Should -Be 0 -Because $s.out; Get-Content $check -Raw | Should -Not -Match 'unverified'
+    }
+    It 'does not take a short name for a folder the report never names, or for a file opened in another checkout' {
+        $p = Get-Prompts; $p[0..6] | ForEach-Object { Add-Step $_ }
+        Add-Step $p[7] -Report "Result: holds`nReason: ok`nEvidence:`n- holds: W/src/Seating/Seats.cs:1 ok`n- holds: W/docs/specs/rules.md:1 the rule"
+        (Invoke-Move).out | Should -Match 'never opened: W/src'
+        Add-Step $p[7] -Report "Result: holds`nReason: ok`nW is ``$repo/other```nEvidence:`n- holds: W/src/Seating/Seats.cs:1 ok`n- holds: W/docs/specs/rules.md:1 the rule"
+        (Invoke-Move).out | Should -Match 'never opened: W/src'
+    }
     It 'keeps a step''s first complete report, and takes notes, a hidden breach and nothing to judge for what they are' {
         $p = Get-Prompts; $p[0..5] | ForEach-Object { Add-Step $_ }
         Add-Step $p[6] -Report "Result: not affected`nReason: no page`nEvidence:`n- note: src/Seating/Seats.cs:2 is not a page"

@@ -61,6 +61,62 @@ Describe 'a spec change that alters nothing for people needs no approval' {
     }
 }
 
+Describe 'small changes while building are approved together at the end' {
+    BeforeAll {
+        function SayNow($r, [string]$Text, [int]$Minutes = 0) { @{ type = 'user'; timestamp = (Get-Date).ToUniversalTime().AddMinutes($Minutes).ToString('o'); message = @{ role = 'user'; content = $Text } } | ConvertTo-Json -Compress | Add-Content "$r/.t/s.jsonl" }
+        function Add-Small($r, $n, $To = "Better line $n of") {
+            Edit-Spec $r "Line $n of" $To; Review $r 'small change'
+            Invoke-In $r 'spec-fix.ps1' @('-Small', '-Was', "line $n as approved", '-Now', $To, '-Reason', "the old line $n did not fit")
+        }
+        function Gate($r) { Push-Location $r; try { $c = Get-WorkflowConfig -Root $r; $ad = Get-BoardAdapter $c $r; (Test-Move -Config $c -Adapter $ad -Item (& $ad.GetItem 7) -To 'In review' -Reason 'x' -Root $r -SkipScripts).failures -join ' ' } finally { Pop-Location } }
+    }
+    It 'carries on after each one, and holds In review until all are approved in their words' {
+        $r = New-WaitRepo
+        Gate $r | Should -Not -Match 'small change'
+        $o = Add-Small $r 2; $o.code | Should -Be 0 -Because $o.out; $o.out | Should -Match 'small change 1 recorded: carry on'
+        (Add-Small $r 5).out | Should -Match 'small change 2 recorded'
+        Problem $r | Should -BeNullOrEmpty
+        Gate $r | Should -Match 'has not approved 2 small change'
+        SayNow $r 'Approve all of them' -5
+        (Invoke-In $r 'spec-changes.ps1' @('-Words', 'Approve all of them')).out | Should -Match 'has not been shown'
+        $o = Invoke-In $r 'spec-changes.ps1' @(); $o.out | Should -Match '1\. Approved: line 2 as approved Built: Better line 2 of Why: the old line 2 did not fit'; $o.out | Should -Match '2\. Approved: line 5'
+        (Invoke-In $r 'spec-changes.ps1' @('-Words', 'Approve all of them')).out | Should -Match 'since they were shown'
+        Start-Sleep -Milliseconds 1100; SayNow $r 'Approve all of them'
+        $o = Invoke-In $r 'spec-changes.ps1' @('-Words', 'Approve all of them'); $o.code | Should -Be 0 -Because $o.out
+        Gate $r | Should -Not -Match 'small change'
+        (Add-Small $r 7).out | Should -Match 'small change 3'
+        Gate $r | Should -Match 'has not approved 1 small change\(s\) made while building \(3\)'
+    }
+    It 'holds a rejected change until it is put back' {
+        $r = New-WaitRepo; Add-Small $r 2 | Out-Null; git -C $r commit -qam a; Add-Small $r 5 | Out-Null; git -C $r commit -qam b
+        (Invoke-In $r 'spec-fix.ps1' @('-PutsBack', '1', '-Reason', 'as they said')).out | Should -Match 'was not rejected'
+        Invoke-In $r 'spec-changes.ps1' @() | Out-Null; Start-Sleep -Milliseconds 1100; SayNow $r 'Keep line 5, not line 2'
+        (Invoke-In $r 'spec-changes.ps1' @('-Words', 'Keep line 5, not line 2', '-Reject', '1')).out | Should -Match 'approved 2; rejected 1'
+        Gate $r | Should -Match 'rejected small change\(s\) 1'
+        (Invoke-In $r 'spec-fix.ps1' @('-PutsBack', '1', '-Reason', 'as they said')).out | Should -Match 'still holds small change 1'
+        Edit-Spec $r 'Better line 2 of' 'Line 2 of'
+        (Invoke-In $r 'spec-fix.ps1' @('-PutsBack', '1', '-Reason', 'as they said')).out | Should -Match 'another version'
+        Review $r 'put back'
+        $o = Invoke-In $r 'spec-fix.ps1' @('-PutsBack', '1', '-Reason', 'as they said'); $o.code | Should -Be 0 -Because $o.out
+        Gate $r | Should -Not -Match 'small change'; Problem $r | Should -BeNullOrEmpty
+    }
+    It 'refuses one the reviewer does not call small, one with no before and after, and one that changes a permanent name' {
+        $r = New-WaitRepo; Edit-Spec $r 'Line 2 of' 'Other line 2 of'; Review $r 'ask the operator'
+        $a = @('-Small', '-Was', 'line two', '-Now', 'other line two', '-Reason', 'a good reason')
+        (Invoke-In $r 'spec-fix.ps1' $a).out | Should -Match 'ask the operator'
+        (Invoke-In $r 'spec-fix.ps1' @('-Small', '-Reason', 'a good reason')).out | Should -Match 'what was approved'
+        Edit-Spec $r "## Permanent names`n`nNone" "## Permanent names`n`n- NewName"; Review $r 'small change'
+        (Invoke-In $r 'spec-fix.ps1' $a).out | Should -Match 'permanent names'
+        Get-SmallSpecChangeProblem $r 7 | Should -BeNullOrEmpty
+    }
+    It 'still waits for the end when an answer to a question is recorded in between' {
+        $r = New-WaitRepo; Add-Small $r 2 | Out-Null; Say $r 'Hosts count towards the limit'
+        Edit-Spec $r 'Line 3 of the spec.' 'A host counts towards the limit.'; Review $r 'only what was answered'
+        $o = Invoke-In $r 'spec-agreed.ps1' @('-Answer', '-Words', 'Hosts count towards the limit'); $o.code | Should -Be 0 -Because $o.out
+        Problem $r | Should -BeNullOrEmpty; Gate $r | Should -Match 'has not approved 1 small change'
+    }
+}
+
 Describe 'an answer is the approval of the change it leads to' {
     It 'binds his answer to the reviewed version, and refuses without the review' {
         $r = New-WaitRepo; Say $r 'Hosts count towards the limit like everyone else'

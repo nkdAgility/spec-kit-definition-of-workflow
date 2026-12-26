@@ -126,6 +126,7 @@ All eight steps run on each proposal before it goes to the operator, again once 
 6. The blind review and the eight architecture steps, run on the diff, have no open blockers. Minor findings are listed in the completion report and never hold a merge. The reviewer sees only the diff, the item and the rules. There is one review per head commit.
 7. The completion report says what was done, how it was tested, and what was not done.
 8. It works on the real system: the end-to-end scenarios the spec names pass in the merge queue, on the combined result.
+9. The operator has approved, together, every small change made to the spec while building. A small change made for a good reason does not stop the work. A change is small when the scope and outcome stay as approved, every acceptance check still stands, and it changes no permanent name, data contract or rule for who can see or do what. Any change they reject is put back.
 
 ## Outcome Done: did we meet the intended outcome
 

@@ -241,17 +241,17 @@ Describe 'an approval given with a button' {
         $r = New-WaitRepo; $now = (Get-Date).ToUniversalTime()
         & (Get-Module Workflow) { param($r, $k, $at) $script:StoreRoot = $r; $s = Read-BoardState; $s[$k] = @{ '1' = @{ item = '7'; what = 'x'; state = 'In review'; parts = @('a'); boards = @(); drawn = @{}; checkHash = 'h'; moves = @(@{ to = 'In review'; at = $at; why = 'clean' }) } }; Write-BoardState $s } $r $kind $now.AddMinutes(-10).ToString('o')
         $approve = @('-Approved', '-Id', '1', '-Words', 'Accept as written')
-        Pick $r 'Accept as written' $now.AddMinutes(-20)
-        (Invoke-In $r $script $approve).out | Should -Match 'not in anything the operator typed'
+        Pick $r 'Accept as written (Recommended)' $now.AddMinutes(-20)
+        foreach ($w in 'Accept as written', 'Accept as written (Recommended)') { (Invoke-In $r $script @('-Approved', '-Id', '1', '-Words', $w)).out | Should -Match 'not in anything the operator typed' }
         Pick $r 'Change something' $now.AddMinutes(-5)
         (Invoke-In $r $script $approve).out | Should -Match 'not in anything the operator typed'
-        Pick $r 'Accept as written' $now.AddMinutes(-1)
+        Pick $r 'Accept as written (Recommended)' $now.AddMinutes(-1)
         (Invoke-In $r $script $approve).out | Should -Match 'now Integrating'
     }
     It 'counts for a spec only as the latest answer' {
         $r = New-WaitRepo; $env:NKDA_TRANSCRIPT_DIR = "$r/.t"
         try {
-            Pick $r 'Accept as written' (Get-Date).AddMinutes(-5); Test-OperatorSaid $r 'Accept as written' -Latest | Should -BeTrue
+            Pick $r 'Accept as written (Recommended)' (Get-Date).AddMinutes(-5); Test-OperatorSaid $r 'Accept as written' -Latest | Should -BeTrue
             Pick $r 'Change something' (Get-Date).AddMinutes(-1); Test-OperatorSaid $r 'Accept as written' -Latest | Should -BeFalse
         } finally { Remove-Item env:NKDA_TRANSCRIPT_DIR }
     }

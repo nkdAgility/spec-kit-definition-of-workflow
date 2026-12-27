@@ -2164,6 +2164,10 @@ Describe 'Docs say what the item added, and no temporary file reaches main' {
         $d = New-DocsRepo "# 5`n## Docs updated`n- core: ``platform/specs/core/README.md``: review log"; 'The new review log.' | Set-Content "$d/platform/specs/core/README.md"
         Run-Dk $d | Should -Be 0; Remove-Item $d -Recurse -Force
     }
+    It 'passes when main already has the approved text, and fails when it has not' {
+        $d = New-DocsRepo "# 5`n## Docs updated`n- core: ``platform/specs/core/README.md``: old"; Run-Dk $d | Should -Be 0; Remove-Item $d -Recurse -Force
+        $d = New-DocsRepo "# 5`n## Docs updated`n- core: ``platform/specs/core/README.md``: review log"; Run-Dk $d | Should -Be 1; Remove-Item $d -Recurse -Force
+    }
     It 'fails when the named doc does not contain the phrase' {
         $d = New-DocsRepo "# 5`n## Docs updated`n- core: ``platform/specs/core/README.md``: review log"; 'Something else.' | Set-Content "$d/platform/specs/core/README.md"
         Run-Dk $d | Should -Be 1; Remove-Item $d -Recurse -Force

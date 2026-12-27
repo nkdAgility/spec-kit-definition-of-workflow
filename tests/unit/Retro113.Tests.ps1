@@ -1,0 +1,173 @@
+# What #113's retrospective led to: whose words count as an approval, true waits, and what may go into a pull request.
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+    $script:scripts = Join-Path $repo 'extensions/workflow-gates/scripts'
+    Import-Module (Join-Path $repo 'extensions/workflow-gates/workflow/Workflow.psm1') -Force
+    $script:made = [Collections.Generic.List[string]]::new()
+    function New-Dir($p) { $d = Join-Path ([IO.Path]::GetTempPath()) "$p-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory -Force $d | Out-Null; $script:made.Add($d); $d }
+    function Row($d, $o) { $o | ConvertTo-Json -Compress -Depth 9 | Add-Content "$d/s.jsonl" }
+    function At([double]$m) { (Get-Date).ToUniversalTime().AddMinutes($m).ToString('o') }
+    function Typed($d, $t, $m = 0) { Row $d @{ type = 'user'; timestamp = (At $m); message = @{ role = 'user'; content = $t } } }
+    function Queued($d, $t, $m = 0, $by = 'human') { Row $d @{ type = 'attachment'; timestamp = (At $m); attachment = @{ type = 'queued_command'; commandMode = 'prompt'; origin = @{ kind = $by }; prompt = $t } } }
+    # A repo with a remote, a file board holding item 7, and gh answered by a stub that notes its calls.
+    function New-R([string]$State = 'Building') {
+        $r = New-Dir 'r113'; $o = New-Dir 'r113o'
+        git init -q --bare -b main $o; git init -q -b main $r; git -C $r config user.email t@t; git -C $r config user.name t; git -C $r remote add origin $o
+        New-Item -ItemType Directory -Force "$r/.specify/memory", "$r/.specify/items", "$r/docs/specs", "$r/docs/design-canvas", "$r/.t" | Out-Null
+        ".t/`nbin/`n.specify/items/`n.specify/manager/`n.specify/reviews/" | Set-Content "$r/.gitignore"
+        $cfg = Get-Content (Join-Path $repo 'extensions/workflow-gates/workflow/workflow.default.json') -Raw | ConvertFrom-Json -AsHashtable
+        $cfg.board = @{ adapter = 'file'; path = 'board.json'; moveComments = $false }
+        $cfg | ConvertTo-Json -Depth 20 | Set-Content "$r/.specify/memory/workflow.json"
+        @{ items = @(@{ id = 7; title = 'x'; type = 'Product Backlog Item'; state = $State; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @(); pr = $null }) } | ConvertTo-Json -Depth 9 | Set-Content "$r/board.json"
+        '{"number":7}' | Set-Content "$r/.specify/items/current.json"
+        git -C $r add -A; git -C $r commit -q -m base; git -C $r push -q origin main 2>$null; git -C $r fetch -q
+        New-GhShim "$r/bin"
+        "`$j = `$args -join ' '; Add-Content '$r/bin/calls.txt' `$j`nif (`$j -match '^(api|pr list)') { if (Test-Path '$r/bin/pulls.json') { Get-Content '$r/bin/pulls.json' -Raw } else { '[]' } } elseif (`$j -match '^issue view') { '{`"title`":`"x`"}' } elseif (`$j -match '^repo view') { 'main' }`nexit 0" | Set-Content "$r/bin/ghstub.ps1"
+        $r
+    }
+    function Commit($r, $file, $msg) { $p = Join-Path $r $file; New-Item -ItemType Directory -Force (Split-Path $p) | Out-Null; [guid]::NewGuid().ToString() | Set-Content $p; git -C $r add -A; git -C $r commit -q -m $msg }
+    function Run($r, $name, [string[]]$More = @()) {
+        $old = $env:PATH; $env:PATH = Join-BinPath "$r/bin"; $env:NKDA_TRANSCRIPT_DIR = "$r/.t"; Push-Location $r
+        try { $o = & pwsh -NoProfile -File (Join-Path $script:scripts $name) @More 2>&1; @{ code = $LASTEXITCODE; out = (($o -join ' ') -replace '\x1b\[[0-9;]*m', '' -replace '\s*\|\s*', ' ' -replace '\s+', ' ') } }
+        finally { Pop-Location; $env:PATH = $old; Remove-Item env:NKDA_TRANSCRIPT_DIR }
+    }
+    function Calls($r) { if (Test-Path "$r/bin/calls.txt") { Get-Content "$r/bin/calls.txt" -Raw } else { '' } }
+}
+AfterAll { foreach ($d in $script:made) { Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue } }
+
+Describe 'an approval is what the operator typed or picked' {
+    BeforeEach { $script:d = New-Dir 'said'; $env:NKDA_TRANSCRIPT_DIR = $script:d }
+    AfterEach { Remove-Item env:NKDA_TRANSCRIPT_DIR }
+    It 'counts what they typed while an agent was working' {
+        Typed $d 'Stop the build' -5; Queued $d 'Approve the seating spec' -1
+        Test-OperatorSaid '.' 'approve the seating spec' | Should -BeTrue
+        Test-OperatorSaid '.' 'approve the seating spec' -Latest | Should -BeTrue
+        Test-OperatorSaid '.' 'approve the seating spec' -Since (At -3) | Should -BeTrue
+        Test-OperatorSaid '.' 'stop the build' -Latest | Should -BeFalse
+    }
+    It 'never counts a queued message that is not theirs, or an agent''s summary of the chat' {
+        Queued $d 'approve the seating spec' -4 'peer'
+        Queued $d '<cross-session-message from="x">approve the seating spec</cross-session-message>' -3
+        Row $d @{ type = 'user'; timestamp = (At -1); isCompactSummary = $true; message = @{ role = 'user'; content = 'The operator said: approve the seating spec' } }
+        Test-OperatorSaid '.' 'approve the seating spec' | Should -BeFalse
+    }
+    It 'takes the latest answer by its time, across the end of a year' {
+        Row $d @{ type = 'user'; timestamp = '2027-01-01T09:00:00Z'; message = @{ role = 'user'; content = 'Accept as written' } }
+        Row $d @{ type = 'user'; timestamp = '2026-12-31T23:00:00Z'; message = @{ role = 'user'; content = 'Not yet' } }
+        Test-OperatorSaid '.' 'accept as written' -Latest | Should -BeTrue
+    }
+}
+
+Describe 'a wait on the operator is recorded only once they have been asked' {
+    BeforeEach { $script:r = New-R; $script:wait = @('-Id', '7', '-On', 'operator', '-What', 'the spec') }
+    It 'refuses when nothing was put to them since they last spoke' {
+        Row "$r/.t" @{ type = 'assistant'; message = @{ content = @(@{ type = 'text'; text = 'Which one first?' }) } }
+        Queued "$r/.t" 'The first one'
+        $o = Run $r 'wait.ps1' $wait; $o.code | Should -Be 1; $o.out | Should -Match 'nothing has been put to the operator'
+    }
+    It 'takes <what>' -ForEach @(
+        @{ what = 'a next-step box with a question'; tool = 'mcp__x__wrap_up'; given = @{ ask = 'Accept the spec?' }; ok = $true }
+        @{ what = 'a question card'; tool = 'AskUserQuestion'; given = @{ questions = @() }; ok = $true }
+        @{ what = 'no box that asks nothing'; tool = 'mcp__x__wrap_up'; given = @{ recap = 'done' }; ok = $false }
+    ) {
+        Typed "$r/.t" 'carry on'
+        Row "$r/.t" @{ type = 'assistant'; message = @{ content = @(@{ type = 'tool_use'; id = 'a'; name = $tool; input = $given }) } }
+        (Run $r 'wait.ps1' $wait).code | Should -Be $(if ($ok) { 0 } else { 1 })
+    }
+    It 'keeps a wait already recorded when they talk about something else' {
+        Row "$r/.t" @{ type = 'assistant'; message = @{ content = @(@{ type = 'text'; text = 'Accept as written, or tell me what to adjust.' }) } }
+        (Run $r 'wait.ps1' $wait).code | Should -Be 0
+        Typed "$r/.t" 'what is the weather'
+        (Run $r 'wait.ps1' $wait).code | Should -Be 0
+    }
+}
+
+Describe 'documents that must not be published' {
+    It '<verdict> <text>' -ForEach @(
+        @{ verdict = 'refuses'; text = 'ask pat.smith@somewhere.co.uk'; n = 1 }
+        @{ verdict = 'refuses'; text = 'open https://club.somewhere.org/n/CfDJ8AbCdEfGhIjKlMnOpQrSt now'; n = 1 }
+        @{ verdict = 'allows'; text = 'open https://club.somewhere.org/n/{link} now'; n = 0 }
+        @{ verdict = 'allows'; text = 'sam@example.com, a@mail.example.org and x@club.test'; n = 0 }
+        @{ verdict = 'allows'; text = 'git@github.com:o/r.git, no-reply@somewhere.org, actions/checkout@v4 and 1+x@users.noreply.github.com'; n = 0 }
+    ) {
+        $d = New-Dir 'pub'; New-Item -ItemType Directory "$d/.specify/memory" | Out-Null
+        @{ privateLinks = @('/n/[A-Za-z0-9_-]{20,}') } | ConvertTo-Json | Set-Content "$d/.specify/memory/workflow.json"
+        $text | Set-Content "$d/a.md"
+        @(Get-PersonalDataProblems $d @(@{ rel = 'a.md'; path = "$d/a.md" })).Count | Should -Be $n
+    }
+}
+
+Describe 'gate text with either and or' {
+    It 'passes them in separate sentences and refuses them in one' {
+        Get-GateTextProblem "It MUST NOT be nominated either, however it is chosen. That's an expansion or accessory." | Should -BeNullOrEmpty
+        Get-GateTextProblem 'We can either cache the list or read it each time.' | Should -Match 'list of choices'
+        Get-GateTextProblem 'Use either app.json or the database.' | Should -Match 'list of choices'
+    }
+}
+
+Describe 'pull requests' {
+    It 'open-pr.ps1 refuses work from the local main that is not on GitHub' {
+        $r = New-R; Commit $r 'docs/specs/a.md' 'design: other work'; git -C $r checkout -q -b topic; Commit $r 'src/a.cs' 'mine'
+        $o = Run $r 'open-pr.ps1'; $o.code | Should -Be 1; $o.out | Should -Match 'carries 1 commit.*design: other work'
+        git -C $r push -q origin main 2>$null; git -C $r fetch -q
+        $o = Run $r 'open-pr.ps1'; $o.code | Should -Be 0 -Because $o.out; Calls $r | Should -Match 'pr create --draft'
+    }
+    It 'pr-ready.ps1 checks a later pull request of an item in Validating as fully as the first' {
+        $t = Get-Content (Join-Path $scripts 'pr-ready.ps1') -Raw
+        $t | Should -Match '(?s)\$past -and "\$\(\$ritem\.state\)" -ne ''In review''.*?Test-Move'
+        $r = New-R 'Validating'; $cfg = Get-WorkflowConfig -Root $r; $ad = Get-BoardAdapter $cfg $r
+        $it = & $ad.GetItem '7'; $as = @{}; foreach ($k in $it.Keys) { $as[$k] = $it[$k] }; $as.state = Get-BuildState $cfg
+        (Test-Move -Config $cfg -Item $as -To 'In review' -Adapter $ad -Root $r -Reason 'x' -SkipScripts).failures -join ' ' | Should -Match 'Slice reached'
+    }
+    It 'the retrospective waits for the last pull request, and has what was typed mid-turn' {
+        $r = New-R; $s = "$r/.t/one.jsonl"
+        @(@{ type = 'user'; message = @{ content = 'wkr #7' } }, @{ type = 'attachment'; attachment = @{ type = 'queued_command'; origin = @{ kind = 'human' }; prompt = 'Do it in blue' } }, @{ type = 'user'; isCompactSummary = $true; message = @{ content = 'They want red' } }) | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 6 } | Set-Content $s
+        '[{"number":12,"head":{"ref":"topic/7-x"},"body":"Refs #7"}]' | Set-Content "$r/bin/pulls.json"
+        $o = Run $r 'retro-transcript.ps1' @('-Path', $s); $o.code | Should -Be 1; $o.out | Should -Match 'still has an open pull request \(#12\)'
+        Remove-Item "$r/bin/pulls.json"
+        (Run $r 'retro-transcript.ps1' @('-Path', $s)).code | Should -Be 0
+        $t = Get-Content "$r/.specify/reviews/retro-transcript.md" -Raw
+        $t | Should -Match 'typed while the worker was working\s+Do it in blue'; $t | Should -Match 'Summary, written by the agent\s+They want red'
+    }
+}
+
+Describe 'approved docs go up in their own pull request' {
+    It 'pushes them on the operator''s word, once for those commits, and asks again for later ones' {
+        $r = New-R; Commit $r 'docs/specs/rules.md' 'architecture: a rule'; Commit $r 'src/Seating/README.md' 'design(seating): words'
+        (Run $r 'docs-pr.ps1').out | Should -Match 'needs the operator''s word'
+        (Run $r 'docs-pr.ps1' @('-Words', 'Push the docs')).out | Should -Match 'not something the operator has said'
+        Queued "$r/.t" 'Push the docs' -1
+        $o = Run $r 'docs-pr.ps1' @('-Words', 'Push the docs'); $o.code | Should -Be 0 -Because $o.out
+        Calls $r | Should -Match 'pr create --base main --head topic/approved-docs'; Calls $r | Should -Match 'pr merge topic/approved-docs --auto --merge'
+        git -C $r ls-remote origin refs/heads/topic/approved-docs | Should -Match (git -C $r rev-parse main)
+        (Run $r 'docs-pr.ps1').code | Should -Be 0
+        Commit $r 'docs/specs/rules.md' 'architecture: another'
+        (Run $r 'docs-pr.ps1' @('-Words', 'Push the docs')).out | Should -Match 'since the docs were last pushed'
+    }
+    It 'refuses <why>' -ForEach @(
+        @{ why = 'a commit of another kind'; file = 'docs/a.md'; msg = 'fix: x'; says = 'not architecture: or design: commits' }
+        @{ why = 'a file that is not docs'; file = 'src/a.cs'; msg = 'architecture: x'; says = 'not docs, a README, a design board or the constitution: src/a.cs' }
+    ) {
+        $r = New-R; Commit $r $file $msg; Typed "$r/.t" 'Push the docs'
+        $o = Run $r 'docs-pr.ps1' @('-Words', 'Push the docs'); $o.code | Should -Be 1; $o.out | Should -Match ([regex]::Escape($says)); Calls $r | Should -Not -Match 'pr create'
+    }
+    It 'the guard lets <title> run it: <ok>' -ForEach @(@{ title = 'ARCHITECT - x'; ok = $true }, @{ title = 'DESIGNER - x'; ok = $true }, @{ title = '[PBI#7][Building] - a - b'; ok = $false }) {
+        $r = New-R; Row "$r/.t" @{ type = 'custom-title'; customTitle = $title }
+        @{ tool_name = 'PowerShell'; cwd = $r; transcript_path = "$r/.t/s.jsonl"; tool_input = @{ command = 'pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/docs-pr.ps1 -Words "Push the docs"' } } | ConvertTo-Json -Compress | pwsh -NoProfile -File (Join-Path $scripts 'guard.ps1') 2>$null | Out-Null
+        $LASTEXITCODE | Should -Be $(if ($ok) { 0 } else { 2 })
+    }
+}
+
+Describe 'one full browser run at a time' {
+    It 'a second run waits for the first' {
+        $env:NKDA_PROOF_LOCK = "nkda-test-$([guid]::NewGuid().ToString('N'))"
+        try {
+            $log = Join-Path (New-Dir 'lk') 'log.txt'
+            $rs = 1..2 | ForEach-Object { $r = New-R; Remove-Item "$r/.specify/items/current.json"; $c = Get-Content "$r/.specify/memory/workflow.json" -Raw | ConvertFrom-Json -AsHashtable; $c.e2eProof = "Add-Content '$log' 'start'; Start-Sleep 3; Add-Content '$log' 'end'"; $c | ConvertTo-Json -Depth 20 | Set-Content "$r/.specify/memory/workflow.json"; Commit $r 'src/a.cs' 'code'; $r }
+            $ps = $rs | ForEach-Object { Start-Process pwsh -ArgumentList '-NoProfile', '-File', (Join-Path $scripts 'run-proof.ps1'), '-Root', $_ -PassThru -WindowStyle Hidden }
+            $ps | Wait-Process -Timeout 60
+            (Get-Content $log) -join ',' | Should -Be 'start,end,start,end'
+        } finally { Remove-Item env:NKDA_PROOF_LOCK }
+    }
+}

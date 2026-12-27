@@ -32,7 +32,7 @@ docs/
       ├─ architecture.md
       ├─ rules.md
       ├─ contracts.md        the seams it owns
-      └─ behaviour.md        what it does, as built and proven
+      └─ behaviour.md        what it does, as approved
 ```
 
 - `.agents/` holds agent set-up only (reading order, routing, task profiles). It holds no source of truth, and its entry files point to `docs/specs/`.

@@ -16,9 +16,8 @@ Where the two disagree, that is a question for the operator. Use the term here, 
   work packages, one for each. Each is a full vertical slice: it works and is useful on `main` without the next one. A
   work package is never split by layer.
 - **Pre-build spec:** what one item will build, written before any code and approved by the operator. Kept with the item,
-  never on `main`. Never call it "the spec" without the qualifier where post-build docs could be meant.
-- **Post-build docs:** the lasting description of how each part of the repo works, in git under `docsRoot`, updated
-  by each item once it is built.
+  never on `main`. Never call it "the spec" without the qualifier where source-of-truth docs could be meant.
+- **Source-of-truth docs:** the lasting description of the approved product and how each part of it works, in git under `docsRoot`. An approved change is written into them first, and the code is then changed to match.
 - **Item record:** the item's working file (`specs/<id>-<name>/item.md`): its Purpose, `paths` and evidence.
 - **Purpose:** the one outcome a worker exists to deliver, in one or two sentences.
 - **Permanent name:** a name that cannot easily be changed later without a lot of work. Listed in the pre-build spec

@@ -142,6 +142,43 @@ exit 0
             else { $out | Should -Match 'nothing to publish' }
         }
     }
+    Context 'the issue''s copy changed since this one was taken' {
+        BeforeEach {
+            $script:r = New-DocsRepo 'artifacts'; git -C $r init -q
+            $script:spec = "$r/specs/7-thing/spec.md"
+            "# Spec`n`nline a`n`nline b" | Set-Content $spec
+            Publish-ItemDocs $r 7 | Out-Null
+            # Someone else changes line b on the issue.
+            function Set-OnIssue([string]$Text) { $Text | Set-Content "$ar/new.md"; $n = @(Get-ItemArtifacts $r 7 | Where-Object name -eq 'spec.md')[0].number; gh issue artifact edit 7 $n -F "$ar/new.md" | Out-Null }
+            Set-OnIssue "# Spec`n`nline a`n`nline b checked"
+        }
+        It 'is never overwritten by a copy nobody changed: the local copy is updated' {
+            @(Publish-ItemDocs $r 7 3>$null).Count | Should -Be 0
+            Get-ItemArtifactText $r 7 'spec.md' | Should -Match 'line b checked'; Get-Content $spec -Raw | Should -Match 'line b checked'
+            "# Spec`n`nline a2`n`nline b checked" | Set-Content $spec
+            @(Publish-ItemDocs $r 7) | Should -Be @('updated spec.md')
+        }
+        It 'refuses a copy changed here too, publishes the others, and takes it once it holds both changes' {
+            "# Spec`n`nline a2`n`nline b" | Set-Content $spec; '- [ ] new' | Set-Content "$r/specs/7-thing/checklists/requirements.md"
+            foreach ($i in 1, 2) { { Publish-ItemDocs $r 7 } | Should -Throw "#7's spec.md was changed on the issue since this copy was taken, and here too. It was not published.*" }
+            Get-ItemArtifactText $r 7 'spec.md' | Should -Match 'line b checked'; Get-ItemArtifactText $r 7 'checklists/requirements.md' | Should -Match 'new'
+            # Another edit that still leaves out the issue's change does not get through.
+            "# Spec`n`nline a3`n`nline b" | Set-Content $spec; { Publish-ItemDocs $r 7 } | Should -Throw '*was not published*'
+            "# Spec`n`nline a3`n`nline b checked" | Set-Content $spec
+            @(Publish-ItemDocs $r 7) | Should -Be @('updated spec.md'); @(Publish-ItemDocs $r 7).Count | Should -Be 0
+        }
+        It 'takes a copy from before this was remembered as out of date when it matches an older version, else publishes it' {
+            Remove-Item "$r/.git/item-docs-7.json"
+            @(Publish-ItemDocs $r 7 3>$null).Count | Should -Be 0; Get-Content $spec -Raw | Should -Match 'line b checked'
+            Remove-Item "$r/.git/item-docs-7.json"; 'my own' | Set-Content $spec
+            @(Publish-ItemDocs $r 7) | Should -Be @('updated spec.md')
+        }
+        It 'is restored over a copy nobody changed, and remembered, so a later change here is published' {
+            (Restore-ItemDocs $r 7 'thing').restored | Should -Be @('spec.md')
+            "# Spec`n`nmine" | Set-Content $spec; (Restore-ItemDocs $r 7 'thing').kept | Should -Contain 'spec.md'
+            @(Publish-ItemDocs $r 7) | Should -Be @('updated spec.md')
+        }
+    }
     It 'names artifacts without the characters GitHub refuses' {
         Get-ArtifactName 'reviews/plan (1)!.md' | Should -Be 'reviews_plan -1--.md'
     }

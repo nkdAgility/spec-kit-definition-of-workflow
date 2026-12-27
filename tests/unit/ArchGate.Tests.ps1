@@ -10,7 +10,8 @@ BeforeAll {
         Add-Row @{ type = 'custom-title'; customTitle = $Title }
         $r
     }
-    function Add-Row($o) { ($o | ConvertTo-Json -Depth 12 -Compress) | Add-Content "$script:repo/chat.jsonl" -Encoding utf8 }
+    # A row is given a time only where a case sets the clock: $clock is minutes past noon.
+    function Add-Row($o) { if ($null -ne $script:clock) { $o.timestamp = [datetime]::new(2026, 1, 1, 12, 0, 0, [DateTimeKind]::Utc).AddMinutes($script:clock).ToString('o') }; ($o | ConvertTo-Json -Depth 12 -Compress) | Add-Content "$script:repo/chat.jsonl" -Encoding utf8 }
     function Add-Request([string]$Text) { $script:n++; Add-Row @{ type = 'user'; uuid = "u$script:n"; promptId = "p$script:n"; message = @{ role = 'user'; content = @(@{ type = 'text'; text = $Text }) } } }
     function Invoke-Gate([string]$Event, [hashtable]$More = @{}) {
         $j = @{ hook_event_name = $Event; session_id = 's1'; transcript_path = "$script:repo/chat.jsonl"; cwd = $script:repo } + $More | ConvertTo-Json -Depth 8 -Compress
@@ -48,7 +49,7 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
         "a`nb`nc" | Set-Content "$repo/src/Seating/Seats.cs"; 'rule' | Set-Content "$repo/docs/specs/rules.md"
         $check = "$repo/.specify/reviews/arch-check-5.md"
     }
-    AfterEach { Remove-Item $script:repo -Recurse -Force -ErrorAction SilentlyContinue }
+    AfterEach { $script:clock = $null; Remove-Item $script:repo -Recurse -Force -ErrorAction SilentlyContinue }
     It 'never holds the conversation: a question, a go-ahead or a message starts nothing' {
         foreach ($x in 'Yes, go ahead in that order', "Another session sent a message:`n<cross-session-message from=`"x`">Design it</cross-session-message>") {
             Add-Request $x
@@ -164,6 +165,31 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
         (Invoke-Move ($cmd -replace '-Checked', '-Integrated')).code | Should -Be 2
         Add-Move 'pwsh arch.ps1 -Drafted -Id 5 -Artifact b'
         (Invoke-Move).code | Should -Be 2
+    }
+    It 'checks the integrated docs again only after a commit that corrects them, and not when they are only run again' {
+        function Save-Docs([string]$Text, [int]$At, [string]$File = 'docs/specs/rules.md') {
+            $Text | Set-Content "$repo/$File"; git -C $repo add -- $File
+            $env:GIT_COMMITTER_DATE = "2026-01-01T12:$('{0:00}' -f $At):00Z"
+            try { git -C $repo -c user.name=t -c user.email=t@t commit -q -m x } finally { $env:GIT_COMMITTER_DATE = $null }
+        }
+        $int = $cmd -replace '-Checked', '-Integrated'
+        git -C $repo init -q -b main
+        $script:clock = 1; Add-Move 'pwsh arch.ps1 -Approved -Id 5'; Save-Docs 'integrated' 2
+        $script:clock = 3; $p = Get-Prompts (Invoke-Move $int).out; $p.Count | Should -Be 8
+        $p[0..6] | ForEach-Object { Add-Step $_ }; Add-Step $p[7] -Report $bad
+        # A commit before the findings were refused starts nothing.
+        Save-Docs 'early' 4; $script:clock = 5; $p | ForEach-Object { Add-Step $_ }
+        (Invoke-Move $int).code | Should -Be 0; Get-Content $check -Raw | Should -Match 'Open findings: 1'
+        Add-Move $int
+        # Nor does running the steps again, or a commit to anything else.
+        $script:clock = 6; Save-Docs 'code' 6 'src/Seating/Seats.cs'; "a`nb`nc" | Set-Content "$repo/src/Seating/Seats.cs"
+        $p | ForEach-Object { Add-Step $_ }
+        (Invoke-Move $int).code | Should -Be 0; Get-Content $check -Raw | Should -Match 'Open findings: 1'
+        # The correction asks for all eight again, and an earlier run is not one of them.
+        Save-Docs 'corrected' 8; $s = Invoke-Move $int; $s.code | Should -Be 2; $s.out | Should -Match '8 of the 8'
+        $script:clock = 9; (Start-Agent $p[0]).code | Should -Be 0
+        $p[0..6] | ForEach-Object { Add-Step $_ }; (Invoke-Move $int).out | Should -Match '1 of the 8'
+        Add-Step $p[7]; (Invoke-Move $int).code | Should -Be 0; Get-Content $check -Raw | Should -Match 'Open findings: 0'
     }
     It 'records finished code only after the eight steps on that commit, with each broken rule a blocker' {
         git -C $repo init -q -b main; git -C $repo -c user.name=t -c user.email=t@t commit -q --allow-empty -m a

@@ -231,3 +231,32 @@ Describe 'a requirement that uses say, pick or answer is not a choice put to the
         Get-GateTextProblem $t | Should -Match 'list of choices'
     }
 }
+
+Describe 'an approval given with a button' {
+    BeforeAll {
+        # The operator's pick on a question card, as the app records it.
+        function Pick($r, [string]$Label, [datetime]$At) { @{ type = 'user'; timestamp = $At.ToUniversalTime().ToString('o'); message = @{ role = 'user'; content = @(@{ type = 'tool_result'; content = "answered: $Label" }) }; toolUseResult = @{ questions = @(); answers = @{ 'Accept it?' = $Label } } } | ConvertTo-Json -Compress -Depth 8 | Add-Content "$r/.t/s.jsonl" }
+    }
+    It '<script> takes it only when it was picked after this one was put to them' -ForEach @(@{ script = 'arch.ps1'; kind = 'archs' }, @{ script = 'design.ps1'; kind = 'designs' }) {
+        $r = New-WaitRepo; $now = (Get-Date).ToUniversalTime()
+        & (Get-Module Workflow) { param($r, $k, $at) $script:StoreRoot = $r; $s = Read-BoardState; $s[$k] = @{ '1' = @{ item = '7'; what = 'x'; state = 'In review'; parts = @('a'); boards = @(); drawn = @{}; checkHash = 'h'; moves = @(@{ to = 'In review'; at = $at; why = 'clean' }) } }; Write-BoardState $s } $r $kind $now.AddMinutes(-10).ToString('o')
+        $approve = @('-Approved', '-Id', '1', '-Words', 'Accept as written')
+        Pick $r 'Accept as written' $now.AddMinutes(-20)
+        (Invoke-In $r $script $approve).out | Should -Match 'not in anything the operator typed'
+        Pick $r 'Change something' $now.AddMinutes(-5)
+        (Invoke-In $r $script $approve).out | Should -Match 'not in anything the operator typed'
+        Pick $r 'Accept as written' $now.AddMinutes(-1)
+        (Invoke-In $r $script $approve).out | Should -Match 'now Integrating'
+    }
+    It 'counts for a spec only as the latest answer' {
+        $r = New-WaitRepo; $env:NKDA_TRANSCRIPT_DIR = "$r/.t"
+        try {
+            Pick $r 'Accept as written' (Get-Date).AddMinutes(-5); Test-OperatorSaid $r 'Accept as written' -Latest | Should -BeTrue
+            Pick $r 'Change something' (Get-Date).AddMinutes(-1); Test-OperatorSaid $r 'Accept as written' -Latest | Should -BeFalse
+        } finally { Remove-Item env:NKDA_TRANSCRIPT_DIR }
+    }
+    It 'is asked for with buttons in the instructions of every role, in the same words' {
+        $said = foreach ($p in 'workflow-gates/commands/worker', 'workflow-gates/commands/manager', 'workflow-gates/commands/architect', 'workflow-gates/commands/designer', 'agent-evidence/commands/ask-approver') { [regex]::Match((Get-Content "$repo/extensions/$p.md" -Raw), 'Put every approval or decision to the operator as buttons.*"Change something"\.').Value }
+        @($said).Count | Should -Be 5; @($said | Select-Object -Unique).Count | Should -Be 1; $said[0] | Should -Match 'use the question card'
+    }
+}

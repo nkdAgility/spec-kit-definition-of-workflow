@@ -88,6 +88,9 @@ Describe 'documents that must not be published' {
         @{ verdict = 'refuses'; text = 'ask pat.smith@somewhere.co.uk'; n = 1 }
         @{ verdict = 'refuses'; text = 'open https://club.somewhere.org/n/CfDJ8AbCdEfGhIjKlMnOpQrSt now'; n = 1 }
         @{ verdict = 'allows'; text = 'open https://club.somewhere.org/n/{link} now'; n = 0 }
+        @{ verdict = 'allows'; text = 'a picture <img src="data:image/jpeg;base64,AAAA/n/AbCdEfGhIjKlMnOpQrStUv==">'; n = 0 }
+        @{ verdict = 'refuses'; text = 'a link beside a picture <a href="https://club.somewhere.org/n/AbCdEfGhIjKlMnOpQrStUv"><img src="data:image/png;base64,AAAA=">'; n = 1 }
+        @{ verdict = 'refuses'; text = 'an SVG picture, which is text <img src="data:image/svg+xml;utf8,<a href=/n/AbCdEfGhIjKlMnOpQrStUv>">'; n = 1 }
         @{ verdict = 'allows'; text = 'sam@example.com, a@mail.example.org and x@club.test'; n = 0 }
         @{ verdict = 'allows'; text = 'git@github.com:o/r.git, no-reply@somewhere.org, actions/checkout@v4 and 1+x@users.noreply.github.com'; n = 0 }
     ) {

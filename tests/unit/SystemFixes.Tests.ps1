@@ -1045,6 +1045,26 @@ Describe 'the architecture workflow: each move is checked by arch.ps1' {
         $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
         ($t.failures -join ' ') | Should -Match 'architecture request 1 for this item is in Requested'
     }
+    It 'closes a request replaced by a later one handed off for the same item, and only then lets the item go' {
+        $root = New-ArchRepo; $x = Ctx $root
+        InModule { param($r) $script:StoreRoot = $r; $s = Read-BoardState
+            $n = { param($item, $state, $raised, $approved) $h = @{ item = $item; what = 'w'; state = $state; moves = @(@{ to = 'Requested'; at = $raised }) }; if ($approved) { $h.approval = @{ at = $approved } }; $h }
+            $s['archs'] = @{ '1' = (& $n '9' 'Integrating' '2026-12-01T10:00:00Z'); '2' = (& $n '9' 'Handed off' '2026-12-02T10:00:00Z' '2026-12-03T10:00:00Z')
+                '3' = (& $n '8' 'Handed off' '2026-12-02T10:00:00Z' '2026-12-03T10:00:00Z'); '4' = (& $n '9' 'In review' '2026-12-04T10:00:00Z'); '5' = (& $n '9' 'Integrating' '2026-12-05T10:00:00Z' '2026-12-06T10:00:00Z') }
+            Write-BoardState $s } $root @($root)
+        $by = { param($id, $new) (Invoke-Script $root 'arch.ps1' @('-Replaced', '-Id', $id, '-By', $new)).out }
+        & $by 1 3 | Should -Match 'is for #8, not #9'
+        & $by 1 5 | Should -Match 'is in Integrating, not Handed off'
+        & $by 4 2 | Should -Match 'was not approved after request 4 was raised'
+        & $by 2 2 | Should -Match 'only an open request'
+        & $by 1 7 | Should -Match 'name the request'
+        & $by 1 2 | Should -Match 'request 1 is now Replaced'
+        (Invoke-Script $root 'arch.ps1' @()).out | Should -Match 'request 1 for #9: Replaced by 2'
+        $it = & $x.ad.GetItem 9
+        $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
+        ($t.failures -join ' ') | Should -Not -Match 'architecture request 1 '
+        ($t.failures -join ' ') | Should -Match 'architecture request 4 '
+    }
     It 'lets only the chat named ARCHITECT, in the main checkout, edit the architecture docs, and "architect": false turns it off' {
         $root = New-ArchRepo
         $w = Invoke-GuardEdit $root 'MANAGER - repo' 'docs/specs/seating/contracts.md'

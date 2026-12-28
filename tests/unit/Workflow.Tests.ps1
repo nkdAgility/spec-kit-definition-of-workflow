@@ -229,7 +229,7 @@ Describe 'States are the repo''s own; only the four categories are core' {
         Get-EntryState $c | Should -Be 'Proposed'
         Get-CategoryState $c 'Completed' | Should -Be 'Closed'
         Get-CategoryState $c 'Removed' | Should -Be 'Removed'
-        @('Building', 'Validating', 'In review' | Where-Object { Test-StateFlag $c $_ 'editsCode' }).Count | Should -Be 2
+        @('Building', 'Validating', 'In review' | Where-Object { Test-StateFlag $c $_ 'editsCode' }).Count | Should -Be 3
         Test-StateFlag $c 'Specified' 'editsCode' | Should -BeFalse
     }
 }

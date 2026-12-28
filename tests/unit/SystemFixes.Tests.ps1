@@ -804,7 +804,7 @@ Describe 'step-setup.ps1 runs a Spec Kit step''s setup script and saves its JSON
     }
 }
 
-Describe 'work packages keep an item in Building, and an item moved on by mistake goes back on the operator''s words (#55)' {
+Describe 'items never move back to Building, between work packages or on anyone''s words (#55, #113)' {
     BeforeAll {
         function New-WpRepo([int]$Current) {
             $root = New-Repo @((Item 7 'In review'))
@@ -820,22 +820,33 @@ Describe 'work packages keep an item in Building, and an item moved on by mistak
         $p.total | Should -Be 3; $p.current | Should -Be 1; $p.left | Should -BeTrue
         (Get-ItemPackages (New-WpRepo 3) 7).left | Should -BeFalse
     }
-    It 'refuses the merge move with packages left, and sends the item back to Building' {
+    It 'checks a package built in In review in full, and one that met the policy already only once' {
+        $root = New-WpRepo 2
+        Test-LaterPackage $root 7 | Should -BeTrue
+        InModule { param($r) Set-StoredItemValue $r 7 'readyPackage' 2 } $root @($root)
+        Test-LaterPackage $root 7 | Should -BeFalse
+        InModule { param($r) Set-StoredItemValue $r 7 'readyPackage' 1 } $root @($root)
+        Test-LaterPackage $root 7 | Should -BeTrue
+        Test-LaterPackage (New-Repo @((Item 8 'In review'))) 8 | Should -BeFalse
+    }
+    It 'refuses the merge move with packages left, and keeps the item in In review for the next' {
         $root = New-WpRepo 1; $x = Ctx $root
         $it = & $x.ad.GetItem 7
         $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Validating' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
-        ($t.failures -join ' ') | Should -Match 'built in 3 work packages and WP1 is the one merged: it goes back to Building for WP2'
+        ($t.failures -join ' ') | Should -Match 'WP1 of 3 is merged: the item stays in In review\. Build WP2 there\.'
         $b = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
-        $b.ok | Should -BeTrue
-        $b.shift.name | Should -Be 'NextPackage'
+        $b.ok | Should -BeFalse
+        $b.failures | Should -Be @('items never move back. Fix it in place, in the state it is in.')
     }
-    It 'takes an item back to Building only on words the operator typed' {
+    It 'refuses the move back to Building, even with words said to be the operator''s, from the manager''s move and from Test-Move' {
         $root = New-Repo @((Item 8 'Validating')); $x = Ctx $root
         $it = & $x.ad.GetItem 8
         $t = InModule { param($c, $i, $a, $r) Test-Move -Config $c -Item $i -To 'Building' -Adapter $a -Root $r -Reason 'moved on by mistake' -OperatorWords 'words he never typed' -SkipScripts } $root @($x.cfg, $it, $x.ad, $root)
         $t.ok | Should -BeFalse
-        $t.shift.name | Should -Be 'Reopened'
-        ($t.failures -join ' ') | Should -Match 'is not in anything the operator typed'
+        $t.failures | Should -Be @('items never move back. Fix it in place, in the state it is in.')
+        $o = Invoke-Script $root 'move-state.ps1' @('-Id', '8', '-To', 'Building', '-Reason', 'x', '-OperatorWords', 'send it back')
+        $o.code | Should -Be 1
+        $o.out | Should -Match 'items never move back\. Fix it in place'
     }
 }
 

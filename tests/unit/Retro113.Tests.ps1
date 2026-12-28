@@ -118,7 +118,7 @@ Describe 'pull requests' {
     }
     It 'pr-ready.ps1 checks a later pull request of an item in Validating as fully as the first' {
         $t = Get-Content (Join-Path $scripts 'pr-ready.ps1') -Raw
-        $t | Should -Match '(?s)\$past -and "\$\(\$ritem\.state\)" -ne ''In review''.*?Test-Move'
+        $t | Should -Match '(?s)\$past -and \("\$\(\$ritem\.state\)" -ne ''In review'' -or \(Test-LaterPackage ''\.'' \$rid\)\).*?Test-Move'
         $r = New-R 'Validating'; $cfg = Get-WorkflowConfig -Root $r; $ad = Get-BoardAdapter $cfg $r
         $it = & $ad.GetItem '7'; $as = @{}; foreach ($k in $it.Keys) { $as[$k] = $it[$k] }; $as.state = Get-BuildState $cfg
         (Test-Move -Config $cfg -Item $as -To 'In review' -Adapter $ad -Root $r -Reason 'x' -SkipScripts).failures -join ' ' | Should -Match 'Slice reached'

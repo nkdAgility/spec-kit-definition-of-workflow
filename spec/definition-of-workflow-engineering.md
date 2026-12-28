@@ -156,7 +156,7 @@ A worker delivers one outcome, its Purpose. The item's record, `specs/<issue>-<n
 - A problem it finds while working on its item is its to fix within it: a bug, a gap, a leftover or a failing test. Only a problem too large for the item goes to the operator, through the manager, and the operator decides.
 - A bug or a required refactor is never handed back: the Definition of Done places it.
 
-Product code (`productPaths` in `.specify/memory/workflow.json`) is changed only for an item in Building or In review, and only inside its `paths`, which it reaches only through Refining, the operator's approval of the spec and the Agreed gate. The guard blocks any other edit to it, including one on a branch with no item.
+Product code (`productPaths` in `.specify/memory/workflow.json`) is changed only for an item in Building or In review, or in Validating while its own pull request is still open, and only inside its `paths`, which it reaches only through Refining, the operator's approval of the spec and the Agreed gate. The guard blocks any other edit to it, including one on a branch with no item.
 
 A worker's chat is named `[<type>#<id>][<state>] - <system> - <topic>`, for example `[BUG#3389][Specified] - e2e-harness - Clean leftovers before creating`. `<type>` is the type of the item the worker was created for: `BUG` for a Bug, `PBI` for a Product Backlog Item, `FBK` for a Feedback item. The chat is and renamed each time the item changes state.
 

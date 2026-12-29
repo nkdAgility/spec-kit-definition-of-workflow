@@ -227,10 +227,13 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
             New-Item -ItemType Directory -Force "$repo/.specify/items", "$repo/.specify/reviews" | Out-Null; '{"number":9}' | Set-Content "$repo/.specify/items/current.json"
             $rev = 'pwsh arch.ps1 -Reviewed -Item 9'; $file = "$repo/.specify/reviews/arch-review-9.md"
             function Brief([string]$Prompt) { Get-Content (Join-Path $repo ([regex]::Match($Prompt, '\S+\.md').Value)) -Raw }
-            function Round([string]$Report) { $p = Get-Prompts (Invoke-Move $rev).out; $p.Count | Should -Be 8; $script:first = Brief $p[5]
-                $p[0..6] | ForEach-Object { Add-Step $_ }; Add-Step $p[7] -Report $Report -Open 'src/Nights/Merged.cs', 'src/Nights/Now.cs', 'docs/specs/rules.md'
+            function Round([string]$Report, [switch]$NoBlind) { $p = Get-Prompts (Invoke-Move $rev).out; $p.Count | Should -Be 8; $script:first = Brief $p[5]
+                $p[0..6] | ForEach-Object { Add-Step $_ }; Add-Step $p[7] -Report $Report -Open (@('src/Nights/Merged.cs', 'src/Nights/Now.cs', 'src/Nights/Long.cs', 'docs/specs/rules.md') | Where-Object { Test-Path "$repo/$_" })
                 $m = Invoke-Move $rev; $m.code | Should -Be 0 -Because $m.out
-                pwsh -NoProfile -File "$PSScriptRoot/../../extensions/workflow-gates/scripts/arch.ps1" -Reviewed -Item 9 -Root $repo 2>&1 | Out-Null; Get-Content $file -Raw }
+                pwsh -NoProfile -File "$PSScriptRoot/../../extensions/workflow-gates/scripts/arch.ps1" -Reviewed -Item 9 -Root $repo 2>&1 | Out-Null; if (-not $NoBlind) { Blind }; Get-Content $file -Raw }
+            # The blind review of the same commit has reported too.
+            function Blind { Board { param($x) $x['blindReviews'] = @(@($x['blindReviews'] | Where-Object { $_ }) + @{ head = "$(git -C $repo rev-parse HEAD)"; hash = 'x'; round = 1; wp = 0 }) } }
+            function Board([scriptblock]$Do) { $bf = "$repo/.specify/manager/board-state.json"; $b = Get-Content $bf -Raw | ConvertFrom-Json -AsHashtable; if (-not $b.ContainsKey('9')) { $b['9'] = @{} }; & $Do $b['9']; $b | ConvertTo-Json -Depth 9 | Set-Content $bf }
             function Broken([string]$Line) { "Result: broken`nReason: r`nEvidence:`n- broken: $Line`n- holds: docs/specs/rules.md:1 the rule`n- holds: src/Nights/Now.cs:1 x" }
         }
         It 'lists what its merged pull requests changed too, and nothing of another item' {
@@ -255,6 +258,19 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
             # One without its mark holds the item.
             Save 'src/Nights/Other.cs' 'last' 'the last'
             Round (Broken 'src/Nights/Merged.cs:3 no mark') | Should -Match 'Open blockers: 1'
+        }
+        It 'starts no new round until the blind review has reported on the last one' {
+            Round (Broken 'src/Nights/Now.cs:1 the first, severe: no') -NoBlind | Should -Match 'Open blockers: 1'
+            Save 'src/Nights/Now.cs' "a`nb" 'one fix'
+            $m = Invoke-Move $rev; $m.code | Should -Be 2; $m.out | Should -Match 'the blind review has not reported on [0-9a-f]{7} or later'
+            Blind; (Get-Prompts (Invoke-Move $rev).out).Count | Should -Be 8
+        }
+        It 'after the item has merged, holds a later pull request only for its own lines or a severe finding' {
+            Save 'src/Nights/Long.cs' ((1..40 | ForEach-Object { "line $_" }) -join "`n") 'long'; G update-ref refs/remotes/origin/main HEAD
+            New-Item -ItemType Directory -Force "$repo/.specify/manager" | Out-Null; Set-Content "$repo/.specify/manager/board-state.json" '{"9":{"moves":[{"shift":"Merged"}]}}'
+            Save 'src/Nights/Long.cs' ((@(1..19 | ForEach-Object { "line $_" }) + 'new' + @(21..40 | ForEach-Object { "line $_" })) -join "`n") 'the tidy-up'
+            $four = "Result: broken`nReason: r`nEvidence:`n- broken: src/Nights/Long.cs:5 an old fault, severe: no`n- broken: src/Nights/Long.cs:22 beside the change, severe: no`n- broken: src/Nights/Long.cs:6 shows an address, severe: yes`n- broken: src/Nights/Long.cs:7 no mark`n- holds: docs/specs/rules.md:1 the rule`n- holds: src/Nights/Now.cs:1 x"
+            $t = Round $four; $t | Should -Match 'Open blockers: 3\s+Minor findings: 1'; $t | Should -Match '\*\*minor\*\*[^\n]*an old fault'
         }
         It 'takes a finding for an earlier blocker by its lines, not its file, and remembers the blockers of every round' {
             Save 'src/Nights/Merged.cs' ((1..40 | ForEach-Object { "line $_" }) -join "`n") 'longer'

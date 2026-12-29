@@ -175,3 +175,55 @@ Describe 'one full browser run at a time' {
         } finally { Remove-Item env:NKDA_PROOF_LOCK }
     }
 }
+
+Describe 'the full tests run once, at the end' {
+    BeforeAll {
+        function New-Built { $r = New-R; git -C $r checkout -q -b work; Commit $r 'src/a.cs' 'code'
+            $c = Get-Content "$r/.specify/memory/workflow.json" -Raw | ConvertFrom-Json -AsHashtable; $c.e2eProof = "pwsh -NoProfile -File ./Full.ps1 -Target E2E"; $c | ConvertTo-Json -Depth 20 | Set-Content "$r/.specify/memory/workflow.json"
+            "Add-Content '$r/bin/full.txt' 'ran'; exit [int](Test-Path '$r/bin/fail')" | Set-Content "$r/Full.ps1"; git -C $r add -A; git -C $r commit -q -m setup; $r }
+        function Head($r) { "$(git -C $r rev-parse HEAD)" }
+        # The two reviews as recorded on the current commit, with these blockers.
+        function Blind($r, [int]$Open) { $f = "$r/.specify/reviews/blind-review.md"; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null
+            "# $(Head $r)`n$(if ($Open) { "- **blocker** a.cs:1: wrong total`n" })`nOpen blockers: $Open`nMinor findings: 0" | Set-Content $f
+            Set-StoredItemValue $r 7 'blindReviews' @(@((Get-StoredItem $r 7)['blindReviews'] | Where-Object { $_ }) + @{ hash = (Get-FileHash $f).Hash; head = (Head $r); round = 1; wp = 0 }) }
+        function Arch($r, [int]$Open) { Set-StoredItemValue $r 7 'archReview' @{ hash = 'x'; head = (Head $r); blocked = @(if ($Open) { '- **blocker** A: a.cs:1 x, severe: no' }) } }
+        function Ran($r) { if (Test-Path "$r/bin/full.txt") { @(Get-Content "$r/bin/full.txt").Count } else { 0 } }
+    }
+    It 'refuses to start until both reviews have reported with no open blocker, and then runs' {
+        $r = New-Built
+        $o = Run $r 'run-proof.ps1'; $o.code | Should -Be 1; $o.out | Should -Match 'blind review has not reported on this code; the architecture check has not reported'
+        Blind $r 1; Arch $r 0; (Run $r 'run-proof.ps1').out | Should -Match 'the blind review has 1 open blockers'
+        Commit $r 'src/a.cs' 'fix'; Blind $r 0; Arch $r 1; (Run $r 'run-proof.ps1').out | Should -Match 'the architecture check has 1 open blockers'
+        Ran $r | Should -Be 0
+        Commit $r 'src/a.cs' 'fix 2'; Blind $r 0; Arch $r 0; $o = Run $r 'run-proof.ps1'; $o.code | Should -Be 0 -Because $o.out; Ran $r | Should -Be 1
+    }
+    It 'lets the fixes of a failed full run be checked by running it again' {
+        $r = New-Built; Blind $r 0; Arch $r 0; '' | Set-Content "$r/bin/fail"
+        (Run $r 'run-proof.ps1').code | Should -Be 1; Remove-Item "$r/bin/fail"; Commit $r 'src/a.cs' 'fix the failures'
+        (Run $r 'run-proof.ps1').code | Should -Be 0; Ran $r | Should -Be 2
+        Commit $r 'src/a.cs' 'more'; (Run $r 'run-proof.ps1').out | Should -Match 'has not reported on this code'
+    }
+    It 'takes a blocker the operator accepted as closed, and needs no architecture check in a repo without an architect' {
+        $r = New-Built; Blind $r 1; Set-StoredItemValue $r 7 'acceptedBlockers' @(@{ line = '- **blocker** a.cs:1: wrong total'; words = 'accept' })
+        (Run $r 'run-proof.ps1').out | Should -Match 'open blocker: the architecture check has not reported on this code\. Until'
+        $c = Get-Content "$r/.specify/memory/workflow.json" -Raw | ConvertFrom-Json -AsHashtable; $c.architect = $false; $c | ConvertTo-Json -Depth 20 | Set-Content "$r/.specify/memory/workflow.json"; git -C $r commit -qam config
+        $o = Run $r 'run-proof.ps1'; $o.code | Should -Be 0 -Because $o.out
+    }
+    It 'starts no new blind round until the architecture check has reported on the last one' {
+        $r = New-Built; Blind $r 1; Commit $r 'src/a.cs' 'one fix'
+        $o = Run $r 'review-done.ps1' @('-Brief'); $o.code | Should -Be 1; $o.out | Should -Match 'the architecture check has not reported on'
+        Arch $r 0; $o = Run $r 'review-done.ps1' @('-Brief'); $o.out | Should -Not -Match 'refused'
+    }
+    It 'the guard: <cmd> is refused: <no>' -ForEach @(
+        @{ cmd = 'pwsh -NoProfile -File ./Full.ps1 -Target E2E'; no = $true }
+        @{ cmd = 'git status; ./Full.ps1 -Configuration Release -Target E2E 2>&1 | Tee-Object x.log'; no = $true }
+        @{ cmd = './Full.ps1 -Target E2E -Filter Stats'; no = $false }
+        @{ cmd = './Full.ps1 -Target Test'; no = $false }
+        @{ cmd = 'Get-Content ./Full.ps1'; no = $false }
+        @{ cmd = 'pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/run-proof.ps1'; no = $false }
+    ) {
+        $r = New-Built
+        $e = @{ tool_name = 'PowerShell'; cwd = $r; tool_input = @{ command = $cmd } } | ConvertTo-Json -Compress | pwsh -NoProfile -File (Join-Path $scripts 'guard.ps1') 2>&1
+        if ($no) { $LASTEXITCODE | Should -Be 2; "$e" | Should -Match 'run-proof\.ps1' } else { $LASTEXITCODE | Should -Be 0 -Because "$e" }
+    }
+}

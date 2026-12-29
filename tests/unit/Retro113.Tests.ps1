@@ -147,6 +147,7 @@ Describe 'approved docs go up in their own pull request' {
         (Run $r 'docs-pr.ps1').code | Should -Be 0
         Commit $r 'docs/specs/rules.md' 'architecture: another'
         (Run $r 'docs-pr.ps1' @('-Words', 'Push the docs')).out | Should -Match 'since the docs were last pushed'
+        (Run $r 'docs-pr.ps1' @('-Words', 'Approved')).out | Should -Match 'not the last thing the operator said in this chat since the docs were last pushed'
     }
     It 'refuses <why>' -ForEach @(
         @{ why = 'a commit of another kind'; file = 'docs/a.md'; msg = 'fix: x'; says = 'not architecture: or design: commits' }

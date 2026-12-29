@@ -146,6 +146,43 @@ Describe 'Approval words must be the operator''s own (#182)' {
         Test-OperatorSaid '.' 'Approve the 232 WP' -Latest | Should -BeTrue
         Test-OperatorSaid '.' 'Approve it?' | Should -BeFalse
     }
+    Context 'when several chats share the checkout' {
+        BeforeEach {
+            $env:NKDA_TRANSCRIPT_DIR = New-Transcript @()
+            $env:UNITTEST_CODE_SESSION_ID = 'mine'
+            function Say([string]$Chat, [string]$Text, [int]$Minute) { @{ type = 'user'; timestamp = "2026-12-29T10:0${Minute}:00Z"; message = @{ role = 'user'; content = $Text } } | ConvertTo-Json -Compress | Add-Content (Join-Path $env:NKDA_TRANSCRIPT_DIR "$Chat.jsonl") }
+        }
+        AfterEach { Remove-Item env:UNITTEST_CODE_SESSION_ID -ErrorAction SilentlyContinue }
+        It 'accepts a one-word approval in this chat when they typed in another chat after it' {
+            Say 'mine' 'Approved' 1; Say 'other' 'Stop the worker' 2
+            Test-OperatorSaid '.' 'Approved' -Latest | Should -BeTrue
+            Test-OperatorSaid '.' 'Approved' | Should -BeTrue
+        }
+        It 'refuses a one-word approval typed only in another chat' {
+            Say 'mine' 'What is left?' 1; Say 'other' 'Approved' 2
+            Test-OperatorSaid '.' 'Approved' -Latest | Should -BeFalse
+            Test-OperatorSaid '.' 'Approved' | Should -BeFalse
+            Test-OperatorSaid '.' 'Approved' -Since '2026-12-29T10:00:00Z' | Should -BeFalse
+        }
+        It 'still refuses it when they said something else in this chat after it' {
+            Say 'mine' 'Approved' 1; Say 'mine' 'Wait, not yet' 2
+            Test-OperatorSaid '.' 'Approved' -Latest | Should -BeFalse
+        }
+        It 'counts an escrow instruction only in this chat' {
+            Say 'mine' 'hello' 1; Say 'other' 'escrow #12' 2
+            Test-OperatorSaid '.' 'escrow #12' -Latest | Should -BeFalse
+        }
+        It 'finds longer words in any chat' {
+            Say 'mine' 'hello' 1; Say 'other' 'Push the seating docs' 2
+            Test-OperatorSaid '.' 'Push the seating docs' | Should -BeTrue
+        }
+        It 'reads every chat when this one has no transcript here' {
+            Say 'other' 'Approved' 1
+            Test-OperatorSaid '.' 'Approved' -Latest | Should -BeTrue
+            Say 'third' 'Stop the worker' 2
+            Test-OperatorSaid '.' 'Approved' -Latest | Should -BeFalse
+        }
+    }
     It 'says it cannot tell when there is no transcript' {
         $env:NKDA_TRANSCRIPT_DIR = Join-Path ([IO.Path]::GetTempPath()) "none-$([guid]::NewGuid().ToString('N'))"
         Test-OperatorSaid '.' 'approve' | Should -BeNullOrEmpty

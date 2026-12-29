@@ -46,6 +46,14 @@ Describe 'a review of the diff counts blockers, not findings' {
         $c.marked.Count | Should -Be 2; $c.severe.Count | Should -Be 1
         $c.unread | Should -Be @('- e.cs')
     }
+    It 'reads lost data, security and privacy from the mark, never from the words' {
+        $r = New-ItemRepo -Review "- **blocker** a.cs:1: not a security or privacy hole`n- **blocker: privacy** b.cs:2: shows an address`n`nOpen blockers: 2`nMinor findings: 0"
+        @((Get-ReviewCount "$r/.specify/reviews/blind-review.md").severe) | Should -Match 'b\.cs'
+        "- **blocker** A: a.cs:1 not lost data, severe: no`n- **blocker** B: b.cs:2 x, severe: no (unverified: names no file and line)`n- **blocker** C: c.cs:3 x, severe: yes`n- **blocker** D: d.cs:4 no mark`n`nOpen blockers: 4" | Set-Content "$r/.specify/reviews/arch-review-9.md"
+        $c = Get-ReviewCount "$r/.specify/reviews/arch-review-9.md"; $c.marked.Count | Should -Be 4
+        @($c.severe | ForEach-Object { $_.Substring(14, 1) }) -join '' | Should -Be 'CD'
+        Remove-Item $r -Recurse -Force
+    }
     It 'passes minor findings once the completion report lists the leftovers, and holds a blocker' {
         $r = New-ItemRepo -Review "- **minor** a.cs:1: a name`n`nOpen blockers: 0`nMinor findings: 1" -Report "## Done`nall`n"
         (Invoke-In $r 'review-done.ps1' @('-Record')).code | Should -Be 0

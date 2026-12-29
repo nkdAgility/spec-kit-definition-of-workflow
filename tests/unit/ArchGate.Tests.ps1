@@ -150,7 +150,7 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
         (Invoke-Move).code | Should -Be 2; (Invoke-Gate 'Stop').code | Should -Be 0
     }
     It 'moves a proposal on only after its own eight steps, even through another agent, and again when it is redrafted' {
-        $o = Invoke-Move; $p = Get-Prompts $o.out; $p[0] | Should -Match 'request-5-1\.md'
+        $o = Invoke-Move; $p = Get-Prompts $o.out; $p[0] | Should -Match 'request-5-\w{6}-1\.md'
         (Invoke-Move ($cmd -replace '-Checked', '-Check')).code | Should -Be 2
         (Invoke-Move $cmd @{ agent_id = 'a1' }).code | Should -Be 2
         Add-Move 'pwsh arch.ps1 -Drafted -Id 5 -Artifact a' -Id 'd1'
@@ -160,7 +160,6 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
         New-Item -ItemType Directory -Force "$repo/.specify/reviews" | Out-Null; 'Open findings: 0' | Set-Content $check
         (Invoke-Move).code | Should -Be 0
         $f = Get-Content $check -Raw; $f | Should -Match 'Open findings: 1'; $f | Should -Match '8\. Only needed dependencies: broken'
-        (Invoke-Move ($cmd -replace '-Checked', '-Integrated')).code | Should -Be 0
         Add-Move 'pwsh arch.ps1 -Approved -Id 5'
         (Invoke-Move ($cmd -replace '-Checked', '-Integrated')).code | Should -Be 2
         Add-Move 'pwsh arch.ps1 -Drafted -Id 5 -Artifact b'
@@ -190,6 +189,28 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
         $script:clock = 9; (Start-Agent $p[0]).code | Should -Be 0
         $p[0..6] | ForEach-Object { Add-Step $_ }; (Invoke-Move $int).out | Should -Match '1 of the 8'
         Add-Step $p[7]; (Invoke-Move $int).code | Should -Be 0; Get-Content $check -Raw | Should -Match 'Open findings: 0'
+    }
+    It 'once the docs are integrated, holds a request for a code fault only when it is <why>' -ForEach @(
+        @{ why = 'severe'; end = ', fault: code, severe: yes'; open = 1 }
+        @{ why = 'in the docs too'; end = ', fault: docs, severe: no'; open = 1 }
+        @{ why = 'not marked'; end = ', only in the code'; open = 1 }
+        @{ why = 'not marked severe or not'; end = ', fault: code'; open = 1 }
+        @{ why = 'not one of these, whatever its words'; end = '. Not lost data, security or privacy. **fault: code, severe: no**.'; open = 0 }
+        @{ why = 'not one of these, on a line that runs on'; end = ",`n  in two files. Fault: code, severe: no"; open = 0 }
+    ) {
+        Add-Move 'pwsh arch.ps1 -Approved -Id 5'
+        $int = $cmd -replace '-Checked', '-Integrated'; $p = Get-Prompts (Invoke-Move $int).out; $p.Count | Should -Be 8
+        Get-Content (Join-Path $repo ([regex]::Match($p[5], '\S+\.md').Value)) -Raw | Should -Match 'only a fault in the docs holds the request[\s\S]*fault: <docs or code>, severe: <yes or no>'
+        (Start-Agent $p[5]).code | Should -Be 0
+        $p[0..6] | ForEach-Object { Add-Step $_ }; Add-Step $p[7] -Report ($bad -replace 'loads ballots\n', "loads ballots$end`n")
+        (Invoke-Move $int).code | Should -Be 0
+        $t = Get-Content $check -Raw; $t | Should -Match "Open findings: $open"
+        if ($open) { $t | Should -Not -Match '## Leftovers' } else { $t | Should -Match '## Leftovers\s+- Only needed dependencies: src/Seating/Seats\.cs:2 loads ballots' }
+        pwsh -NoProfile -File "$PSScriptRoot/../../extensions/workflow-gates/scripts/open-findings.ps1" -File $check *> $null; $LASTEXITCODE | Should -Be $open
+    }
+    It 'refuses a prompt for an earlier text of a step' {
+        $p = Get-Prompts; (Start-Agent ($p[0] -replace '-5-\w{6}-', '-5-')).out | Should -Match 'earlier text'
+        (Start-Agent ($p[0] -replace '-5-\w{6}-', '-5-abcdef-')).code | Should -Be 2
     }
     Context 'a check of finished code covers the product, filtered to the parts the item touches' {
         BeforeEach {
@@ -222,15 +243,18 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
             # Asked again at the same commit, the briefs are the same: nothing is run twice.
             (Invoke-Move $rev).code | Should -Be 0
             Save 'src/Nights/Other.cs' 'x' 'a fix'
-            $t = Round (Broken 'src/Nights/Merged.cs:2 written twice'); $first | Should -Match 'The last round was on commit'
+            $t = Round (Broken 'src/Nights/Merged.cs:2 written twice. NOT lost data and NOT a security or privacy hole, severe: no'); $first | Should -Match 'The last round was on commit'
             $t | Should -Match '## Leftovers\s+- \*\*minor\*\*[^\n]*written twice'; $t | Should -Match 'Open blockers: 0\s+Minor findings: 1'
             Save 'src/Nights/Other.cs' 'y' 'more'
-            Round (Broken 'src/Nights/Merged.cs:2 a privacy hole') | Should -Match 'Open blockers: 1'
+            Round (Broken 'src/Nights/Merged.cs:2 shows an address, severe: yes') | Should -Match 'Open blockers: 1'
             # That blocker is not fixed by a change elsewhere, and is not new.
             Save 'src/Nights/Other.cs' 'z' 'more still'
-            Round (Broken 'src/Nights/Merged.cs:2 still shown') | Should -Match 'Open blockers: 1'
+            Round (Broken 'src/Nights/Merged.cs:2 still shown, severe: no') | Should -Match 'Open blockers: 1'
             Save 'src/Nights/Now.cs' "a`nb" 'changes it'
-            Round (Broken 'src/Nights/Now.cs:1 new code') | Should -Match 'Open blockers: 1'
+            Round (Broken 'src/Nights/Now.cs:1 new code, severe: no') | Should -Match 'Open blockers: 1'
+            # One without its mark holds the item.
+            Save 'src/Nights/Other.cs' 'last' 'the last'
+            Round (Broken 'src/Nights/Merged.cs:3 no mark') | Should -Match 'Open blockers: 1'
         }
     }
     It 'records finished code only after the eight steps on that commit, with each broken rule a blocker' {

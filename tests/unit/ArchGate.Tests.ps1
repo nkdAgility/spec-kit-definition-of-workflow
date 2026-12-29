@@ -256,6 +256,24 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
             Save 'src/Nights/Other.cs' 'last' 'the last'
             Round (Broken 'src/Nights/Merged.cs:3 no mark') | Should -Match 'Open blockers: 1'
         }
+        It 'takes a finding for an earlier blocker by its lines, not its file, and remembers the blockers of every round' {
+            Save 'src/Nights/Merged.cs' ((1..40 | ForEach-Object { "line $_" }) -join "`n") 'longer'
+            Round (Broken 'src/Nights/Now.cs:1 the first, against src/Nights/Merged.cs:10-12, :30, severe: no') | Should -Match 'Open blockers: 1'
+            Save 'src/Nights/Other.cs' 'a' 'a fix'
+            Round (Broken 'src/Nights/Merged.cs:20 another fault, severe: no') | Should -Match 'Open blockers: 0\s+Minor findings: 1'
+            # Ten lines added at the top move the blocker of the first round from 10 to 20 and from 30 to 40.
+            Save 'src/Nights/Merged.cs' ((@(1..10 | ForEach-Object { "new $_" }) + @(1..40 | ForEach-Object { "line $_" })) -join "`n") 'moves the lines'
+            Round "Result: holds`nReason: r`nEvidence:`n- holds: docs/specs/rules.md:1 the rule`n- holds: src/Nights/Now.cs:1 x" | Should -Match 'Open blockers: 0'
+            Save 'src/Nights/Other.cs' 'b' 'more'
+            Round (Broken 'src/Nights/Merged.cs:25 found again, severe: no') | Should -Match 'Open blockers: 1'
+            Save 'src/Nights/Other.cs' 'c' 'more still'
+            Round (Broken 'src/Nights/Merged.cs:43 found again, severe: no') | Should -Match 'Open blockers: 1'
+            Save 'src/Nights/Other.cs' 'd' 'and more'
+            Round (Broken 'src/Nights/Merged.cs:10 where it was before, severe: no') | Should -Match 'Open blockers: 0\s+Minor findings: 1'
+            # Recorded again at the same commit, the rounds before it are kept.
+            (Invoke-Move $rev).code | Should -Be 0; Get-Content $file -Raw | Should -Match 'Open blockers: 0\s+Minor findings: 1'
+            @((Get-Content "$repo/.specify/manager/board-state.json" -Raw | ConvertFrom-Json).'9'.archReview.earlier).Count | Should -Be 5
+        }
     }
     It 'records finished code only after the eight steps on that commit, with each broken rule a blocker' {
         git -C $repo init -q -b main; git -C $repo -c user.name=t -c user.email=t@t commit -q --allow-empty -m a

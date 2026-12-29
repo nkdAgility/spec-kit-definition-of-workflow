@@ -267,3 +267,28 @@ Describe 'leftovers wait for the operator before the item closes' {
         ((Test-To $r 'Closed' $none).failures -join ' ') | Should -Match '- two'
     }
 }
+
+Describe 'escrow ends when a pull request of the item merges' {
+    BeforeEach {
+        $r = New-ItemRepo -State 'Validating' -Review "- **blocker** a.cs:1: wrong total`n`nOpen blockers: 1`nMinor findings: 0"
+        Set-StoredItemValue $r 12 'escrow' @{ words = 'escrow #12'; wp = 0; at = '2026-12-29T00:26:16.1003145Z' }
+        $review = "$r/.specify/reviews/blind-review.md"
+    }
+    It 'stands in a repo with no pull requests, and passes the blocker' { Get-ItemEscrow $r 12 | Should -Not -BeNullOrEmpty; Get-ReviewProblem $review $r 12 | Should -BeNullOrEmpty }
+    It '<why>' -ForEach @(
+        @{ why = 'ends when its branch merges in Validating, with no shift recorded'; prs = '[{"number":164,"headRefName":"topic/12-a-night"}]'; code = 0; end = '#164 has merged' }
+        @{ why = 'ends when the branch of a work package merges'; prs = '[{"number":165,"headRefName":"topic/12-wp2-a-night"}]'; code = 0; end = '#165 has merged' }
+        @{ why = 'ends when the branch checked out here merges'; prs = '[{"number":166,"headRefName":"work"}]'; code = 0; end = '#166 has merged' }
+        @{ why = 'does not count when GitHub cannot be read'; prs = ''; code = 1; end = 'could not be read' }
+        @{ why = 'stands when only other pull requests merge'; prs = '[{"number":1,"headRefName":"topic/123-x"},{"number":2,"headRefName":"chore/sync-12"}]'; code = 0; end = $null }
+        @{ why = 'stands when nothing has merged since'; prs = '[]'; code = 0; end = $null }
+    ) {
+        git -C $r remote add origin https://example.test/x.git; git -C $r checkout -q -b work
+        Mock gh -ModuleName Workflow { $global:LASTEXITCODE = $code; $prs }
+        if ($end) {
+            Get-ItemEscrow $r 12 | Should -BeNullOrEmpty; Get-EscrowEnd $r 12 | Should -Match $end
+            Get-ReviewProblem $review $r 12 | Should -Match "has 1 open blockers; escrow has ended: .*$end"
+        } else { Get-ItemEscrow $r 12 | Should -Not -BeNullOrEmpty; Get-ReviewProblem $review $r 12 | Should -BeNullOrEmpty }
+        Should -Invoke gh -ModuleName Workflow -ParameterFilter { "$args" -match 'merged:>=2026-12-29T00:26:16Z' }
+    }
+}

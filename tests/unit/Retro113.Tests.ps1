@@ -227,3 +227,42 @@ Describe 'the full tests run once, at the end' {
         if ($no) { $LASTEXITCODE | Should -Be 2; "$e" | Should -Match 'run-proof\.ps1' } else { $LASTEXITCODE | Should -Be 0 -Because "$e" }
     }
 }
+
+Describe 'each item is separate' {
+    BeforeAll {
+        # Item 7 on its own branch; #45 has an unmerged branch on GitHub and 8 is a sub-issue of 7.
+        function New-Two { $r = New-R
+            $b = Get-Content "$r/board.json" -Raw | ConvertFrom-Json -AsHashtable; $one = $b.items[0]
+            foreach ($n in 45, 8) { $x = $one.Clone(); $x.id = $n; $x.state = 'Building'; if ($n -eq 8) { $x.parent = 7 }; $b.items += $x }
+            $b | ConvertTo-Json -Depth 9 | Set-Content "$r/board.json"; git -C $r add -A; git -C $r commit -q -m board; git -C $r push -q origin main 2>$null
+            foreach ($n in 45, 8) { git -C $r checkout -q -b "topic/$n-x" main; New-Item -ItemType Directory -Force "$r/src" | Out-Null; "$n" | Set-Content "$r/src/f$n.cs"; git -C $r add -A; git -C $r commit -q -m "fix: item $n" -m "Refs #$n"; git -C $r push -q origin "topic/$n-x" 2>$null }
+            git -C $r branch -q copy topic/45-x; git -C $r checkout -q -b work main; Commit $r 'src/a.cs' 'mine'; git -C $r fetch -q; $r }
+        function Guard($r, $cmd) { $e = @{ tool_name = 'PowerShell'; cwd = $r; tool_input = @{ command = $cmd } } | ConvertTo-Json -Compress | pwsh -NoProfile -File (Join-Path $scripts 'guard.ps1') 2>&1; @{ code = $LASTEXITCODE; out = "$e" } }
+    }
+    It 'waiting on "<on>" for "<what>" is refused: <no>' -ForEach @(
+        @{ on = 'item #45'; what = 'its merge'; no = $true }
+        @{ on = 'ci'; what = '#45 to merge; then the tidy-up takes in its code'; no = $true }
+        @{ on = 'manager'; what = 'the go-ahead after #45'; no = $true }
+        @{ on = 'item #8'; what = 'its sub-issue'; no = $false }
+        @{ on = 'ci'; what = 'the checks of #7 to finish'; no = $false }
+        @{ on = 'slot'; what = 'a place in Building once #45 closes'; no = $false }
+        @{ on = 'ci'; what = 'pull request #177 to merge'; no = $false }
+    ) {
+        $o = Run (New-Two) 'wait.ps1' @('-Id', '7', '-On', $on, '-What', $what)
+        if ($no) { $o.code | Should -Be 1; $o.out | Should -Match 'never waits for another \(#45\)' } else { $o.code | Should -Be 0 -Because $o.out }
+    }
+    It 'the guard refuses to bring in or push another item''s work, and allows main and its own' {
+        $r = New-Two; $sha = "$(git -C $r rev-parse copy)"
+        foreach ($c in 'git merge origin/topic/45-x --no-edit', 'git fetch -q; git pull origin topic/45-x', 'git fetch origin topic/45-x && git merge FETCH_HEAD', 'git merge copy', "git cherry-pick $sha", 'git rebase copy', 'git checkout origin/topic/45-x -- src/f45.cs') { $o = Guard $r $c; $o.code | Should -Be 2 -Because $c; $o.out | Should -Match '#45' }
+        foreach ($c in 'git merge origin/main', 'git merge origin/topic/8-x', 'git checkout -b topic/7-x', 'git log origin/topic/45-x', 'git merge --abort', 'git merge origin/main -m "after topic/45-x"', 'git push origin HEAD:topic/7-x') { $o = Guard $r $c; $o.code | Should -Be 0 -Because "$c $($o.out)" }
+        git -C $r merge -q copy --no-edit
+        foreach ($c in 'git push origin HEAD:topic/7-x', 'gh pr create --draft') { $o = Guard $r $c; $o.code | Should -Be 2 -Because $c; $o.out | Should -Match 'unmerged work: #45' }
+        $o = Run $r 'open-pr.ps1'; $o.code | Should -Be 1; $o.out | Should -Match 'nothing was pushed: this branch carries another item''s unmerged work: #45'
+    }
+    It 'sees the worker''s own run when a workflow step wrote its transcript last' {
+        $r = New-Two; $t = "$r/.t"; New-Item -ItemType Directory -Force $t | Out-Null
+        '{"type":"user","toolUseResult":{"backgroundTaskId":"b1"},"message":{"content":[]}}' | Set-Content "$t/chat.jsonl"; '{"type":"user","message":{"content":"step"}}' | Set-Content "$t/step.jsonl"
+        (Get-Item "$t/chat.jsonl").LastWriteTime = (Get-Date).AddMinutes(-2)
+        $o = Run $r 'wait.ps1' @('-Id', '7', '-On', 'self', '-What', 'the workflow run'); $o.code | Should -Be 0 -Because $o.out
+    }
+}

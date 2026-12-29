@@ -61,15 +61,15 @@ Describe 'a review of the diff counts blockers, not findings' {
         $r = New-ItemRepo -Review "Not read: none`n`nOpen blockers: 0`nMinor findings: 0"
         (Invoke-In $r 'review-done.ps1' @('-Record')).code | Should -Be 0
     }
-    It 'makes the first review complete, later ones the changes only, and stops after two rounds of fixes' {
+    It 'gives every review the same parts of the product, and stops after two rounds of fixes' {
         $r = New-ItemRepo -Review "- **blocker** a.cs:1: wrong total`n`nOpen blockers: 1`nMinor findings: 0"
-        $first = git -C $r rev-parse HEAD
+        git -C $r add specs; git -C $r commit -q -m "One`n`nRefs #12"; $first = git -C $r rev-parse HEAD
         Invoke-In $r 'review-done.ps1' @('-Brief') | Out-Null
         Get-Content "$r/.specify/reviews/review-inputs.md" -Raw | Should -Match 'This is the first review'
         (Invoke-In $r 'review-done.ps1' @('-Record')).out | Should -Not -Match 'two rounds'
         git -C $r commit -q --allow-empty -m fix1
         Invoke-In $r 'review-done.ps1' @('-Brief') | Out-Null
-        Get-Content "$r/.specify/reviews/review-inputs.md" -Raw | Should -Match "later review[\s\S]*git diff $first\.\.HEAD"
+        Get-Content "$r/.specify/reviews/review-inputs.md" -Raw | Should -Match "later review: it covers all the parts listed[\s\S]*the parts this item touches[\s\S]*- specs/12-x/: item\.md, spec\.md[\s\S]*git diff $first\.\.HEAD shows"
         "- **blocker** a.cs:1: wrong total`n`nOpen blockers: 1`nMinor findings: 0$read" | Set-Content "$r/.specify/reviews/blind-review.md"
         (Invoke-In $r 'review-done.ps1' @('-Record')).out | Should -Not -Match 'two rounds'
         git -C $r commit -q --allow-empty -m fix2

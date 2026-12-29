@@ -191,6 +191,48 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
         $p[0..6] | ForEach-Object { Add-Step $_ }; (Invoke-Move $int).out | Should -Match '1 of the 8'
         Add-Step $p[7]; (Invoke-Move $int).code | Should -Be 0; Get-Content $check -Raw | Should -Match 'Open findings: 0'
     }
+    Context 'a check of finished code covers the product, filtered to the parts the item touches' {
+        BeforeEach {
+            $c = Get-Content "$PSScriptRoot/../../extensions/workflow-gates/workflow/workflow.default.json" -Raw | ConvertFrom-Json -AsHashtable; $c.board = @{ adapter = 'file'; path = 'board.json' }; $c.docsRoot = 'docs/specs'; $c.productPaths = @('src/')
+            $c | ConvertTo-Json -Depth 20 | Set-Content "$repo/.specify/memory/workflow.json"
+            "chat/`nchat.jsonl`n.specify/" | Set-Content "$repo/.gitignore"
+            function G { git -C $repo -c user.name=t -c user.email=t@t @args 2>&1 | Out-Null }
+            function Save([string]$File, [string]$Text, [string]$Message) { New-Item -ItemType Directory -Force (Split-Path "$repo/$File") | Out-Null; $Text | Set-Content "$repo/$File"; G add -A; G commit -m $Message }
+            G init -b main; G add -A; G commit -m start
+            Save 'src/Nights/Merged.cs' "a`nb`nc" "The first pull request (#20)`n`nRefs #9"
+            Save 'src/Nights/Theirs.cs' "a`nb`nc" "Another item's`n`nRefs #91, and see #9"
+            G update-ref refs/remotes/origin/main HEAD
+            G checkout -b work; Save 'src/Nights/Now.cs' "a`nb`nc" 'this pull request'
+            New-Item -ItemType Directory -Force "$repo/.specify/items", "$repo/.specify/reviews" | Out-Null; '{"number":9}' | Set-Content "$repo/.specify/items/current.json"
+            $rev = 'pwsh arch.ps1 -Reviewed -Item 9'; $file = "$repo/.specify/reviews/arch-review-9.md"
+            function Brief([string]$Prompt) { Get-Content (Join-Path $repo ([regex]::Match($Prompt, '\S+\.md').Value)) -Raw }
+            function Round([string]$Report) { $p = Get-Prompts (Invoke-Move $rev).out; $p.Count | Should -Be 8; $script:first = Brief $p[5]
+                $p[0..6] | ForEach-Object { Add-Step $_ }; Add-Step $p[7] -Report $Report -Open 'src/Nights/Merged.cs', 'src/Nights/Now.cs', 'docs/specs/rules.md'
+                $m = Invoke-Move $rev; $m.code | Should -Be 0 -Because $m.out
+                pwsh -NoProfile -File "$PSScriptRoot/../../extensions/workflow-gates/scripts/arch.ps1" -Reviewed -Item 9 -Root $repo 2>&1 | Out-Null; Get-Content $file -Raw }
+            function Broken([string]$Line) { "Result: broken`nReason: r`nEvidence:`n- broken: $Line`n- holds: docs/specs/rules.md:1 the rule`n- holds: src/Nights/Now.cs:1 x" }
+        }
+        It 'lists what its merged pull requests changed too, and nothing of another item' {
+            $t = Brief (Get-Prompts (Invoke-Move $rev).out)[5]
+            $t | Should -Match '- src/Nights/: Merged\.cs, Now\.cs\r?\n'; $t | Should -Not -Match 'Theirs|already so on main'
+            $t | Should -Match 'Check the whole product, filtered to the parts this item touches'; $t | Should -Not -Match 'The last round was on'
+        }
+        It 'after the first round, holds the item for a new finding only in changed code or for lost data, security or privacy' {
+            Round (Broken 'src/Nights/Now.cs:1 the first') | Should -Match '\*\*blocker\*\*[^\n]*the first[\s\S]*Open blockers: 1'
+            # Asked again at the same commit, the briefs are the same: nothing is run twice.
+            (Invoke-Move $rev).code | Should -Be 0
+            Save 'src/Nights/Other.cs' 'x' 'a fix'
+            $t = Round (Broken 'src/Nights/Merged.cs:2 written twice'); $first | Should -Match 'The last round was on commit'
+            $t | Should -Match '## Leftovers\s+- \*\*minor\*\*[^\n]*written twice'; $t | Should -Match 'Open blockers: 0\s+Minor findings: 1'
+            Save 'src/Nights/Other.cs' 'y' 'more'
+            Round (Broken 'src/Nights/Merged.cs:2 a privacy hole') | Should -Match 'Open blockers: 1'
+            # That blocker is not fixed by a change elsewhere, and is not new.
+            Save 'src/Nights/Other.cs' 'z' 'more still'
+            Round (Broken 'src/Nights/Merged.cs:2 still shown') | Should -Match 'Open blockers: 1'
+            Save 'src/Nights/Now.cs' "a`nb" 'changes it'
+            Round (Broken 'src/Nights/Now.cs:1 new code') | Should -Match 'Open blockers: 1'
+        }
+    }
     It 'records finished code only after the eight steps on that commit, with each broken rule a blocker' {
         git -C $repo init -q -b main; git -C $repo -c user.name=t -c user.email=t@t commit -q --allow-empty -m a
         New-Item -ItemType Directory -Force "$repo/.specify/items" | Out-Null; '{"number":9}' | Set-Content "$repo/.specify/items/current.json"

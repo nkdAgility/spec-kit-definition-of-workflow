@@ -112,6 +112,10 @@ Every line of evidence names a file and line that the checker opened. A line tha
 
 All eight steps run on each proposal before it goes to the operator, again once it is in the docs, and on finished code before review. Questions, go-aheads and messages do not start them. An architecture opinion given in chat says that it has not been checked. No proposal passes with a rule broken, and in finished code each broken rule is a blocker.
 
+Every check covers the whole product, filtered to the parts this item touches. Those parts are everything the item has changed since it started, in every pull request, merged or not, and all other code, screens and docs that hold the same rule, name or data, or that use what it changed. Every round has this same scope.
+
+From the second round on, a new finding in code that has not changed since the last round is a blocker only if it is lost data or a security or privacy hole. Any other goes on the leftovers list once, for the operator to decide.
+
 ## Output Done: we built it right
 
 1. Up to date with `main`.
@@ -123,7 +127,7 @@ All eight steps run on each proposal before it goes to the operator, again once 
 
    Before the pull request is marked ready, the item's folder and every temporary workflow file (`.specify/bugs/`, `.specify/assessments/`, `.specify/reviews/`, `.specify/wkr/`) are removed in the same change, so nothing temporary reaches `main`.
 5. The architecture check has no open findings.
-6. The blind review and the eight architecture steps, run on the diff, have no open blockers. Minor findings are listed in the completion report and never hold a merge. The reviewer sees only the diff, the item and the rules. There is one review per head commit.
+6. The blind review and the eight architecture steps, run on the whole product filtered to the parts this item touches, have no open blockers. Minor findings are listed in the completion report and never hold a merge. The reviewer sees only the product, the item and the rules, never the worker's reasoning. There is one review per head commit.
 7. The completion report says what was done, how it was tested, and what was not done.
 8. It works on the real system: the end-to-end scenarios the spec names pass in the merge queue, on the combined result.
 9. The operator has approved, together, every small change made to the spec while building. A small change made for a good reason does not stop the work. A change is small when the scope and outcome stay as approved, every acceptance check still stands, and it changes no permanent name, data contract or rule for who can see or do what. Any change they reject is put back.

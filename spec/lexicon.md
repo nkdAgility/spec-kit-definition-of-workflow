@@ -39,4 +39,4 @@ Where the two disagree, that is a question for the operator. Use the term here, 
 - **Operator (the operator):** decides, approves, and runs the commands reserved for him (`operatorOnly`).
 - **MANAGER (`MANAGER-<repo>`):** runs one repo's board and owns its system: it pulls items, starts and checks on workers, and keeps the repo's own workflow, hooks and rule text. It never does an item's work. A change to the shared workflow (nkda-speckit) goes through `MANAGER-PROCESS-SPECKIT`, the manager of nkda-speckit.
 - **WKR (worker):** one chat that delivers one or more work packages, in its own worktree and branch.
-- **Blind reviewer:** a reviewer that sees only the diff, the item and the rules, never the worker's reasoning.
+- **Blind reviewer:** a reviewer that sees only the product, the item and the rules, never the worker's reasoning.

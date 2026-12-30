@@ -95,3 +95,20 @@ Describe 'a worktree is never used for another item' {
         '{"number":1,"session":"mine"}' | Set-Content "$b/w1/.specify/items/worker.json"; (Invoke-Guard (Edit-In "$b/w1" 'mine')).out | Should -Not -Match 'never used for another item'
     }
 }
+
+Describe 'the states of many items are read at once' {
+    BeforeAll {
+        $script:ad = New-GitHubBoardAdapter -Repo 'o/r' -States @('Building', 'Closed') -StateField 'S' -DoneState 'Closed' -EntryState 'Proposed'
+        # gh answers with this, notes that it was asked, and fails, as it does when one number has no item.
+        function Set-Answer([string]$Json) { "Add-Content '$TestDrive/asked' 1`n'$Json'`nexit 1" | Set-Content "$bin/ghstub.ps1"; Remove-Item "$TestDrive/asked" -ErrorAction Ignore }
+    }
+    AfterAll { "'[]'" | Set-Content "$bin/ghstub.ps1" }
+    It 'in one request, with each parent, whether or not a number has an item' {
+        Set-Answer '{"data":{"repository":{"i1":{"number":1,"title":"a","state":"OPEN","parent":{"number":7},"status":null,"issueFieldValues":{"nodes":[{},{"name":"Building","field":{"name":"S"}}]}},"i2":{"number":2,"title":"b","state":"CLOSED","parent":null,"status":null,"issueFieldValues":{"nodes":[]}},"i3":{},"i4":null}},"errors":[{"type":"NOT_FOUND","message":"none"}]}'
+        $s = & $ad.GetStates @('1', '2', '3', '4', '0')
+        @(Get-Content "$TestDrive/asked").Count | Should -Be 1; $s.Count | Should -Be 2; $s['1'].state | Should -Be 'Building'; $s['1'].parent | Should -Be 7; $s['2'].state | Should -Be 'Closed'
+    }
+    It 'and an answer that cannot be read is never taken for no items' -ForEach @(@{ a = ''; why = 'could not be read' }, @{ a = '{"data":{"repository":{"i1":null}},"errors":[{"type":"RATE_LIMITED","message":"slow down"}]}'; why = 'slow down' }) {
+        Set-Answer $a; { & $ad.GetStates @('1') } | Should -Throw "*board read failed*$why*"
+    }
+}

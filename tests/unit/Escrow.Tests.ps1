@@ -291,6 +291,16 @@ Describe 'escrow ends when a pull request of the item merges' {
         Set-StoredItemValue $r 12 'escrow' @{ words = 'escrow #12'; wp = 0; at = '2026-12-29T00:26:16.1003145Z' }
         $review = "$r/.specify/reviews/blind-review.md"
     }
+    It 'covers the move to In review after the merge, and ends with that move or with code not on main' {
+        git -C $r remote add origin https://example.test/x.git; git -C $r checkout -q -b topic/12-x; $head = "$(git -C $r rev-parse HEAD)"
+        Mock gh -ModuleName Workflow { $global:LASTEXITCODE = 0; "[{""number"":182,""headRefName"":""topic/12-x"",""headRefOid"":""$head""}]" }
+        Get-ItemEscrow $r 12 | Should -Not -BeNullOrEmpty; Get-ReviewProblem $review $r 12 | Should -BeNullOrEmpty
+        'new' | Set-Content "$r/new.cs"; git -C $r add new.cs; git -C $r -c user.name=t -c user.email=t@t commit -q -m later
+        Get-EscrowEnd $r 12 | Should -Match '#182 has merged'
+        git -C $r reset -q --hard $head; Get-ItemEscrow $r 12 | Should -Not -BeNullOrEmpty
+        Set-StoredItemValue $r 12 'moves' @(@{ from = 'Building'; to = 'In review'; shift = 'OutputDone'; at = '2026-12-30T01:00:00Z' })
+        Get-EscrowEnd $r 12 | Should -Match '#182 has merged'
+    }
     It 'stands in a repo with no pull requests, and passes the blocker' { Get-ItemEscrow $r 12 | Should -Not -BeNullOrEmpty; Get-ReviewProblem $review $r 12 | Should -BeNullOrEmpty }
     It '<why>' -ForEach @(
         @{ why = 'ends when its branch merges in Validating, with no shift recorded'; prs = '[{"number":164,"headRefName":"topic/12-a-night"}]'; code = 0; end = '#164 has merged' }

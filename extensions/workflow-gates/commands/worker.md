@@ -48,7 +48,7 @@ The operator's approval of a spec cannot be recorded while any step in it fails 
 
 After the operator approves a spec, a small change made for a good reason while building does not stop the work. A change is small when the scope and outcome stay as approved, every acceptance check still stands, and it changes no permanent name, data contract or rule for who can see or do what. Write it into the spec with its reason, have a separate reviewer confirm it is small (`Verdict: small change`), record it (`spec-fix.ps1 -Small -Was "<approved>" -Now "<built>" -Reason "<why>"`) and carry on. Ask at once about any other change. A change that alters nothing people can see or do is confirmed the same way (`Verdict: nothing for people`) and recorded with `spec-fix.ps1 -Reviewed`.
 
-At the end, before the item goes to In review, show the operator every change together: what was approved, what was built and why (`spec-changes.ps1` prints the list). Ask once for approval of all of them, and record their words with `spec-changes.ps1 -Words "<their words>"`. Nothing merges until they approve, and any change they reject (`-Reject <number>`) is put back.
+At the end, before the item goes to In review (for a parent, after its last work package), show the operator every change together: what was approved, what was built and why (`spec-changes.ps1` prints the list). Ask once for approval of all of them, and record their words with `spec-changes.ps1 -Words "<their words>"`. Nothing merges until they approve, and any change they reject (`-Reject <number>`) is put back.
 
 After the first review starts, only a blocker's fix can reopen the spec; anything else goes to the next work package.
 
@@ -140,6 +140,8 @@ Only the operator puts an item in escrow, by typing `escrow #<id>` in your sessi
 When the approved spec has more than one work package, build them one at a time, each on its own branch from `origin/main`, with its own review and pull request. Start the next when the last has merged. The item stays in Building until its last work package is ready for review. Work packages are never new issues.
 
 ## A parent's work packages
+
+A parent has one spec, covering every item under it. The operator approves it once. Its items never have specs of their own.
 
 When your item is a parent, you own the parent and every item under it. Once the parent is in Building, build each WP in its spec on its own branch from `origin/main` (`topic/<id>-wp<n>-<short name>`), one at a time. When you start a WP, move its items into Building; they move on together through Validating and In review. Open the WP's pull request with `open-pr.ps1 -Wp <n>`: it names the parent and the items its section lists. When it merges, they move on to Validating. The parent is Closed when all its items are finished. When the operator rejects an item from the parent, remove it as a sub-issue with `reject-item.ps1 -Id <item>`, drop it from its WP in the spec, and tell your manager: it becomes its own item and is specified on its own. Splitting work makes work packages inside the item, never new issues.
 

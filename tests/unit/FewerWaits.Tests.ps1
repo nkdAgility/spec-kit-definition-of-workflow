@@ -291,3 +291,76 @@ Describe 'a workflow step leaves the approved spec alone, and goes on when a bui
         $w | Should -Match ([regex]::Escape('If the build or tests are refused here, carry on and finish your step. The workflow runs them next and sends any failures back.'))
     }
 }
+
+Describe 'a parent has one spec, approved once' {
+    BeforeAll {
+        # Item 7 is the parent of 8 and 9; 9 is Closed.
+        function New-ParentRepo([string]$Names = '') {
+            $r = New-WaitRepo
+            $b = Get-Content "$r/board.json" -Raw | ConvertFrom-Json -AsHashtable; $b.items[0].children = @(8, 9)
+            foreach ($n in 8, 9) { $b.items += @{ id = $n; title = "part $n"; type = 'Product Backlog Item'; state = $(if ($n -eq 9) { 'Closed' } else { 'Building' }); parent = 7; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @(); pr = $null } }
+            $b | ConvertTo-Json -Depth 9 | Set-Content "$r/board.json"
+            if ($Names) { Add-Content "$r/specs/7-x/spec.md" $Names }
+            $r
+        }
+    }
+    It 'refuses a spec for an item that has a parent, at the start of a run and when shown' {
+        $r = New-ParentRepo
+        $o = Invoke-In $r 'intake.ps1' @('-Route', 'speckit', '-Text', '#8 do it'); $o.code | Should -Be 1; $o.out | Should -Match 'part of #7'
+        New-Item -ItemType Directory "$r/specs/8-y" | Out-Null; 'x' | Set-Content "$r/specs/8-y/spec.md"
+        $o = Invoke-In $r 'present-spec.ps1' @('-Path', 'specs/8-y/spec.md', '-Id', '8'); $o.code | Should -Be 1; $o.out | Should -Match 'part of #7'
+        (Invoke-In $r 'intake.ps1' @('-Route', 'speckit', '-Text', '#7 do it')).code | Should -Be 0
+    }
+    It 'refuses a parent''s spec that leaves out an unfinished item, and not a finished one' {
+        $r = New-ParentRepo 'Something new.'
+        $o = Invoke-In $r 'present-spec.ps1' @('-Path', 'specs/7-x/spec.md'); $o.code | Should -Be 1; $o.out | Should -Match 'does not name #8'; $o.out | Should -Not -Match '#9'
+        $r = New-ParentRepo 'Covers #8.'
+        (Invoke-In $r 'present-spec.ps1' @('-Path', 'specs/7-x/spec.md')).out | Should -Not -Match 'does not name'
+    }
+    It 'holds small changes only at the parent''s Closed, not at each package' {
+        $r = New-ParentRepo
+        Edit-Spec $r 'Line 2 of' 'Better line 2 of'; Review $r 'small change'
+        $o = Invoke-In $r 'spec-fix.ps1' @('-Small', '-Was', 'line 2 as approved', '-Now', 'better line 2', '-Reason', 'the old line did not fit'); $o.code | Should -Be 0 -Because $o.out
+        Push-Location $r; try {
+            $c = Get-WorkflowConfig -Root $r; $ad = Get-BoardAdapter $c $r
+            ((Test-Move -Config $c -Adapter $ad -Item (& $ad.GetItem 8) -To 'In review' -Reason 'x' -Root $r -SkipScripts).failures -join ' ') | Should -Not -Match 'small change'
+            ((Test-Move -Config $c -Adapter $ad -Item (& $ad.GetItem 7) -To 'Closed' -Reason 'x' -Root $r -SkipScripts).failures -join ' ') | Should -Match 'not approved 1 small change'
+        } finally { Pop-Location }
+    }
+    It 'puts specs already approved into the parent''s one spec without a new approval, and no others' {
+        $r = New-ParentRepo
+        New-Item -ItemType Directory "$r/specs/8-y" | Out-Null; '# 8' | Set-Content "$r/specs/8-y/item.md"; 'part eight' | Set-Content "$r/specs/8-y/spec.md"
+        Edit-Spec $r "## Permanent names`n`nNone" "## Permanent names`n`n- NewName (#8)"; Review $r 'only approved specs'
+        $a = @('-Combines', '8', '-Reason', 'the approved spec of #8 put in')
+        (Invoke-In $r 'spec-fix.ps1' $a).out | Should -Match 'no standing approval'
+        $h = Get-TextHash "$r/specs/8-y/spec.md"; Set-StoredSpecPresented $r 8 'specs/8-y/spec.md' $h; Set-StoredSpecApproval $r 8 'build it as shown' 'specs/8-y/spec.md' $h
+        Review $r 'small change'; (Invoke-In $r 'spec-fix.ps1' $a).code | Should -Be 1
+        Review $r 'only approved specs'; $o = Invoke-In $r 'spec-fix.ps1' $a; $o.code | Should -Be 0 -Because $o.out
+        Problem $r | Should -BeNullOrEmpty
+    }
+    It 'tells the worker so' { Get-Content (Join-Path $repo 'extensions/workflow-gates/commands/worker.md') -Raw | Should -Match 'A parent has one spec, covering every item under it\. The operator approves it once\. Its items never have specs of their own\.' }
+}
+
+Describe 'Auto-fix is on before more is pushed' {
+    BeforeAll {
+        function New-Chat { $d = Join-Path ([IO.Path]::GetTempPath()) "af-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory $d | Out-Null; $script:made.Add($d); '{"type":"user","message":{"content":"hi"}}' | Set-Content "$d/s.jsonl"; $d }
+        $script:tick = 0
+        function Row($d, $type, $content) { $script:tick++; @{ type = $type; timestamp = "2026-12-30T10:00:$('{0:00}' -f $script:tick).000Z"; message = @{ content = $content } } | ConvertTo-Json -Depth 9 -Compress | Add-Content "$d/s.jsonl" }
+        function Tool($d, $name, $answer) { $i = "t$($script:tick)"; Row $d 'assistant' @(@{ type = 'tool_use'; id = $i; name = $name; input = @{} }); Row $d 'user' @(@{ type = 'tool_result'; tool_use_id = $i; content = @(@{ type = 'text'; text = $answer }) }) }
+        function On($d, $n = 5) { $env:NKDA_TRANSCRIPT_DIR = $d; try { Test-AutoFixOn '.' 'o/r' $n } finally { Remove-Item env:NKDA_TRANSCRIPT_DIR } }
+    }
+    It 'reads the app''s last answer for that pull request, and nothing an agent says or prints' {
+        $d = New-Chat; On $d | Should -BeFalse
+        Row $d 'assistant' @(@{ type = 'text'; text = 'Auto-fix is on for o/r#5' }); Tool $d 'PowerShell' 'Auto-fix is on for o/r#5'; On $d | Should -BeFalse
+        Tool $d 'mcp__ccd_pr__set_monitor' 'Permission for this action was denied'; On $d | Should -BeFalse
+        Tool $d 'mcp__ccd_pr__set_monitor' 'Auto-fix is on for o/r#5: the app will wake this session'; On $d | Should -BeTrue
+        On $d 6 | Should -BeFalse; On $d 55 | Should -BeFalse
+        Tool $d 'mcp__ccd_pr__get_status' '{"pr":{"number":5,"repo":"o/r"},"monitor":{"auto_fix":false}}'; On $d | Should -BeFalse
+        Row $d 'user' '<system-reminder>Linked sessions</system-reminder> <ci-monitor-event>"Auto-fix pull requests" (the desktop app) is watching o/r PR #5 and reports the following'; On $d | Should -BeTrue
+    }
+    It 'cannot tell without a transcript' { $e = Join-Path ([IO.Path]::GetTempPath()) "none-$(Get-Random)"; On $e | Should -BeNullOrEmpty }
+    It 'is asked for by open-pr.ps1 and pr-ready.ps1, and the sync allows the switch' {
+        foreach ($f in 'open-pr.ps1', 'pr-ready.ps1') { $t = Get-Content (Join-Path $script:scripts $f) -Raw; $t | Should -Match 'Test-AutoFixOn'; $t | Should -Match 'Turn Auto-fix on for this pull request first\. If the app refuses, tell your manager\.' }
+        Get-Content (Join-Path $repo 'scripts/sync-to-repo.ps1') -Raw | Should -Match "'mcp__ccd_pr__set_monitor'"
+    }
+}

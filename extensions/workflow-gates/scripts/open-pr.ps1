@@ -51,6 +51,12 @@ if ($LASTEXITCODE -ne 0) { Write-Error "could not list the open pull requests to
 $local = git symbolic-ref --short -q HEAD 2>$null
 $other = @(Get-OtherItemPrs @($pulls) $id $head | Where-Object { $Wp -or "$($_.head.ref)" -ne "$local" })
 if ($other) { Write-Error "#$id already has an open pull request on another branch: $(($other | ForEach-Object { "#$($_.number) ($($_.head.ref))" }) -join ', '). One item has one PR: close it, or work on its branch."; exit 1 }
+# Nothing more is pushed to an open pull request until the app says Auto-fix is on for it.
+$mine = @($pulls | Where-Object { $_ -and "$($_.head.ref)" -eq $head }) | Select-Object -First 1
+if ($mine) {
+    $afRepo = "$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>$null)".Trim()
+    if ((Test-AutoFixOn '.' $afRepo ([int]$mine.number)) -eq $false) { Write-Error "Turn Auto-fix on for this pull request first. If the app refuses, tell your manager. Nothing was pushed."; exit 1 }
+}
 # Work committed on the local main and not on GitHub is another chat's: it never travels in an item's pull request.
 $notMine = @(git rev-list --no-merges origin/main..HEAD 2>$null)
 if ($notMine.Count -and (git rev-parse -q --verify refs/heads/main 2>$null)) {

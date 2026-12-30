@@ -596,6 +596,24 @@ Describe 'the turn-start hook runs next.ps1 in a worker''s checkout (#37)' {
     }
 }
 
+Describe 'hooks start without the user''s PowerShell profile' {
+    It 'names hook.py, never a ps script, for each hook' {
+        foreach ($c in 'guard', 'auto-advance', 'name-session', 'next-step') {
+            $t = Get-Content (Join-Path $script:scripts "../commands/$c.md") -Raw
+            $t | Should -Match '(?m)^  py: scripts/hook\.py [\w-]+\.ps1 \d+\s*$' -Because $c; $t | Should -Not -Match '(?m)^  ps:' -Because $c
+        }
+    }
+    It 'passes the input, output and exit code on, and stops at its time limit: the guard blocks, any other lets go' {
+        $d = Join-Path $TestDrive 'hook'; New-Item -ItemType Directory $d | Out-Null; Copy-Item (Join-Path $script:scripts 'hook.py') $d
+        '$i = [Console]::In.ReadToEnd().Trim(); "got $i $([Environment]::GetCommandLineArgs() -contains ''-NoProfile'')"; [Console]::Error.WriteLine(''why''); exit 2' | Set-Content "$d/echo.ps1"
+        $o = 'caf' + [char]0xe9 | python3 "$d/hook.py" echo.ps1 20 2>"$d/err"; $LASTEXITCODE | Should -Be 2; "$o" | Should -Match '^got caf.+ True$'; Get-Content "$d/err" -Raw | Should -Match 'why'
+        'Start-Sleep 60' | Set-Content "$d/guard.ps1"; Copy-Item "$d/guard.ps1" "$d/next-hook.ps1"
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        '{}' | python3 "$d/hook.py" guard.ps1 2 2>$null; $LASTEXITCODE | Should -Be 2
+        '{}' | python3 "$d/hook.py" next-hook.ps1 2 2>$null; $LASTEXITCODE | Should -Be 0
+        $sw.Elapsed.TotalSeconds | Should -BeLessThan 25
+    }
+}
 Describe 'gate text is never a question or a list of choices (#397)' {
     It 'Get-GateTextProblem passes a statement with the closing line, code, links and answered clarifications' {
         $ok = "# Spec`nThe export writes one file per run.`n- Q: which folder → A: out/`nSee https://x.test/a?b=1 and ``Get-Thing -Path a?``.`n``````n if (x?) {}`n```````nAccept as written, or tell me what to adjust."

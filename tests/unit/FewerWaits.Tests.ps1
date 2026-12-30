@@ -364,3 +364,55 @@ Describe 'Auto-fix is on before more is pushed' {
         Get-Content (Join-Path $repo 'scripts/sync-to-repo.ps1') -Raw | Should -Match "'mcp__ccd_pr__set_monitor'"
     }
 }
+
+Describe 'a worker builds to the approved design and docs' {
+    BeforeAll {
+        # Item 7 is the parent of 8 (Building) and 9 (Closed).
+        function New-Work {
+            $r = New-WaitRepo; $b = Get-Content "$r/board.json" -Raw | ConvertFrom-Json -AsHashtable; $b.items[0].children = @(8, 9)
+            foreach ($n in 8, 9) { $b.items += @{ id = $n; title = "part $n"; type = 'Product Backlog Item'; state = $(if ($n -eq 9) { 'Closed' } else { 'Building' }); parent = 7; tags = @(); createdAt = '2026-11-01T00:00:00Z'; body = ''; comments = @(); pr = $null } }
+            $b | ConvertTo-Json -Depth 9 | Set-Content "$r/board.json"; $r
+        }
+        function Set-ItemState($r, $n, $s) { $b = Get-Content "$r/board.json" -Raw | ConvertFrom-Json -AsHashtable; ($b.items | Where-Object { $_.id -eq $n }).state = $s; $b | ConvertTo-Json -Depth 9 | Set-Content "$r/board.json" }
+        function Dev($r, [string[]]$a) { Invoke-In $r 'deviation.ps1' $a }
+        function Why($r, $n, $to) { $c = Get-WorkflowConfig -Root $r; $ad = Get-BoardAdapter $c $r; Push-Location $r; try { (Test-Move -Config $c -Adapter $ad -Item (& $ad.GetItem $n) -To $to -Reason 'x' -Root $r -SkipScripts).failures -join ' ' } finally { Pop-Location } }
+        $script:one = @('-Add', '-Id', '8', '-From', 'design', '-Was', 'five names', '-Now', 'three names', '-Reason', 'the API returns three')
+    }
+    It 'records a deviation with its technical reason, and holds nothing but the close of all of the work' {
+        $r = New-Work
+        (Dev $r ($one | Select-Object -SkipLast 2)).out | Should -Match '-Reason is missing'
+        $o = Dev $r $one; $o.code | Should -Be 0 -Because $o.out; $o.out | Should -Match 'deviation 1 of #7'
+        Why $r 8 'In review' | Should -Not -Match 'deviation'; Why $r 8 'Closed' | Should -Not -Match 'deviation'
+        Why $r 7 'Closed' | Should -Match 'the designer has not approved deviation\(s\) 1'
+    }
+    It 'is answered by its owner, once every work package is built' {
+        $r = New-Work; Dev $r $one | Out-Null
+        (Dev $r @('-Id', '7', '-Approve', '1', '-As', 'architect')).out | Should -Match 'is the designer''s to answer'
+        (Dev $r @('-Id', '7', '-Approve', '1', '-As', 'designer')).out | Should -Match 'not finished yet \(#8 is in Building\)'
+        Set-ItemState $r 8 'In review'
+        (Dev $r @('-Id', '7', '-Reject', '1', '-As', 'designer')).out | Should -Match 'say why'
+        (Dev $r @('-Id', '7', '-Reject', '1', '-As', 'designer', '-Why', 'five fit')).code | Should -Be 0; Why $r 7 'Closed' | Should -Match 'deviation\(s\) 1'
+        (Dev $r @('-Id', '7', '-Approve', '1', '-As', 'designer')).code | Should -Be 0; Why $r 7 'Closed' | Should -Not -Match 'deviation'
+    }
+    It 'holds the close of an item with no parent too' {
+        $r = New-WaitRepo; Dev $r @('-Add', '-From', 'docs', '-Was', 'a', '-Now', 'b', '-Reason', 'c') | Out-Null
+        Why $r 7 'Closed' | Should -Match 'the architect has not approved'; Why $r 7 'In review' | Should -Not -Match 'deviation'
+    }
+    It 'the guard lets only that chat answer: <title> as <as>' -ForEach @(@{ title = 'DESIGNER - x'; as = 'designer'; ok = $true }, @{ title = 'DESIGNER - x'; as = 'architect'; ok = $false }, @{ title = 'ARCHITECT - x'; as = 'architect'; ok = $true }, @{ title = '[PBI#7][Building] - a - b'; as = 'designer'; ok = $false }) {
+        $r = New-WaitRepo; @{ type = 'custom-title'; customTitle = $title } | ConvertTo-Json -Compress | Set-Content "$r/.t/s.jsonl"
+        $o = @{ tool_name = 'PowerShell'; cwd = $r; transcript_path = "$r/.t/s.jsonl"; tool_input = @{ command = "pwsh -NoProfile -File .specify/extensions/workflow-gates/scripts/deviation.ps1 -Id 7 -Approve 1 -As $as" } } | ConvertTo-Json -Compress | pwsh -NoProfile -File (Join-Path $scripts 'guard.ps1') 2>&1
+        if ($ok) { "$o" | Should -Not -Match 'a deviation is approved' } else { $LASTEXITCODE | Should -Be 2; "$o" | Should -Match 'a deviation is approved or rejected only by' }
+    }
+    It 'tells the reviewers which there are, and that any other is a blocker' {
+        $r = New-Work; Get-DeviationBrief $r 7 | Should -Match 'design and docs: none\. Anything built differently'
+        Dev $r $one | Out-Null; Get-DeviationBrief $r 7 | Should -Match '1\. Approved: five names Built: three names Technical reason: the API returns three'
+        '{"number":8}' | Set-Content "$r/.specify/items/current.json"
+        $o = Invoke-In $r 'review-done.ps1' @('-Brief'); $o.code | Should -Be 0 -Because $o.out; $o.out | Should -Match 'recorded deviations from the approved design and docs: 1\.'
+        Get-Content (Join-Path $repo 'extensions/workflow-gates/commands/worker.md') -Raw | Should -Match 'Build to the approved design and docs\. Deviate only when there is a technical reason, and for no other reason\. When all of the work is finished, every work package included, get the deviations approved by the designer or the architect\.'
+    }
+    It 'tells the architecture check about those from the docs' {
+        $r = New-Work; Dev $r $one | Out-Null; Dev $r @('-Add', '-Id', '8', '-From', 'docs', '-Was', 'one port', '-Now', 'two ports', '-Reason', 'the driver needs it') | Out-Null
+        $py = "import sys; sys.path.insert(0, r'$scripts'); import arch_gate, pathlib; arch_gate.ROOT = pathlib.Path(r'$r'); print(arch_gate.deviations_of('8'))"
+        $o = "$(python3 -c $py 2>&1)"; $o | Should -Match 'Built: two ports'; $o | Should -Not -Match 'three names'
+    }
+}

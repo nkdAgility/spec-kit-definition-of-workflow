@@ -490,11 +490,23 @@ def worktree_of(item):
     return None, None
 
 
+def deviations_of(item):
+    """The deviations from the docs recorded with deviation.ps1 for this item's work (on its parent, when it has one)."""
+    kept = [d for r in board().values() if isinstance(r, dict) and isinstance(r.get("deviations"), list) for d in r["deviations"]
+            if str(d.get("item")) == item and d.get("owner") == "architect" and d.get("decided") != "rejected"]
+    if not kept:
+        return ""
+    rows = "\n".join(f"- Approved: {d.get('was')} Built: {d.get('now')} Technical reason: {d.get('reason')}" for d in kept)
+    return (f"\n\nThe recorded deviations from the docs, which the architect answers when all of the work is finished:\n\n{rows}\n\n"
+            "One of these is not a fault, unless its reason is not technical or it is lost data or a security or privacy hole.")
+
+
 def done_body(item, tree, head):
     listed = "\n".join(item_parts.listed(item_parts.parts(tree, item, head))) or "- none found: use the change"
     body = (f"Check the finished code of work item #{item}, at commit {head} in the worktree `{tree.as_posix()}`.\n\n"
             f"The change is `git -C \"{tree.as_posix()}\" diff origin/main...{head}`. Its brief is issue #{item}. Open the files in that worktree.\n\n"
             f"The parts this item touches, from every pull request of it, merged or not:\n\n{listed}")
+    body += deviations_of(item)
     last = last_round(item, tree, head)
     if last:
         body += (f"\n\nThe last round was on commit {last['head']}. From the second round on, a new finding in code that has not changed since the last round is a blocker only if it is lost data or a security or privacy hole. "

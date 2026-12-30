@@ -91,6 +91,11 @@ if ($Brief) {
     }
     $parts = @(python3 (Join-Path $PSScriptRoot 'item_parts.py') $Root $id $head)
     if ($LASTEXITCODE -ne 0) { Write-Error 'the parts this item touches could not be listed (item_parts.py)'; exit 1 }
+    # What was built is compared with the approved design and docs, whether or not the item changed them.
+    $wcfg = Get-WorkflowConfig -Root $Root
+    $docDirs = @($(if ($wcfg['designer'] -ne $false) { if ($wcfg['designCanvas']) { $wcfg['designCanvas'] } else { 'docs/design-canvas' } }), $(if ($wcfg['docsRoot']) { $wcfg['docsRoot'] } elseif ($wcfg['specRoot']) { $wcfg['specRoot'] } else { 'docs/specs' }) | Where-Object { $_ -and (Test-Path (Join-Path $Root $_)) })
+    if ($docDirs.Count) { $in['the design and docs'] = @{ line = "- the approved design and docs of the parts it touches, in $($docDirs -join ' and ')" } }
+    $in['the deviations'] = @{ line = "- $(Get-DeviationBrief $Root (Get-WholeWorkId (Get-BoardAdapter $wcfg $Root) $id))" }
     $in['the parts'] = @{ line = "- the parts this item touches, from every pull request of it, merged or not:`n$((@($parts | Where-Object { $_ }) | ForEach-Object { "  $_" }) -join "`n")" }
     if ($base) { $in['the last round'] = @{ line = "- the last round: git diff $($base['head'])..HEAD shows what has changed since`n- the blockers to check:$(if ($toCheck.Count) { "`n" + (@($toCheck | ForEach-Object { "  $_" }) -join "`n") } else { ' none' })" } }
     $lines = @($in.Values | ForEach-Object { $_.line })

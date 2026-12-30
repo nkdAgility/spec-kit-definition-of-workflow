@@ -82,6 +82,21 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
         Add-Step $p[7] -Unread; (Invoke-Move).code | Should -Be 2
         Add-Step $p[7]; (Invoke-Move).code | Should -Be 0
     }
+    It 'counts a step the app wrote only its own copy of, from when its agent started' {
+        function Add-Raw([string]$At, $Message) { Add-Content "$repo/chat.jsonl" ('{"type":"assistant","message":' + ($Message | ConvertTo-Json -Depth 9 -Compress) + ',"uuid":"0a-1","timestamp":"2026-01-01T' + $At + 'Z"}') }
+        # The rows the harness keeps for the eight are taken away: what is left is the copy, written later than it was sent.
+        function Copy-Only([string]$Started) {
+            (Get-Content "$repo/chat.jsonl") | Where-Object { $_ -notmatch '"type":"assistant"' -or $_ -notmatch '"Agent"' } | Set-Content "$repo/chat.jsonl"
+            Get-ChildItem "$repo/chat/subagents/*.jsonl" | ForEach-Object { @('{"type":"attachment","timestamp":"2026-01-01T' + $Started + 'Z"}') + (Get-Content $_) | Set-Content $_ }
+        }
+        Add-Raw '12:00:00' @{ role = 'assistant'; content = @(@{ type = 'tool_use'; id = 'd1'; name = 'PowerShell'; input = @{ command = 'pwsh arch.ps1 -Drafted -Id 5 -Artifact a' } }) }
+        $p = Get-Prompts; Add-Raw '12:30:00' @{ role = 'assistant'; content = 'Started.' }; $p | ForEach-Object { Add-Step $_ }
+        Copy-Only '12:10:00'
+        $s = Invoke-Move; $s.code | Should -Be 0 -Because $s.out
+        # Started before the proposal was drafted, a late copy does not make it a check of the new one.
+        Get-ChildItem "$repo/chat/subagents/*.jsonl" | ForEach-Object { (Get-Content $_ -Raw).Replace('T12:10:00Z', 'T11:50:00Z') | Set-Content $_ }
+        (Invoke-Move).out | Should -Match '8 of the 8'
+    }
     It 'does not complete a step whose report <why>' -ForEach @(
         @{ why = 'has no evidence'; report = "Result: holds`nReason: fine"; say = 'no evidence' }
         @{ why = 'cites no file and line'; report = "Result: holds`nReason: fine`nEvidence:`n- holds: it looks right"; say = 'names no file and line' }

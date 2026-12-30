@@ -145,15 +145,22 @@ def is_operator(text):
     return not (start.startswith("Another ") and re.search(r"<(agent|cross-session)-message from", start[:400]))
 
 
+# The time of a row of the chat, after its own id: one inside a message is not it.
+STAMP = re.compile(r'"uuid":"[\w-]+","timestamp":"([^"]+)"')
+
+
 def read_chat(path):
     """The checks started, the arch.ps1 moves, and where the operator last spoke, each by its place in the transcript.
 
-    Only the rows of the chat itself count. The app also keeps copies of what it sent to the model, which repeat them."""
-    agents, moves, spoke, seen = [], [], -1, set()
+    The rows of the chat itself come first. The app also keeps copies of what it sent to the model, which repeat them, and
+    sometimes writes only the copy: that one counts where no row has it."""
+    agents, moves, spoke, seen, copies, times = [], [], -1, set(), {}, []
     DELIVERED.clear()
     for n, line in enumerate(lines_of(path)):
         if '"type":"queue-operation"' in line:
             continue  # queued, not yet read by the architect
+        if (stamp := STAMP.search(line)):
+            times.append((when({"timestamp": stamp.group(1)}), n))
         if "<task-id>" in line or "<agent-message from=" in line:
             for i in re.findall(r'(?:<task-id>|<agent-message from=\\")(\w+)', line):
                 DELIVERED.setdefault(i, n)
@@ -176,6 +183,10 @@ def read_chat(path):
                 spoke = n
         elif '"tool_use"' in line and ('"Agent"' in line or '"Task"' in line or "arch.ps1" in line):
             row = parse(line)
+            if row.get("type") == "api-request-blob" and (row.get("message") or {}).get("role") == "assistant":
+                for b in blocks(row):
+                    if b.get("type") == "tool_use":
+                        copies.setdefault(b.get("id"), (n, b, times[-1][0] if times else 0))
             if row.get("type") != "assistant":
                 continue
             for b in blocks(row):
@@ -187,7 +198,28 @@ def read_chat(path):
                     agents.append((n, b.get("id"), str(i.get("prompt", "")).strip(), when(row)))
                 elif "arch.ps1" in str(i.get("command", "")):
                     moves.append((n, str(i["command"]), when(row)))
-    return agents, moves, spoke
+    copies = {k: v for k, v in copies.items() if k not in seen}
+    started = started_at(path) if any(b.get("name") in ("Agent", "Task") for _, b, _ in copies.values()) else {}
+    for i, (n, b, at) in copies.items():
+        given = b.get("input") or {}
+        if b.get("name") in ("Agent", "Task"):
+            # A copy may be written late, so its place is just after the last row from before the agent itself started.
+            if started.get(i):
+                agents.append((max([k for t, k in times if t <= started[i]], default=-1) + 0.5, i, str(given.get("prompt", "")).strip(), started[i]))
+        elif "arch.ps1" in str(given.get("command", "")):
+            moves.append((n, str(given["command"]), at))
+    return sorted(agents, key=lambda a: a[0]), sorted(moves, key=lambda m: m[0]), spoke
+
+
+def started_at(transcript):
+    """When each agent of the chat started, from its own transcript, by the call that started it."""
+    out = {}
+    for meta in (Path(re.sub(r"\.jsonl$", "", str(transcript))) / "subagents").glob("*.meta.json"):
+        log = Path(str(meta).replace(".meta.json", ".jsonl"))
+        call = parse(meta.read_text(encoding="utf-8", errors="replace")).get("toolUseId")
+        if call and log.exists():
+            out[call] = next((t for t in (when(parse(x)) for x in lines_of(log)) if t), 0)
+    return out
 
 
 def same(a, b):

@@ -431,8 +431,12 @@ if ("$($call.tool_name)" -match '^(Bash|PowerShell)$') {
             $scoped = @($adds | Where-Object { $_ -match '(^|\s)(-u|-A|--all|--update)\s+[^-\s]' }).Count -and $named.Count -and $opts -notmatch '(^|\s)(--all\b|-[a-zA-Z]*a[a-zA-Z]*(\s|$))' -and -not @($adds | Where-Object { $_ -match '[$@(*]' }).Count
             $files += @($dirty | Where-Object { $f = $_; ($all -and -not $scoped) -or @($named | Where-Object { $_ -eq '.' -or $f -ieq $_ -or $f.StartsWith("$_/", [StringComparison]::OrdinalIgnoreCase) }).Count })
         }
-        # A merge brings in docs from the other side as they are: only a file that differs from both sides is this chat's.
-        if (git -C $r rev-parse -q --verify MERGE_HEAD 2>$null) { $theirs = @(git -C $r diff --name-only MERGE_HEAD 2>$null); $files = @($files | Where-Object { $_ -in $theirs }) }
+        # A merge brings in docs as the other side has them, or as git itself merges the two: only a file that is neither is this chat's.
+        if (git -C $r rev-parse -q --verify MERGE_HEAD 2>$null) {
+            $theirs = @(git -C $r diff --name-only MERGE_HEAD 2>$null); $files = @($files | Where-Object { $_ -in $theirs })
+            $auto = "$(@(git -C $r merge-tree --write-tree HEAD MERGE_HEAD 2>$null)[0])".Trim()
+            if ($files.Count -and $auto -match '^[0-9a-f]{40,64}$') { $byHand = @(git -C $r diff --name-only $auto 2>$null); $files = @($files | Where-Object { $_ -in $byHand }) }
+        }
         foreach ($f in @($files | Where-Object { $_ } | Select-Object -Unique)) { $docHits.Add(@{ root = $r; rel = $f }) }
     }
 }

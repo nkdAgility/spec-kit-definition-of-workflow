@@ -752,8 +752,9 @@ function Get-ItemOutstandingWork([string]$Root = '.', $Id, [object[]]$Pulls, [st
 # ("Accept as written") is then tied to the gate just shown, not to any earlier "yes".
 # A fixed answer, or -Latest, is read only in the chat running the script: several chats can share a checkout, and a bare
 # "Approved" in one says nothing about another. When that chat's transcript is not here, every chat of the checkout counts.
-function Test-OperatorSaid([string]$Root = '.', [string]$Words, [int]$Days = 3, [switch]$Latest, $Since) {
+function Test-OperatorSaid([string]$Root = '.', [string]$Words, [int]$Days = 3, [switch]$Latest, $Since, [switch]$First) {
     # -Since: only what they said after that time counts; a turn with no time is then not counted.
+    # -First, with -Latest and -Since: the words may also be the whole of their first turn after that time.
     # A question card marks the first button "(Recommended)": that is the card's mark, not part of the answer.
     $mark = '(?im)\s*\(recommended\)\s*$'
     $want = ("$Words" -replace $mark, '' -replace '\s+', ' ').Trim().ToLowerInvariant()
@@ -770,7 +771,7 @@ function Test-OperatorSaid([string]$Root = '.', [string]$Words, [int]$Days = 3, 
         $own = @($files | Where-Object { $_.BaseName -in $ids })
         if ($own.Count) { $files = $own }
     }
-    $last = $null; $lastAt = [datetime]::MinValue
+    $last = $null; $lastAt = [datetime]::MinValue; $one = $null; $oneAt = [datetime]::MaxValue
     foreach ($f in $files) {
         foreach ($l in [IO.File]::ReadLines($f.FullName)) {
             if ($l -notmatch '"type"\s*:\s*"(user|queued_command)"') { continue }
@@ -804,12 +805,14 @@ function Test-OperatorSaid([string]$Root = '.', [string]$Words, [int]$Days = 3, 
                 if (-not $norm) { continue }
                 $at = if ($e.PSObject.Properties['timestamp'] -and $e.timestamp) { ([datetime]$e.timestamp).ToUniversalTime() } else { [datetime]::MinValue }
                 if ($null -eq $last -or $at -ge $lastAt) { $last = $norm; $lastAt = $at }
+                # What the app or another session sends is not a reply.
+                if ($at -lt $oneAt -and $norm -notmatch '^(<(ci-monitor|side-sessions|local-command|bash-)|\[request interrupted|another \S+ session sent a message)') { $one = $norm; $oneAt = $at }
                 continue
             }
             if ($norm.Contains($want)) { return $true }
         }
     }
-    if ($Latest) { return ($null -ne $last -and $last -eq $want) }
+    if ($Latest) { return (($null -ne $last -and $last -eq $want) -or ($First -and $Since -and $one -eq $want)) }
     $false
 }
 
@@ -2456,9 +2459,9 @@ function Test-Move {
         if ($shift.name -eq 'OutputDone' -and -not (Test-InBatch $Adapter $Item.id)) {
             foreach ($i in @("$($Item.id)", "$(Get-CurrentItemId $Root)" | Where-Object { $_ } | Select-Object -Unique)) { if ($why = Get-SmallSpecChangeProblem $Root $i) { $failures.Add($why) } }
         }
-        # The architect's blind check of the diff, before Building > In review, in every repo with an architect.
+        # The architecture check of the diff, run by its worker, before Building > In review, in every repo with an architect.
         if ($shift.name -eq 'OutputDone' -and -not ($Config.ContainsKey('architect') -and $Config.architect -eq $false)) {
-            $archMsg = "the architect's blind check (.specify/reviews/arch-review-$($Item.id).md, of the current commit, no open blockers) is missing"
+            $archMsg = "the architecture check (.specify/reviews/arch-review-$($Item.id).md, of the current commit, no open blockers) is missing"
             if ($SkipScripts) { $skipped.Add($archMsg) }
             else {
                 $archScript = Join-Path $Root '.specify/extensions/workflow-gates/scripts/arch-review-done.ps1'
@@ -2575,6 +2578,8 @@ function Get-GateTextProblem([string]$Text) {
     $t = [regex]::Replace($t, '(?m)^\s*[-*]\s*Q\d*:.*$', ' ')
     $q = [regex]::Match($t, '(?m)^[^\n]*\?[^\n]*$')
     if ($q.Success) { return "it asks a question ('$($q.Value.Trim())')" }
+    # "(a) this, (b) that and (c) the other" states things that are all so. Its marks are not those of a choice.
+    $t = [regex]::Replace($t, '(?im)^[^\n]*\band[ \t]+\(?(?:\d|[b-z])[.)][ \t][^\n]*$', { param($l) if ($l.Value -match '(?i)\bor[ \t]+\(?(?:\d|[b-z])[.)][ \t]') { $l.Value } else { [regex]::Replace($l.Value, '(?i)(?<=^|\s)\(?(?:\d|[a-z])[.)](?=[ \t])', '') } })
     $o = [regex]::Match($t, '(?im)^[^\n]*(?:^[ \t]*(?:[-*][ \t]*|#+[ \t]*)?(?:\*\*)?(?:option|choice|alternative)[ \t]+(?:\d+|[a-z])\b|\beither\b(?:[^\n.]|\.(?=\S))+\bor\b|(?:^|\s)\(?(?:1|a)[.)][ \t][^\n]+[ \t]\(?(?:2|b)[.)][ \t]|(?:(?:^|[.:][ \t]+|\bplease[ \t]+)(?:[-*][ \t]+)?(?:\*\*)?(?:choose|pick|reply|answer|say)\b|\b(?:choose|pick|reply|answer|say)[ \t]+["'']?(?:yes|no|option)\b)[^\n.]*\bor\b)[^\n]*$')
     if ($o.Success) { return "it offers a list of choices ('$($o.Value.Trim())')" }
     $null

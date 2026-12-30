@@ -2,7 +2,8 @@
 
 The steps are the operator's architecture rules (STEPS below, and "Architecture steps" in the Definition of Workflow). Each
 is checked on its own, by its own agent. They are asked for in two places: for a proposal (arch.ps1 -Checked and
--Integrated), and for finished code (arch.ps1 -Reviewed). The architect's conversation is never held.
+-Integrated), in the architect's chat, and for finished code (arch.ps1 -Reviewed), in the chat of the worker who built it.
+No conversation is held.
 
 A PreToolUse hook, wired by sync-to-repo.ps1. It reads the hook payload on stdin, and refuses with exit 2.
 
@@ -459,7 +460,10 @@ MOVE = re.compile(r"-(Che\w*|In\w*|Rev\w*)", re.I)  # PowerShell takes a shorten
 
 
 def board():
-    path = ROOT / ".specify/manager/board-state.json"
+    # The workflow's records are in the main checkout, whichever worktree this runs in.
+    got = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True, encoding="utf-8")
+    common = Path(got.stdout.strip()) if got.returncode == 0 and got.stdout.strip() else None
+    path = (common.parent if common and common.name == ".git" else ROOT) / ".specify/manager/board-state.json"
     return parse(path.read_text(encoding="utf-8-sig").replace("\n", " ")) if path.exists() else {}
 
 
@@ -667,6 +671,8 @@ def arch_move(call, command):
         tree, head = worktree_of(item)
         if not tree:
             return f"no worktree here is building #{item}"
+        if not os.path.samefile(tree, ROOT):
+            return f"#{item} is checked by its own worker, in {tree.as_posix()}"
         steps = Steps(transcript, chat, -1, f"done-{item}-{head[:10]}", done_body(item, tree, head), "reviewed")
         if not steps.complete:
             return round_hold(item, tree) or f"#{item} at {head[:7]}: {steps.why()}"
@@ -756,9 +762,12 @@ def main():
     c = config()
     if c is None or c.get("architect") is False:
         return 0
-    if not is_architect(call):
-        # These moves record the eight steps, which only the architect's chat runs.
-        return refuse("arch.ps1 -Checked, -Integrated and -Reviewed are run only in the architect's chat, after its eight steps.") if moving else 0
+    # A proposal's steps are the architect's to run. Finished code's are its own worker's, and never the architect's.
+    of_code = moving.group(1).lower().startswith("rev") if moving else f"{GATE}/done-" in prompt
+    if of_code and is_architect(call):
+        return refuse("a worker runs the eight checks on its own finished code. The architect does not run them.")
+    if not of_code and not is_architect(call):
+        return refuse("arch.ps1 -Checked and -Integrated are run only in the architect's chat, after its eight steps.") if moving else 0
     try:
         why = arch_move(call, command) if moving else step_start(call, prompt)
         return refuse(why) if why else 0

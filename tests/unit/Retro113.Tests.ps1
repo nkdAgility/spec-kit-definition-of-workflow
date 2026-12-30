@@ -311,6 +311,15 @@ Describe 'only the designer and the architect change docs' {
         (Ask $r $wkr 'git commit --no-edit').out | Should -Not -Match $deny
         'changed' | Set-Content "$r/docs/guides/a.md"; git -C $r add docs; (Ask $r $wkr 'git commit --no-edit').out | Should -Match 'only the architect changes'
     }
+    It 'lets git''s own merge of a doc both sides changed through, while another file conflicts' {
+        $r = New-R; Put $r 'docs/guides/a.md' ((1..20 | ForEach-Object { "line $_" }) -join "`n"); Put $r 'src/README.md' 'base'; git -C $r add -A; git -C $r commit -q -m base
+        git -C $r checkout -q -b topic; Put $r 'docs/guides/a.md' ((@('mine') + (2..20 | ForEach-Object { "line $_" })) -join "`n"); Put $r 'src/README.md' 'mine'; git -C $r commit -qam mine
+        git -C $r checkout -q main; Put $r 'docs/guides/a.md' ((@(1..19 | ForEach-Object { "line $_" }) + 'theirs') -join "`n"); Put $r 'src/README.md' 'theirs'; git -C $r commit -qam 'architecture: x'; git -C $r checkout -q topic
+        git -C $r merge -q --no-edit main *> $null; (git -C $r diff --name-only --diff-filter=U) | Should -Be 'src/README.md'
+        Put $r 'src/README.md' 'both'; (Ask $r $wkr 'git add src/README.md; git commit --no-edit').out | Should -Not -Match $deny
+        git -C $r add src; (Ask $r $wkr 'git commit --no-edit').out | Should -Not -Match $deny
+        Add-Content "$r/docs/guides/a.md" 'by hand'; git -C $r add docs; (Ask $r $wkr 'git commit --no-edit').out | Should -Match 'only the architect changes'
+    }
     It 'docs-pr.ps1 refuses a commit that crosses the line' {
         $r = New-R; CommitAt $r 'docs/design-canvas/pages.md' 'architecture: x' '2027-01-02T00:00:00Z'; Typed "$r/.t" 'Push the docs'
         $o = Run $r 'docs-pr.ps1' @('-Words', 'Push the docs'); $o.code | Should -Be 1; $o.out | Should -Match 'pages\.md, which only the designer changes'

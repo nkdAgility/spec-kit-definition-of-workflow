@@ -618,6 +618,10 @@ Describe 'gate text is never a question or a list of choices (#397)' {
         $t | Should -Match 'speckit-workflow-gates-worker'
         @(Update-RunOldPaths $root '155a').Count | Should -Be 0
     }
+    It 'Get-GateTextProblem passes a list of things that are all so, and still names one that is a choice' {
+        Get-GateTextProblem 'The defect is narrower: it is (a) old nights, (b) the live fallback, and any future gap, and (c) proposals that change.' | Should -BeNullOrEmpty
+        foreach ($t in 'We can (a) cache it, (b) read it or (c) drop it.', '(a) cache it, and log it (b) read it', 'It is (a) fast and (b) small, or (c) neither.', '(a) x and (b) y, so either cache it or read it.') { Get-GateTextProblem $t | Should -Match 'list of choices' -Because $t }
+    }
     It 'Get-GateTextProblem passes a numbered list of scenarios on separate lines' {
         Get-GateTextProblem "1. Given a member, when they sign in, then they see the night`n2. Given a guest, when they open it, then they are sent to sign in" | Should -BeNullOrEmpty
     }
@@ -1103,7 +1107,7 @@ Describe 'the architecture workflow: each move is checked by arch.ps1' {
         $r.code | Should -Be 2
         $r.out | Should -Match 'touches src\.cs, outside the docs'
     }
-    It 'checks the architect''s blind review at Done: recorded, unedited, of the current commit, no open blockers' {
+    It 'checks the architecture review at Done: recorded, unedited, of the current commit, no open blockers' {
         $root = New-ArchRepo
         New-Item -ItemType Directory -Force (Join-Path $root '.specify/items') | Out-Null
         '{"number":9}' | Set-Content (Join-Path $root '.specify/items/current.json')

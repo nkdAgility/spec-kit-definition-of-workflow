@@ -214,6 +214,7 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
     }
     Context 'a check of finished code covers the product, filtered to the parts the item touches' {
         BeforeEach {
+            Add-Row @{ type = 'custom-title'; customTitle = '[PBI#9][Building] - nights' }
             $c = Get-Content "$PSScriptRoot/../../extensions/workflow-gates/workflow/workflow.default.json" -Raw | ConvertFrom-Json -AsHashtable; $c.board = @{ adapter = 'file'; path = 'board.json' }; $c.docsRoot = 'docs/specs'; $c.productPaths = @('src/')
             $c | ConvertTo-Json -Depth 20 | Set-Content "$repo/.specify/memory/workflow.json"
             "chat/`nchat.jsonl`n.specify/" | Set-Content "$repo/.gitignore"
@@ -291,7 +292,32 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
             @((Get-Content "$repo/.specify/manager/board-state.json" -Raw | ConvertFrom-Json).'9'.archReview.earlier).Count | Should -Be 5
         }
     }
+    It 'is run by the item''s own worker: never the architect, another item''s chat, or a worker on a proposal' {
+        git -C $repo init -q -b main; git -C $repo -c user.name=t -c user.email=t@t commit -q --allow-empty -m a
+        New-Item -ItemType Directory -Force "$repo/.specify/items" | Out-Null; '{"number":9}' | Set-Content "$repo/.specify/items/current.json"
+        $rev = 'pwsh arch.ps1 -Reviewed -Item 9'
+        Add-Row @{ type = 'custom-title'; customTitle = '[PBI#9][Building] - nights' }
+        $p = Get-Prompts (Invoke-Move $rev).out; $p.Count | Should -Be 8; (Start-Agent $p[0]).code | Should -Be 0
+        (Invoke-Move).out | Should -Match 'only in the architect'
+        (Invoke-Move 'pwsh arch.ps1 -Reviewed -Item 12').out | Should -Match 'no worktree here is building #12'
+        # From another worktree: the item is its own worker's, and the workflow's records are the main checkout's.
+        $main = $repo; $other = "$repo-other"; git -C $main worktree add -q --detach $other 2>&1 | Out-Null
+        New-Item -ItemType Directory -Force "$other/.specify/items", "$other/.specify/memory", "$main/.specify/manager" | Out-Null; '{"number":10}' | Set-Content "$other/.specify/items/current.json"
+        Copy-Item "$main/.specify/memory/workflow.json" "$other/.specify/memory/"; Copy-Item "$main/chat.jsonl" "$other/chat.jsonl"
+        $head = "$(git -C $main rev-parse HEAD)"; @{ '10' = @{ archReview = @{ head = $head; blocked = @('x') } } } | ConvertTo-Json -Depth 5 | Set-Content "$main/.specify/manager/board-state.json"
+        git -C $other -c user.name=t -c user.email=t@t commit -q --allow-empty -m b
+        try {
+            $script:repo = $other
+            (Invoke-Move $rev).out | Should -Match '#9 is checked by its own worker'
+            $o = Invoke-Move 'pwsh arch.ps1 -Reviewed -Item 10'; $o.code | Should -Be 2
+            Get-Content (Join-Path $other ([regex]::Match((Get-Prompts $o.out)[0], '\S+\.md').Value)) -Raw | Should -Match "The last round was on commit $head"
+        }
+        finally { $script:repo = $main; git -C $main worktree remove --force $other 2>&1 | Out-Null }
+        Add-Row @{ type = 'custom-title'; customTitle = 'ARCHITECT - repo' }
+        (Invoke-Move $rev).out | Should -Match 'The architect does not run them'; (Start-Agent $p[0]).code | Should -Be 2
+    }
     It 'records finished code only after the eight steps on that commit, with each broken rule a blocker' {
+        Add-Row @{ type = 'custom-title'; customTitle = '[PBI#9][Building] - nights' }
         git -C $repo init -q -b main; git -C $repo -c user.name=t -c user.email=t@t commit -q --allow-empty -m a
         New-Item -ItemType Directory -Force "$repo/.specify/items" | Out-Null; '{"number":9}' | Set-Content "$repo/.specify/items/current.json"
         $rev = 'pwsh arch.ps1 -Reviewed -Item 9'
@@ -314,10 +340,10 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
     }
 }
 Describe 'the architecture gate leaves every other chat alone' {
-    It 'does nothing in another chat but refuse its three moves, and nothing where the repo has no architect' {
+    It 'does nothing in another chat but refuse the moves of the architect, and nothing where the repo has no architect' {
         New-Gate 'MANAGER - repo' | Out-Null; Add-Request 'Hello'
         (Invoke-Gate 'Stop').code | Should -Be 0
-        (Invoke-Move 'pwsh arch.ps1 -Reviewed -Item 9').out | Should -Match 'only in the architect'
+        (Invoke-Move 'pwsh arch.ps1 -Integrated -Id 9').out | Should -Match 'only in the architect'; (Invoke-Move 'pwsh arch.ps1 -Reviewed -Item 9').out | Should -Match 'no worktree here is building'
         (Invoke-Move 'pwsh arch.ps1 -Request -Item 9 -What x').code | Should -Be 0
         Remove-Item $repo -Recurse -Force
         New-Gate | Out-Null; '{"architect":false}' | Set-Content "$repo/.specify/memory/workflow.json"

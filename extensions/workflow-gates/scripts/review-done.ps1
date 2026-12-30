@@ -137,6 +137,10 @@ if ($Record) {
         Write-Error "the blind review has no 'Open blockers: N' line, so it is not a review: run the blind review step again."
         exit 1
     }
+    if ($count.problem) { [Console]::Error.WriteLine("the blind review $($count.problem). Have its reviewer correct the report, then record it again. Nothing was recorded."); exit 1 }
+    # A report on an earlier commit is not this commit's review: recorded here, it would take its place.
+    $of = [regex]::Match("$(Get-Content $review -TotalCount 1)", '(?i)^\s*#.*\bcommit\s+`?(?<c>[0-9a-f]{7,40})\b').Groups['c'].Value.ToLowerInvariant()
+    if ($of -and -not $head.StartsWith($of) -and -not (Test-NoCodeChange $Root $of $head (Get-WorkflowConfig -Root $Root))) { [Console]::Error.WriteLine("the blind review is of $($of.Substring(0,7)), not the current commit $($head.Substring(0,7)): have its reviewer cover what changed since and name the commit, then record it. Nothing was recorded."); exit 1 }
     if ($count.unread.Count) { Write-Error "the blind review is not complete: these files were not read. Have them reviewed, then record it again: $($count.unread -join '; ')"; exit 1 }
     # The review ends with a 'Read:' section naming each input it read (#284): the issue, the repo's rules and the diff
     # always, and the spec, plan and contracts where the item has them. A review that misses one is not recorded.
@@ -157,6 +161,12 @@ if ($Record) {
     }
     # One review per head commit (#284): a second, different review of a commit already reviewed is refused. The same
     # file recorded again is the same review.
+    # One recorded before the checks above that cannot be counted is no review either, when it names no blocker: the
+    # corrected report takes its place and its round. The old report stays in the store.
+    if ($kept -and "$($kept['hash'])" -ne $hash) {
+        $was = Get-KeptReport $kept; $old = if ($was) { Get-ReviewCount $was }
+        if ($old -and $old.problem -and -not $old.blockers -and -not $old.marked.Count) { $all = @($all | Where-Object { -not ("$($_['hash'])" -eq "$($kept['hash'])" -and "$($_['head'])" -eq $head) }); $kept = $null }
+    }
     if ($kept -and "$($kept['hash'])" -ne $hash) {
         $put = if (Restore-Review $kept -Force) { ' The recorded review is back in blind-review.md.' } else { '' }
         Write-Error "a blind review of $($head.Substring(0,7)) is already recorded, and there is one review per head commit: fix its blockers together in one commit, then review that commit.$put"; exit 1

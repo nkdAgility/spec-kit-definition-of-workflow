@@ -121,6 +121,23 @@ Describe 'a review of the diff counts blockers, not findings' {
         # An edited report still fails the check.
         Add-Content $f 'edited'; (Invoke-In $r 'review-done.ps1' @()).out | Should -Match 'edited afterwards'
     }
+    It 'does not record a report that cannot be counted or is of an earlier commit, and lets a corrected one replace one that was' {
+        $r = New-ItemRepo -Review "Open blockers: 0`nMinor findings: 1`n`n- **minor** a.cs:1: a name"; $f = "$r/.specify/reviews/blind-review.md"
+        git -C $r add -A; git -C $r reset -q -- .specify/reviews; '.specify/' | Set-Content "$r/.gitignore"; git -C $r rm -rq --cached .specify; git -C $r add .gitignore; git -C $r commit -q -m base
+        'one' | Set-Content "$r/a.cs"; git -C $r add a.cs; git -C $r commit -q -m a; $a = "$(git -C $r rev-parse HEAD)"; 'two' | Set-Content "$r/a.cs"; git -C $r commit -qam b; $b = "$(git -C $r rev-parse HEAD)"
+        $o = Invoke-In $r 'review-done.ps1' @('-Record'); $o.code | Should -Be 1; $o.out | Should -Match 'after its count.*Nothing was recorded'
+        $good = "- **minor** a.cs:1: a name`n`nOpen blockers: 0`nMinor findings: 1$read"
+        "# Blind review: #12, commit $a`n`n$good" | Set-Content $f; (Invoke-In $r 'review-done.ps1' @('-Record')).out | Should -Match 'is of [0-9a-f]{7}, not the current commit'
+        # One recorded by an earlier version, against the wrong commit.
+        "Open blockers: 0`nMinor findings: 1`n`n- **minor** a.cs:1: a name$read" | Set-Content $f
+        Set-StoredItemValue $r 12 'blindReviews' @(@{ hash = (Get-FileHash $f).Hash; head = $b; round = 4; wp = 0 }); New-Item -ItemType Directory -Force "$r/.specify/manager/reviews" | Out-Null; Copy-Item $f "$r/.specify/manager/reviews/12-$((Get-FileHash $f).Hash.ToLowerInvariant().Substring(0,16)).md"
+        "# Blind review: #12, commit $b`n`n$good" | Set-Content $f
+        $o = Invoke-In $r 'review-done.ps1' @('-Record'); $o.code | Should -Be 0 -Because $o.out; $o.out | Should -Match 'review 4 of this work package'
+        # One that names a blocker is never replaced.
+        "Open blockers: 1`nMinor findings: 0`n`n- **blocker** a.cs:1: wrong$read" | Set-Content $f
+        Set-StoredItemValue $r 12 'blindReview' $null; Set-StoredItemValue $r 12 'blindReviews' @(@{ hash = (Get-FileHash $f).Hash; head = $b; round = 4; wp = 0 }); New-Item -ItemType Directory -Force "$r/.specify/manager/reviews" | Out-Null; Copy-Item $f "$r/.specify/manager/reviews/12-$((Get-FileHash $f).Hash.ToLowerInvariant().Substring(0,16)).md"
+        "# Blind review: #12, commit $b`n`n$good" | Set-Content $f; (Invoke-In $r 'review-done.ps1' @('-Record')).out | Should -Match 'one review per head commit'
+    }
     It 'takes on the one review kept before every review was' {
         $r = New-ItemRepo -Review "- **blocker** a.cs:1: wrong total`n`nOpen blockers: 1`nMinor findings: 0"; $f = "$r/.specify/reviews/blind-review.md"
         Set-StoredItemValue $r 12 'blindReview' @{ hash = (Get-FileHash $f).Hash; head = "$(git -C $r rev-parse HEAD)"; round = 2; wp = 0 }

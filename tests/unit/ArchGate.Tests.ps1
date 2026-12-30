@@ -316,6 +316,31 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
         Add-Row @{ type = 'custom-title'; customTitle = 'ARCHITECT - repo' }
         (Invoke-Move $rev).out | Should -Match 'The architect does not run them'; (Start-Agent $p[0]).code | Should -Be 2
     }
+    It 'takes a worker''s checks in its own worktree when the app starts the gate from the main checkout' {
+        Add-Row @{ type = 'custom-title'; customTitle = '[PBI#9][Building] - nights' }
+        $c = Get-Content "$PSScriptRoot/../../extensions/workflow-gates/workflow/workflow.default.json" -Raw | ConvertFrom-Json -AsHashtable; $c.board = @{ adapter = 'file'; path = 'board.json' }; $c | ConvertTo-Json -Depth 20 | Set-Content "$repo/.specify/memory/workflow.json"
+        New-Item -ItemType Directory -Force "$repo/.specify/extensions" | Out-Null; Copy-Item "$PSScriptRoot/../../extensions/workflow-gates" "$repo/.specify/extensions/" -Recurse
+        $ext = "$repo/.specify/extensions/workflow-gates/scripts"; $main = $repo; $w = "$repo-w"
+        git -C $main init -q -b main; git -C $main add .specify/memory src docs 2>$null; git -C $main -c user.name=t -c user.email=t@t commit -q -m a; git -C $main worktree add -q -b topic/9-x $w 2>&1 | Out-Null
+        New-Item -ItemType Directory -Force "$w/.specify/items" | Out-Null; '{"number":9}' | Set-Content "$w/.specify/items/current.json"
+        function Start-Real($cwd, $tool, $given) {
+            $j = @{ hook_event_name = 'PreToolUse'; session_id = 's1'; transcript_path = "$main/chat.jsonl"; cwd = $cwd; tool_name = $tool; tool_input = $given } | ConvertTo-Json -Depth 8 -Compress
+            $o = $j | python3 -B "$ext/arch_gate.py" PreToolUse 2>&1; @{ code = $LASTEXITCODE; out = ($o -join "`n") }
+        }
+        $rev = @{ command = 'pwsh arch.ps1 -Reviewed -Item 9' }
+        try {
+            (Start-Real $main 'PowerShell' $rev).out | Should -Match '#9 is checked by its own worker'
+            $p = Get-Prompts (Start-Real "$w/src" 'PowerShell' $rev).out; $p.Count | Should -Be 8
+            Test-Path (Join-Path $w ([regex]::Match($p[0], '\S+\.md').Value)) | Should -BeTrue
+            $s = Start-Real $w 'Agent' @{ prompt = $p[0] }; $s.code | Should -Be 0 -Because $s.out
+            # The agents open the files of the worktree.
+            $p | ForEach-Object { Add-Step $_ }; Get-ChildItem "$main/chat/subagents/*.jsonl" | ForEach-Object { (Get-Content $_ -Raw).Replace("$main/src", "$w/src").Replace("$main/docs", "$w/docs") | Set-Content $_ }
+            $s = Start-Real $w 'PowerShell' $rev; $s.code | Should -Be 0 -Because $s.out
+            Push-Location $w; try { $o = pwsh -NoProfile -File "$ext/arch.ps1" -Reviewed -Item 9 2>&1 } finally { Pop-Location }
+            ($o -join ' ') | Should -Match 'recorded for #9'; Test-Path "$main/.specify/reviews/arch-review-9.md" | Should -BeFalse
+        }
+        finally { git -C $main worktree remove --force $w 2>&1 | Out-Null }
+    }
     It 'records finished code only after the eight steps on that commit, with each broken rule a blocker' {
         Add-Row @{ type = 'custom-title'; customTitle = '[PBI#9][Building] - nights' }
         git -C $repo init -q -b main; git -C $repo -c user.name=t -c user.email=t@t commit -q --allow-empty -m a

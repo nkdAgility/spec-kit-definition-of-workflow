@@ -260,3 +260,34 @@ Describe 'an approval given with a button' {
         @($said).Count | Should -Be 5; @($said | Select-Object -Unique).Count | Should -Be 1; $said[0] | Should -Match 'use the question card'
     }
 }
+
+Describe 'a workflow step leaves the approved spec alone, and goes on when a build is refused' {
+    BeforeAll {
+        function Invoke-Step($r, $Tool, $ToolInput, [switch]$Worker) {
+            if (-not $Worker) { $env:NKDA_STEP = '1' }
+            try { $o = @{ tool_name = $Tool; cwd = $r; tool_input = $ToolInput } | ConvertTo-Json -Compress | pwsh -NoProfile -File (Join-Path $script:scripts 'guard.ps1') 2>&1; @{ code = $LASTEXITCODE; out = "$o" } } finally { Remove-Item env:NKDA_STEP -ErrorAction SilentlyContinue }
+        }
+    }
+    It 'refuses a step''s edit of the approved spec, by a file tool or a shell command, and allows the plan and the tasks' {
+        $r = New-WaitRepo
+        $o = Invoke-Step $r 'Edit' @{ file_path = "$r/specs/7-x/spec.md" }; $o.code | Should -Be 2; $o.out | Should -Match 'approved spec'
+        (Invoke-Step $r 'Write' @{ file_path = 'specs/7-x/spec.md' }).code | Should -Be 2
+        (Invoke-Step $r 'PowerShell' @{ command = "Set-Content specs/7-x/spec.md 'x'" }).code | Should -Be 2
+        foreach ($f in 'plan.md', 'tasks.md') { $o = Invoke-Step $r 'Edit' @{ file_path = "$r/specs/7-x/$f" }; $o.code | Should -Be 0 -Because $o.out }
+    }
+    It 'leaves the worker, a spec not yet approved and a newer version shown since alone' {
+        $r = New-WaitRepo
+        $o = Invoke-Step $r 'Edit' @{ file_path = "$r/specs/7-x/spec.md" } -Worker; $o.code | Should -Be 0 -Because $o.out
+        Start-Sleep -Milliseconds 1100; Set-StoredSpecPresented $r 7 'specs/7-x/spec.md' ('a' * 64)
+        $o = Invoke-Step $r 'Edit' @{ file_path = "$r/specs/7-x/spec.md" }; $o.code | Should -Be 0 -Because $o.out
+        $s = Get-Content "$r/.specify/manager/board-state.json" -Raw | ConvertFrom-Json -AsHashtable; $s['7'].Remove('approvals'); $s | ConvertTo-Json -Depth 20 | Set-Content "$r/.specify/manager/board-state.json"
+        $o = Invoke-Step $r 'Edit' @{ file_path = "$r/specs/7-x/spec.md" }; $o.code | Should -Be 0 -Because $o.out
+    }
+    It 'tells the analyze step and every step so' {
+        $y = Get-Content (Join-Path $repo 'workflows/overlays/workflow-gates-speckit.yml') -Raw
+        $y | Should -Match ([regex]::Escape('The spec is approved: never change spec.md. Fix every finding in plan.md and tasks.md (never code), and list any that needs the spec changed as a remaining finding.'))
+        $y | Should -Not -Match 'in those three files'
+        $w = Get-Content (Join-Path $script:scripts 'wf-run.ps1') -Raw
+        $w | Should -Match ([regex]::Escape('If the build or tests are refused here, carry on and finish your step. The workflow runs them next and sends any failures back.'))
+    }
+}

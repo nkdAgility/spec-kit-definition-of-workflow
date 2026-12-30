@@ -1411,6 +1411,39 @@ function Test-ArchitectureDoc([string]$Path, [string]$DocsRoot) {
     $rel = $Path.Replace('\', '/').TrimStart('/'); $dr = [regex]::Escape($DocsRoot.Replace('\', '/').Trim('/'))
     $rel -match "^$dr/(lexicon|architecture|rules|seams)\.md$" -or $rel -match "^$dr/[^/]+/(architecture|rules|contracts)\.md$"
 }
+# Who alone changes this doc: 'designer' (the design folder and the page list), 'architect' (everything else under docs/
+# and docsRoot), or $null for a file that is not a doc. A repo without that agent (designer or architect false in
+# workflow.json) has no owner for its part. $Config is the repo's workflow.json as a hashtable.
+function Get-DocOwner([string]$Path, $Config) {
+    if ($Config -isnot [System.Collections.IDictionary]) { return $null }
+    $rel = $Path.Replace('\', '/') -replace '^(\./|/)+', ''
+    $dir = { param($v, $d) $s = "$v".Trim().Replace('\', '/').Trim('/'); if ($s) { $s } else { $d } }
+    $canvas = & $dir $Config['designCanvas'] 'docs/design-canvas'; $root = & $dir $(if ($Config['docsRoot']) { $Config['docsRoot'] } else { $Config['specRoot'] }) 'docs/specs'; $pages = & $dir $Config['designPages'] ''
+    $in = { param($d) $rel.StartsWith("$d/", [StringComparison]::OrdinalIgnoreCase) }
+    if ($Config['designer'] -ne $false -and ((& $in $canvas) -or ($pages -and $rel -ieq $pages))) { return 'designer' }
+    if ($Config['architect'] -ne $false -and ((& $in 'docs') -or (& $in $root))) { return 'architect' }
+    $null
+}
+# Why this commit may not carry the docs it does, or $null: a design: commit changes only the designer's docs, an
+# architecture: commit only the architect's, and any other commit (made since that became the rule) none.
+function Get-DocCommitProblem([string]$Root, [string]$Commit, $Config) {
+    $subject = "$(git -C $Root log -1 --format=%s $Commit)"
+    $kind = if ($subject -match '^design(\([^)]*\))?!?:') { 'designer' } elseif ($subject -match '^architecture(\([^)]*\))?!?:') { 'architect' } else { $null }
+    if ([DateTimeOffset]::Parse("$(git -C $Root log -1 --format=%cI $Commit)") -lt [DateTimeOffset]::Parse($script:DocsOwnedFrom)) { return $null }
+    foreach ($f in @(git -C $Root diff-tree --no-commit-id --name-only -r --root $Commit)) {
+        $o = Get-DocOwner $f $Config
+        if ($o -and $o -ne $kind) { return "commit $($Commit.Substring(0, 8)) ($subject) changes $f, which only the $o changes" }
+    }
+    $null
+}
+# The docs a branch's own commits change, made since only the designer and the architect may (work already committed stays).
+# What those two put on origin/main is not the branch's own.
+$script:DocsOwnedFrom = '2026-12-31T00:00:00Z'
+function Get-BranchDocs([string]$Root = '.', $Config, [string]$Base = 'origin/main') {
+    $own = @(git -C $Root rev-list --no-merges "--since=$($script:DocsOwnedFrom)" "$Base..HEAD" 2>$null | ForEach-Object { git -C $Root diff-tree --no-commit-id --name-only -r --root $_ })
+    $now = @(git -C $Root diff --name-only "$Base...HEAD" 2>$null)
+    @($own | Select-Object -Unique | Where-Object { $_ -in $now -and (Get-DocOwner $_ $Config) })
+}
 function Test-RepoRuleFile([string]$Path) {
     $rel = $Path.Replace('\', '/').TrimStart('/')
     $rel -ceq '.specify/memory/workflow.json' -or $rel -ceq 'notes.md' -or ($rel -cmatch '^[A-Z]+\.md$' -and $rel -cne 'README.md')
@@ -3089,6 +3122,6 @@ function Test-IsFixedApprovalPhrase([string]$Words) {
     $w -match '^(?:(?:yes|ok|okay|sure)\s)?(?:yes|y|ok|okay|sure|lgtm|go|go ahead|proceed|continue|confirm(?:ed)?|approve[ds]?|accept(?:ed)?|agree[ds]?)(?:\s(?:it|this|that|all|now|the\s)?\s?(?:revised\s)?(?:spec|plan|package|work package|wp|changes?)?(?:\s?as written|\sas is|\sand build)?)?$'
 }
 
-Export-ModuleMember -Function Get-OneSpecProblem, Test-InBatch, Test-AutoFixOn, Get-OtherItemWait, Get-OtherItemCommits, Get-OtherItemWork, Test-LaterPackage, Test-OperatorAsked, Get-FalseWait, Get-BackgroundRuns, Get-SpecChangeProblem, Get-SmallSpecChanges, Get-SmallSpecChangeProblem, Set-SmallSpecChangesShown, Set-SmallSpecChangesDecided, Set-SmallSpecChangePutBack, Test-PathHeld, Get-OperatorWaits, Get-ReviewCount, Test-IsParent, Get-ReviewProblem, Get-ItemEscrow, Get-EscrowEnd, Get-FullTestsHold, Get-RoundHold, Get-BuildPackage, Get-CurrentPackage, Get-StoredItem, Set-StoredItemValue, Get-Leftovers, Get-LeftoversProblem, Set-StoredLeftovers, Get-UnansweredLeftovers, Get-PersonalDataProblems, Test-InReviewOrPast, Test-ReadyByItems, Get-ParentPackageProblems, Set-StoredItemConfig, Get-StoredItemConfigHash, Get-ItemConfig, Get-RunGate, Test-GateApproved, Test-AtGate, Get-WorktreeLeftovers, Get-ItemPackages, Update-RunOldPaths, Get-GateTextProblem, Get-ApprovalWordingProblems, Get-WipCount,Get-E2EProofProblem, Test-ArchitectureDoc, Test-RepoRuleFile, Add-StoredChange, Get-StoredChange, Test-ApprovedChangeBlob, Add-StoredTargetedRun, Test-NoCodeChange, Test-CodeFile, Get-CodeOnly, Get-StoredCodeVerdict, Set-StoredCodeVerdict, Get-StoredProof, Set-StoredRepro, Get-StoredRepro, Set-StoredProof, Get-RecordTermsHash, Test-GateVerdict, Get-StoredGate, Set-StoredGate, Test-OperatorActed, Get-OperatorQuestions, Test-QuestionsNeedReview, Set-StoredWait, Clear-StoredWait, Get-StoredWait, Get-WaitGone, Get-ItemWait, Format-Wait, Get-NextStep, Get-ItemWorktrees, Get-StaffingRows, Get-StaffingActions, Test-OperatorSaid, Get-ItemOutstandingWork, Get-BuildState, Test-BeforeBuilding, Test-IsFixedApprovalPhrase, Get-WorkerPrefix, Get-RouteMismatch, Get-OtherItemPrs, Get-TitleWords, Get-DuplicateCandidates, Test-IsSyncedPath, Get-SyncedChangeRefusal, New-ManagerDir, Set-StoredApproval, Get-StoredConfidence, Set-StoredConfidence, Get-BuildCommands, Get-EvidenceItem, Get-TopicBranch, Get-SupportedState, Get-AdoptionPlan, Format-AdoptionPlan, Invoke-AdoptionApply, Test-IsParent, Get-ItemOrder, Get-WorkflowConfig, Get-WorkflowConfigProblem, Get-OperatorOnlyMatch, Get-StateIndex, Get-PullOrder, Test-IsExpedited, Get-AssumptionProblem, Get-SharedDriftAt, Get-SliceLayers, Get-SliceProblem, Get-CategoryState, Get-EntryState, Test-StateFlag, Test-IsFinished, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
+Export-ModuleMember -Function Get-DocCommitProblem, Get-DocOwner, Get-BranchDocs, Get-OneSpecProblem, Test-InBatch, Test-AutoFixOn, Get-OtherItemWait, Get-OtherItemCommits, Get-OtherItemWork, Test-LaterPackage, Test-OperatorAsked, Get-FalseWait, Get-BackgroundRuns, Get-SpecChangeProblem, Get-SmallSpecChanges, Get-SmallSpecChangeProblem, Set-SmallSpecChangesShown, Set-SmallSpecChangesDecided, Set-SmallSpecChangePutBack, Test-PathHeld, Get-OperatorWaits, Get-ReviewCount, Test-IsParent, Get-ReviewProblem, Get-ItemEscrow, Get-EscrowEnd, Get-FullTestsHold, Get-RoundHold, Get-BuildPackage, Get-CurrentPackage, Get-StoredItem, Set-StoredItemValue, Get-Leftovers, Get-LeftoversProblem, Set-StoredLeftovers, Get-UnansweredLeftovers, Get-PersonalDataProblems, Test-InReviewOrPast, Test-ReadyByItems, Get-ParentPackageProblems, Set-StoredItemConfig, Get-StoredItemConfigHash, Get-ItemConfig, Get-RunGate, Test-GateApproved, Test-AtGate, Get-WorktreeLeftovers, Get-ItemPackages, Update-RunOldPaths, Get-GateTextProblem, Get-ApprovalWordingProblems, Get-WipCount,Get-E2EProofProblem, Test-ArchitectureDoc, Test-RepoRuleFile, Add-StoredChange, Get-StoredChange, Test-ApprovedChangeBlob, Add-StoredTargetedRun, Test-NoCodeChange, Test-CodeFile, Get-CodeOnly, Get-StoredCodeVerdict, Set-StoredCodeVerdict, Get-StoredProof, Set-StoredRepro, Get-StoredRepro, Set-StoredProof, Get-RecordTermsHash, Test-GateVerdict, Get-StoredGate, Set-StoredGate, Test-OperatorActed, Get-OperatorQuestions, Test-QuestionsNeedReview, Set-StoredWait, Clear-StoredWait, Get-StoredWait, Get-WaitGone, Get-ItemWait, Format-Wait, Get-NextStep, Get-ItemWorktrees, Get-StaffingRows, Get-StaffingActions, Test-OperatorSaid, Get-ItemOutstandingWork, Get-BuildState, Test-BeforeBuilding, Test-IsFixedApprovalPhrase, Get-WorkerPrefix, Get-RouteMismatch, Get-OtherItemPrs, Get-TitleWords, Get-DuplicateCandidates, Test-IsSyncedPath, Get-SyncedChangeRefusal, New-ManagerDir, Set-StoredApproval, Get-StoredConfidence, Set-StoredConfidence, Get-BuildCommands, Get-EvidenceItem, Get-TopicBranch, Get-SupportedState, Get-AdoptionPlan, Format-AdoptionPlan, Invoke-AdoptionApply, Test-IsParent, Get-ItemOrder, Get-WorkflowConfig, Get-WorkflowConfigProblem, Get-OperatorOnlyMatch, Get-StateIndex, Get-PullOrder, Test-IsExpedited, Get-AssumptionProblem, Get-SharedDriftAt, Get-SliceLayers, Get-SliceProblem, Get-CategoryState, Get-EntryState, Test-StateFlag, Test-IsFinished, Get-StateDef, New-FileBoardAdapter, New-GitHubBoardAdapter, Get-BoardAdapter,
     Get-ItemEvidence, Get-Section, Get-ItemMoves, Get-StateSince, Test-Check, Test-Move, Move-WorkItem, Invoke-WorkflowManager, Format-AttentionList, Get-OpenQuestions, Sync-ItemWatch,
     Get-SpecAgreed, Get-SpecApprovalProblem, Get-SpecApproval, Get-StoredSpec, Set-StoredSpecPresented, Set-StoredSpecApproval, Add-StoredSpecFix, Get-CurrentItemId, Get-StoredApproval,Resolve-SpecPath, Get-SharedSource, Get-RetroNote, Get-TextHash, Test-TextHash, Get-ItemFolder, Get-ItemRecordPath, New-ItemFolder, Get-ItemDocsMode, Get-ArtifactName, Get-ItemArtifacts, Get-ItemArtifactText, Get-ItemArtifactVersions, Get-ItemDocFiles, Publish-ItemDocs, Get-ItemDocsDrift, Restore-ItemDocs, Get-ItemDocsRepoArgs, Get-LastActivity, Get-StoredWkr, Get-ItemRoot, Get-StoredWorktree, Set-StoredWorktree, Get-FrontMatter, Get-SkillText, Get-SkillCopies, Resolve-SkillsFolder, Get-SharedDrift

@@ -136,6 +136,10 @@ if ((Test-Path .specify/items/current.json) -and -not $isSource) {
     }
 }
 
+# Only the designer and the architect change docs, and theirs reach main in their own pull request.
+$dcfg = if (Test-Path .specify/memory/workflow.json) { Get-Content .specify/memory/workflow.json -Raw | ConvertFrom-Json -AsHashtable } else { $null }
+if ($dcfg) { Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force; $docsBy = @(Get-BranchDocs '.' $dcfg)
+    if ($docsBy.Count) { $fail.Add("the branch changes docs, which only the designer and the architect change: $($docsBy -join ', '). Put them back as they are on origin/main, and send the architect (or, for the design folder, the designer) a request") } }
 # Nothing merges until the operator has approved the small changes made to the spec while building, whatever the item's state.
 if (-not $fail.Count -and (Test-Path .specify/items/current.json)) {
     Import-Module (Join-Path $PSScriptRoot '..\workflow\Workflow.psm1') -Force

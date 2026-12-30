@@ -1083,12 +1083,12 @@ Describe 'Item documents kept as issue artifacts: a worktree without the local c
         function AskA($cmd) { $out = @{ tool_name = 'PowerShell'; tool_input = @{ command = $cmd }; cwd = $ga } | ConvertTo-Json -Compress -Depth 5 | pwsh -NoProfile -File $guard; if ($out) { ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecisionReason } else { '' } }
     }
     AfterAll { Remove-Item $ga -Recurse -Force }
-    It 'guard asks for a write in the repo, naming restore-item-docs.ps1' { AskA 'Set-Content docs/a.md x' | Should -Match 'restore-item-docs\.ps1' }
+    It 'guard asks for a write in the repo, naming restore-item-docs.ps1' { AskA 'Set-Content tools/a.md x' | Should -Match 'restore-item-docs\.ps1' }
     It 'guard asks for a build or test run' { AskA 'Invoke-Pester tests/unit' | Should -Match 'restore-item-docs\.ps1' }
     It 'guard allows the workflow''s own files' { AskA 'Set-Content specs/9-x/notes.md x' | Should -BeNullOrEmpty }
     It 'guard has no opinion in "files" mode' {
         '{"states":[]}' | Set-Content "$ga/.specify/memory/workflow.json"
-        try { AskA 'Set-Content docs/a.md x' | Should -BeNullOrEmpty } finally { '{"states":[],"itemDocs":"artifacts"}' | Set-Content "$ga/.specify/memory/workflow.json" }
+        try { AskA 'Set-Content tools/a.md x' | Should -BeNullOrEmpty } finally { '{"states":[],"itemDocs":"artifacts"}' | Set-Content "$ga/.specify/memory/workflow.json" }
     }
     It 'Restore-ItemDocs writes each artifact, replaces the placeholder record and keeps a local edit' {
         InModuleScope Workflow -Parameters @{ R = $ga } {
@@ -1793,7 +1793,7 @@ Describe 'guard: product code only for an item in Building' {
         Invoke-G $d 'src/a.cs' | Should -Be 0; Remove-Item $d -Recurse -Force
     }
     It 'allows a non-product edit with no item' {
-        $d = New-ProdRepo 'Proposed'; Invoke-G $d 'docs/a.md' | Should -Be 0; Remove-Item $d -Recurse -Force
+        $d = New-ProdRepo 'Proposed'; Invoke-G $d 'tools/a.md' | Should -Be 0; Remove-Item $d -Recurse -Force
     }
     It 'blocks a product edit in Building while a wait on the operator is recorded, and allows it once cleared (#296)' {
         $d = New-ProdRepo 'Building'; New-Item -ItemType Directory -Force "$d/.specify/items" | Out-Null; '{"number":9}' | Set-Content "$d/.specify/items/current.json"
@@ -1801,7 +1801,7 @@ Describe 'guard: product code only for an item in Building' {
         $err = @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $d 'src/a.cs') } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 2
         $err | Should -Match 'waits on the operator \(spec gate shown\)'
-        Invoke-G $d 'docs/a.md' | Should -Be 0
+        Invoke-G $d 'tools/a.md' | Should -Be 0
         & (Get-Module Workflow) { param($r) $old = $script:StoreRoot; $script:StoreRoot = $r; try { Clear-StoredWait 9 } finally { $script:StoreRoot = $old } } $d
         Invoke-G $d 'src/a.cs' | Should -Be 0; Remove-Item $d -Recurse -Force
     }
@@ -2221,7 +2221,7 @@ Describe 'An approved assessment moved into the item''s folder keeps its approva
     }
 }
 
-Describe 'guard: an item may update the docs of the systems it touches' {
+Describe 'guard: a worker changes no docs, not even of the systems its item touches' {
     BeforeAll {
         $script:gd2 = Join-Path ([IO.Path]::GetTempPath()) "gd2-$([guid]::NewGuid().ToString('N').Substring(0,8))"
         New-Item -ItemType Directory -Force "$gd2/.specify/items", "$gd2/.specify/memory", "$gd2/specs/4-x", "$gd2/platform/specs" | Out-Null; git -C $gd2 init -q
@@ -2229,11 +2229,10 @@ Describe 'guard: an item may update the docs of the systems it touches' {
         "- core: src/Core/`n- hosting: src/Host/" | Set-Content "$gd2/platform/specs/systems.md"
         '{"number":4}' | Set-Content "$gd2/.specify/items/current.json"
         "---`npurpose: fix core`npaths:`n  - src/Core/**`n---" | Set-Content "$gd2/specs/4-x/item.md"
-        function AskD($file) { $out = @{ tool_name = 'Write'; tool_input = @{ file_path = (Join-Path $gd2 $file) } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard; [bool]($out -and ($out | ConvertFrom-Json).hookSpecificOutput.permissionDecision -eq 'ask') }
+        function AskD($file) { "$(@{ tool_name = 'Write'; cwd = $gd2; tool_input = @{ file_path = (Join-Path $gd2 $file) } } | ConvertTo-Json -Compress | pwsh -NoProfile -File $guard 2>&1)" }
     }
     AfterAll { Remove-Item $gd2 -Recurse -Force }
-    It 'allows the docs of a system its paths touch' { AskD 'platform/specs/core/README.md' | Should -BeFalse }
-    It 'asks for the docs of a system it does not touch' { AskD 'platform/specs/hosting/README.md' | Should -BeTrue }
+    It 'refuses <_>' -ForEach 'platform/specs/core/README.md', 'platform/specs/hosting/README.md' { AskD $_ | Should -Match 'only the architect changes' }
 }
 
 Describe 'docs-check reads a Docs unchanged reason from the approved spec' {

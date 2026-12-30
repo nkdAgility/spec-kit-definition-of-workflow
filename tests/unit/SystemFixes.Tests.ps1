@@ -1081,7 +1081,7 @@ Describe 'the architecture workflow: each move is checked by arch.ps1' {
         $w = Invoke-GuardEdit $root 'MANAGER - repo' 'docs/specs/seating/contracts.md'
         $w.code | Should -Be 2
         $w.out | Should -Match 'only the architect changes'
-        (Invoke-GuardEdit $root 'MANAGER - repo' 'docs/specs/seating/README.md').out | Should -Not -Match 'only the architect changes'
+        foreach ($f in 'docs/specs/seating/README.md', 'docs/guides/members.md', 'docs/extension-points.md', 'docs/archive/a.md') { (Invoke-GuardEdit $root 'MANAGER - repo' $f).out | Should -Match 'only the architect changes' }
         (Invoke-GuardEdit $root 'ARCHITECT - repo' 'docs/specs/lexicon.md').out | Should -Not -Match 'only the architect changes'
         $wf = Join-Path $root '.specify/memory/workflow.json'
         $c = Get-Content $wf -Raw | ConvertFrom-Json -AsHashtable; $c.architect = $false; $c | ConvertTo-Json -Depth 10 | Set-Content $wf
@@ -1101,7 +1101,7 @@ Describe 'the architecture workflow: each move is checked by arch.ps1' {
         git -C $root add -A; git -C $root -c user.name=t -c user.email=t@t commit -q -m 'architecture: and some code'
         $r = & $push
         $r.code | Should -Be 2
-        $r.out | Should -Match 'touches src\.cs, outside the architecture docs'
+        $r.out | Should -Match 'touches src\.cs, outside the docs'
     }
     It 'checks the architect''s blind review at Done: recorded, unedited, of the current commit, no open blockers' {
         $root = New-ArchRepo

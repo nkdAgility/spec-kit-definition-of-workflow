@@ -66,6 +66,10 @@ if ($notMine.Count -and (git rev-parse -q --verify refs/heads/main 2>$null)) {
 }
 $theirs = @(Get-OtherItemCommits '.' $id @('origin/main..HEAD') $ad)
 if ($theirs.Count) { Write-Error "nothing was pushed: this branch carries another item's unmerged work: $(@($theirs | Select-Object -First 5) -join '; '). Each item is separate: take it out first."; exit 1 }
+# Only the designer and the architect change docs, and theirs reach main in their own pull request.
+$dcfg = if (Test-Path .specify/memory/workflow.json) { Get-Content .specify/memory/workflow.json -Raw | ConvertFrom-Json -AsHashtable } else { $null }
+$docsBy = if ($dcfg) { @(Get-BranchDocs '.' $dcfg) } else { @() }
+if ($docsBy.Count) { Write-Error "The branch changes docs, which only the designer and the architect change: $($docsBy -join ', '). Put them back as they are on origin/main, and send the architect (or, for the design folder, the designer) a request. Nothing was pushed."; exit 1 }
 # Each step says what it is doing, so a slow step is never mistaken for a hang.
 "open-pr: pushing to $head"
 git push -u origin "HEAD:refs/heads/$head"

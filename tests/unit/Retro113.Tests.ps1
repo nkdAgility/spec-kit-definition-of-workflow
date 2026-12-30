@@ -266,3 +266,71 @@ Describe 'each item is separate' {
         $o = Run $r 'wait.ps1' @('-Id', '7', '-On', 'self', '-What', 'the workflow run'); $o.code | Should -Be 0 -Because $o.out
     }
 }
+Describe 'only the designer and the architect change docs' {
+    BeforeAll {
+        # The guard's answer to a command, asked as the chat with that title.
+        function Ask($r, $title, $command, $tool = 'PowerShell') {
+            Row "$r/.t" @{ type = 'custom-title'; customTitle = $title }
+            $in = if ($tool -eq 'Edit') { @{ file_path = "$r/$command" } } else { @{ command = $command } }
+            $o = @{ tool_name = $tool; cwd = $r; transcript_path = "$r/.t/s.jsonl"; tool_input = $in } | ConvertTo-Json -Compress | pwsh -NoProfile -File (Join-Path $scripts 'guard.ps1') 2>&1
+            @{ code = $LASTEXITCODE; out = "$o" }
+        }
+        function Put($r, $f, $t = 'x') { New-Item -ItemType Directory -Force (Split-Path "$r/$f") | Out-Null; $t | Set-Content "$r/$f" }
+        function CommitAt($r, $f, $msg, $at) { $env:GIT_COMMITTER_DATE = $at; try { Commit $r $f $msg } finally { Remove-Item env:GIT_COMMITTER_DATE } }
+        $script:wkr = '[PBI#7][Building] - a - b'; $script:deny = 'only the (UX designer|architect) changes'
+    }
+    It 'knows whose each doc is' {
+        $c = @{ docsRoot = 'platform/specs'; designPages = 'docs/pages.md' }
+        foreach ($f in 'docs/guides/a.md', 'docs/extension-points.md', 'docs/archive/x.md', 'platform/specs/a/README.md') { Get-DocOwner $f $c | Should -Be 'architect' }
+        foreach ($f in 'docs/design-canvas/home.md', 'docs/pages.md') { Get-DocOwner $f $c | Should -Be 'designer' }
+        foreach ($f in 'src/README.md', 'specs/7-x/spec.md', 'README.md', 'docsite/a.md') { Get-DocOwner $f $c | Should -BeNullOrEmpty }
+        Get-DocOwner 'docs/a.md' @{ architect = $false } | Should -BeNullOrEmpty
+    }
+    It 'refuses every other chat an edit, and each of the two the other''s docs' {
+        $r = New-R
+        foreach ($t in $wkr, 'MANAGER - x') { (Ask $r $t 'docs/guides/a.md' 'Edit').out | Should -Match $deny }
+        (Ask $r 'ARCHITECT - x' 'docs/guides/a.md' 'Edit').code | Should -Be 0; (Ask $r 'ARCHITECT - x' 'docs/design-canvas/pages.md' 'Edit').out | Should -Match 'only the UX designer changes'
+        (Ask $r 'DESIGNER - x' 'docs/design-canvas/pages.md' 'Edit').code | Should -Be 0; (Ask $r 'DESIGNER - x' 'docs/guides/a.md' 'Edit').out | Should -Match 'only the architect changes'
+    }
+    It 'reads the script a command runs' {
+        $r = New-R; $d = New-Dir 'scr'
+        "`$p = '$r/docs/design-canvas/pages.md'`n[IO.File]::WriteAllText(`$p, 'x')" | Set-Content "$d/u.ps1"; 'Get-Content docs/guides/a.md' | Set-Content "$d/read.ps1"
+        (Ask $r 'ARCHITECT - x' "pwsh -NoProfile -File `"$d/u.ps1`"").out | Should -Match 'only the UX designer changes'
+        (Ask $r $wkr "pwsh -NoProfile -File $d/read.ps1").code | Should -Be 0
+    }
+    It 'refuses a commit that holds them, however they were edited or staged' {
+        $r = New-R; Put $r 'docs/design-canvas/pages.md'; Put $r 'src/a.cs'
+        foreach ($c in 'git add -u docs; git add docs && git commit -m x', 'git add -A; git commit -m x', "git -C `"$r`" add docs; git -C `"$r`" commit -m x") { (Ask $r 'ARCHITECT - x' $c).out | Should -Match 'only the UX designer changes' }
+        (Ask $r 'ARCHITECT - x' 'git add src/a.cs; git commit -m "all of the docs"').out | Should -Not -Match $deny
+        git -C $r add docs; (Ask $r 'ARCHITECT - x' 'git commit -m x').out | Should -Match 'only the UX designer changes'; (Ask $r 'DESIGNER - x' 'git commit -m x').out | Should -Not -Match $deny
+        git -C $r commit -q -m d; Add-Content "$r/docs/design-canvas/pages.md" 'more'; (Ask $r $wkr 'git commit -am x').out | Should -Match 'only the UX designer changes'
+    }
+    It 'lets a merge of main bring them in as they are, and nothing more' {
+        $r = New-R; git -C $r checkout -q -b topic; Commit $r 'src/a.cs' 'mine'; git -C $r checkout -q main; Commit $r 'docs/guides/a.md' 'architecture: x'; git -C $r checkout -q topic
+        git -C $r merge -q --no-commit --no-ff main 2>$null
+        (Ask $r $wkr 'git commit --no-edit').out | Should -Not -Match $deny
+        'changed' | Set-Content "$r/docs/guides/a.md"; git -C $r add docs; (Ask $r $wkr 'git commit --no-edit').out | Should -Match 'only the architect changes'
+    }
+    It 'docs-pr.ps1 refuses a commit that crosses the line' {
+        $r = New-R; CommitAt $r 'docs/design-canvas/pages.md' 'architecture: x' '2027-01-02T00:00:00Z'; Typed "$r/.t" 'Push the docs'
+        $o = Run $r 'docs-pr.ps1' @('-Words', 'Push the docs'); $o.code | Should -Be 1; $o.out | Should -Match 'pages\.md, which only the designer changes'
+    }
+    It 'open-pr.ps1 refuses a branch whose own later commits change them, and leaves earlier and merged ones' {
+        $r = New-R; git -C $r checkout -q -b topic; CommitAt $r 'docs/guides/old.md' 'mine' '2026-12-20T00:00:00Z'
+        $o = Run $r 'open-pr.ps1'; $o.out | Should -Not -Match 'changes docs'
+        git -C $r checkout -q main; CommitAt $r 'docs/guides/theirs.md' 'architecture: x' '2027-01-02T00:00:00Z'; git -C $r push -q origin main 2>$null; git -C $r fetch -q; git -C $r checkout -q topic; git -C $r merge -q --no-edit main
+        (Run $r 'open-pr.ps1').out | Should -Not -Match 'changes docs'
+        CommitAt $r 'docs/guides/new.md' 'mine' '2027-01-02T00:00:00Z'
+        $o = Run $r 'open-pr.ps1'; $o.code | Should -Be 1; $o.out | Should -Match 'changes docs.*new\.md'; $o.out | Should -Not -Match 'old\.md|theirs\.md'
+        Get-Content (Join-Path $scripts 'pr-ready.ps1') -Raw | Should -Match 'Get-BranchDocs'
+    }
+    It 'commit-work.ps1 commits none of the work while docs are in it' {
+        $r = New-R; git -C $r checkout -q -b topic; Put $r 'docs/guides/a.md'; Put $r 'src/a.cs'
+        $o = Run $r 'commit-work.ps1' @('-Id', '7'); $o.code | Should -Be 1; $o.out | Should -Match 'nothing was committed'; git -C $r diff --cached --name-only | Should -BeNullOrEmpty
+    }
+    It 'the instructions say so' {
+        $rule = 'The operator''s answer to a question never changes an approved design or architecture rule by itself\.'
+        foreach ($f in 'worker', 'architect', 'designer') { Get-Content (Join-Path $repo "extensions/workflow-gates/commands/$f.md") -Raw | Should -Match $rule }
+        Get-Content (Join-Path $repo 'extensions/workflow-gates/commands/worker.md') -Raw | Should -Match 'Only the designer and the architect change docs\. When a system you touch needs its docs changed, ask the designer'
+    }
+}

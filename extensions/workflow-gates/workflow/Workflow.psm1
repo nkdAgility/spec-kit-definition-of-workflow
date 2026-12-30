@@ -2658,6 +2658,8 @@ function Get-GateTextProblem([string]$Text) {
     if ($q.Success) { return "it asks a question ('$($q.Value.Trim())')" }
     # "(a) this, (b) that and (c) the other" states things that are all so. Its marks are not those of a choice.
     $t = [regex]::Replace($t, '(?im)^[^\n]*\band[ \t]+\(?(?:\d|[b-z])[.)][ \t][^\n]*$', { param($l) if ($l.Value -match '(?i)\bor[ \t]+\(?(?:\d|[b-z])[.)][ \t]') { $l.Value } else { [regex]::Replace($l.Value, '(?i)(?<=^|\s)\(?(?:\d|[a-z])[.)](?=[ \t])', '') } })
+    # So does a requirement, "it MUST fill: (a) this; (b) that", unless the line has a word of choice.
+    $t = [regex]::Replace($t, '(?m)^[^\n]*\b(?:MUST|SHALL)\b[^\n]*?\s\((?:1|a)\)[ \t][^\n]*$', { param($l) if ($l.Value -match '(?i)\bor[ \t]+\(?(?:\d|[b-z])[.)][ \t]|\beither\b|\bone of\b|\b(?:choos\w*|choice|pick|options?|alternatives?|decide|undecided|which of|we can|we could)\b') { $l.Value } else { [regex]::Replace($l.Value, '(?<=\s)\((?:\d|[a-z])\)(?=[ \t])', '') } })
     $o = [regex]::Match($t, '(?im)^[^\n]*(?:^[ \t]*(?:[-*][ \t]*|#+[ \t]*)?(?:\*\*)?(?:option|choice|alternative)[ \t]+(?:\d+|[a-z])\b|\beither\b(?:[^\n.]|\.(?=\S))+\bor\b|(?:^|\s)\(?(?:1|a)[.)][ \t][^\n]+[ \t]\(?(?:2|b)[.)][ \t]|(?:(?:^|[.:][ \t]+|\bplease[ \t]+)(?:[-*][ \t]+)?(?:\*\*)?(?:choose|pick|reply|answer|say)\b|\b(?:choose|pick|reply|answer|say)[ \t]+["'']?(?:yes|no|option)\b)[^\n.]*\bor\b)[^\n]*$')
     if ($o.Success) { return "it offers a list of choices ('$($o.Value.Trim())')" }
     $null

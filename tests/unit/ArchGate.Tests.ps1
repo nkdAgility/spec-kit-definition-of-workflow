@@ -58,6 +58,9 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
         }
         (Invoke-Move 'pwsh arch.ps1 -Drafted -Id 5 -Artifact b').code | Should -Be 0
         Test-Path "$repo/.specify/manager/arch-gate" | Should -BeFalse
+        (Invoke-Move 'pwsh wait.ps1 -What "the fix for arch.ps1 -Checked -Id 5"').code | Should -Be 0
+        (Invoke-Move '& "D:/my repo/arch.ps1" -Checked -Id 5; echo "arch.ps1 -Checked"').code | Should -Be 2
+        (Invoke-Move '& "pwsh" -File arch.ps1 -Checked -Id "5"').code | Should -Be 2
     }
     It 'names all eight steps, gives each its own rule and the proposal, and counts only the fixed prompt' {
         $s = Invoke-Move; $s.code | Should -Be 2

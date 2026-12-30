@@ -638,6 +638,8 @@ Describe 'gate text is never a question or a list of choices (#397)' {
     }
     It 'Get-GateTextProblem passes a list of things that are all so, and still names one that is a choice' {
         Get-GateTextProblem 'The defect is narrower: it is (a) old nights, (b) the live fallback, and any future gap, and (c) proposals that change.' | Should -BeNullOrEmpty
+        Get-GateTextProblem '- **FR-004**: An idempotent step MUST fill, for every night: (a) a null strategy with the club''s; (b) a missing list with its series'' (else the club''s). A night with a strategy or its own list MUST NOT change: (a) is a GameNights step; (b) is a Seating step.' | Should -BeNullOrEmpty
+        foreach ($t in 'It MUST do one of: (a) cache it; (b) read it.', 'It MUST (a) cache it or (b) read it.', 'It MUST either (a) cache it; (b) read it.', 'It MUST be fast. We can (a) cache it; (b) read it.', 'It must be fast: (a) cache it; (b) read it.', 'The step MUST run. Choose: (a) now; (b) later') { Get-GateTextProblem $t | Should -Match 'list of choices' -Because $t }
         foreach ($t in 'We can (a) cache it, (b) read it or (c) drop it.', '(a) cache it, and log it (b) read it', 'It is (a) fast and (b) small, or (c) neither.', '(a) x and (b) y, so either cache it or read it.') { Get-GateTextProblem $t | Should -Match 'list of choices' -Because $t }
     }
     It 'Get-GateTextProblem passes a numbered list of scenarios on separate lines' {

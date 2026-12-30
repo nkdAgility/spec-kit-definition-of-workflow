@@ -769,7 +769,9 @@ def main():
     given = call.get("tool_input") or {}
     command = str(given.get("command", "")) if call.get("tool_name") in ("PowerShell", "Bash") else ""
     prompt = str(given.get("prompt", "")).strip() if call.get("tool_name") in ("Agent", "Task") else ""
-    moving = re.search(r"(?<!\w)arch\.ps1\b[^|;&\r\n]*\s" + MOVE.pattern, command, re.I)
+    # A quoted text that only names a move is not one. A move run from inside quotes is refused by arch.ps1 itself.
+    bare = re.sub(r"""(["'])((?:(?!\1)[^\r\n])*)\1""", lambda m: "''" if re.search(r"arch\.ps1[ \t]", m.group(2), re.I) else m.group(0), command)
+    moving = re.search(r"(?<!\w)arch\.ps1\b[^|;&\r\n]*\s" + MOVE.pattern, bare, re.I)
     # Everything else is conversation or other work, and is never held.
     if event != "PreToolUse" or not (moving or f"{GATE}/" in prompt):
         return 0

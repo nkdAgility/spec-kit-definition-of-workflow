@@ -210,6 +210,10 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
     }
     It 'once the docs are integrated, holds a request for a code fault only when it is <why>' -ForEach @(
         @{ why = 'severe'; end = ', fault: code, severe: yes'; open = 1 }
+        @{ why = 'severe and not listed in the proposal'; end = ', fault: code, severe: yes, listed: no'; open = 1 }
+        @{ why = 'in the docs, even when the proposal lists it'; end = ', fault: docs, severe: yes, listed: yes'; open = 1 }
+        @{ why = 'listed, but not marked severe or not'; end = ', fault: code, listed: yes'; open = 1 }
+        @{ why = 'not one the proposal lists for this item to fix'; end = ', fault: code, severe: yes, listed: yes'; open = 0 }
         @{ why = 'in the docs too'; end = ', fault: docs, severe: no'; open = 1 }
         @{ why = 'not marked'; end = ', only in the code'; open = 1 }
         @{ why = 'not marked severe or not'; end = ', fault: code'; open = 1 }
@@ -218,7 +222,7 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
     ) {
         Add-Move 'pwsh arch.ps1 -Approved -Id 5'
         $int = $cmd -replace '-Checked', '-Integrated'; $p = Get-Prompts (Invoke-Move $int).out; $p.Count | Should -Be 8
-        Get-Content (Join-Path $repo ([regex]::Match($p[5], '\S+\.md').Value)) -Raw | Should -Match 'only a fault in the docs holds the request[\s\S]*fault: <docs or code>, severe: <yes or no>'
+        Get-Content (Join-Path $repo ([regex]::Match($p[5], '\S+\.md').Value)) -Raw | Should -Match 'only a fault in the docs holds the request[\s\S]*fault: <docs or code>, severe: <yes or no>, listed: <yes or no>'
         (Start-Agent $p[5]).code | Should -Be 0
         $p[0..6] | ForEach-Object { Add-Step $_ }; Add-Step $p[7] -Report ($bad -replace 'loads ballots\n', "loads ballots$end`n")
         (Invoke-Move $int).code | Should -Be 0
@@ -268,7 +272,7 @@ Describe 'no proposal or finished code moves on until all eight architecture ste
             $t = Round (Broken 'src/Nights/Merged.cs:2 written twice. NOT lost data and NOT a security or privacy hole, severe: no'); $first | Should -Match 'The last round was on commit'
             $t | Should -Match '## Leftovers\s+- \*\*minor\*\*[^\n]*written twice'; $t | Should -Match 'Open blockers: 0\s+Minor findings: 1'
             Save 'src/Nights/Other.cs' 'y' 'more'
-            Round (Broken 'src/Nights/Merged.cs:2 shows an address, severe: yes') | Should -Match 'Open blockers: 1'
+            Round (Broken 'src/Nights/Merged.cs:2 shows an address, severe: yes, listed: yes') | Should -Match 'Open blockers: 1'
             # That blocker is not fixed by a change elsewhere, and is not new.
             Save 'src/Nights/Other.cs' 'z' 'more still'
             Round (Broken 'src/Nights/Merged.cs:2 still shown, severe: no') | Should -Match 'Open blockers: 1'

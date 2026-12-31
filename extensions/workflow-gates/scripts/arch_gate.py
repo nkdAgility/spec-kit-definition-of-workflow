@@ -229,9 +229,10 @@ def same(a, b):
 # What a checker ends each broken line with, for the gate to sort them by. A line without its mark holds the work.
 SEVERE = 'end its line with "severe: yes" if it is lost data or a security or privacy hole, or "severe: no" if it is not. The gate sorts them.'
 PLACE = 'Before that, write "fault: docs" if it is in the docs, or "fault: code" if it is only in the code.'
-MARKS = {"checked": "", "integrated": ", fault: <docs or code>, severe: <yes or no>", "reviewed": ", severe: <yes or no>"}
+LISTED = 'After it, write "listed: yes" if the approved proposal lists it for this item to fix, or "listed: no" if it does not.'
+MARKS = {"checked": "", "integrated": ", fault: <docs or code>, severe: <yes or no>, listed: <yes or no>", "reviewed": ", severe: <yes or no>"}
 TAIL = r"\W*(?:\(unverified: .*\))?\s*$"
-ENDING = r"((?:\b(?:severe|fault)\s*:\s*\w+\W{0,3})+)"
+ENDING = r"((?:\b(?:severe|fault|listed)\s*:\s*\w+\W{0,3})+)"
 
 
 def is_marked(row, mark, value):
@@ -521,12 +522,14 @@ def proposal_body(rid):
 
 def integrated_body(rid):
     return (f"{proposal_body(rid)}\n\nWhen the integrated docs are checked, only a fault in the docs holds the request. A fault that is only in the code goes on the leftovers list once, for the operator to decide, "
-            f"unless it is lost data or a security or privacy hole. Report each one as broken, and {SEVERE} {PLACE}")
+            f"unless it is lost data or a security or privacy hole. A fault in the code that the approved proposal lists for the same item to fix doesn't hold the request, even if it is lost data or a security or privacy hole. "
+            f"It goes on the leftovers list, and still blocks that item's finished-code check. Report each one as broken, and {SEVERE} {PLACE} {LISTED}")
 
 
 def is_leftover(row):
-    """A fault only in the code, found once the docs are integrated. A line without both marks holds the request."""
-    return is_marked(row, "fault", "code") and is_marked(row, "severe", "no")
+    """A fault only in the code, found once the docs are integrated, that is not severe or that the approved proposal lists for
+    this item to fix. The item's own finished-code check still holds on it. A line without its marks holds the request."""
+    return is_marked(row, "fault", "code") and (is_marked(row, "severe", "no") or is_marked(row, "severe", "yes") and is_marked(row, "listed", "yes"))
 
 
 def worktree_of(item):
